@@ -263,6 +263,18 @@ def test_wind_climatology_campaign_requires_hourly_aligned_segments(tmp_path) ->
         )
 
 
+def test_selected_national_campaign_uses_wind_climatology_output() -> None:
+    config_path = (
+        Path(__file__).resolve().parents[1]
+        / "case_studies/swiss_200m/config/swiss_smn_20m_four_season_8day.json"
+    )
+    config = json.loads(config_path.read_text())
+
+    assert config["output_profile"] == "wind_climatology"
+    assert config["output_interval"] == 3600
+    assert config["acc_synchronous"] is True
+
+
 def test_full_season_input_plan_is_shared_across_segments(tmp_path) -> None:
     configured = campaign(tmp_path, full_season_input_lists=True)
     season = configured.seasons[0]

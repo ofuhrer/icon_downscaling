@@ -21,7 +21,7 @@ makes them material.
 
 - Coordinator: `/Users/fuhrer/Work/agentic/icon_hicar`; remote
   `git@github.com:ofuhrer/icon_downscaling.git`
-- HICAR: `HICAR`; production `feature/icon_downscaling` at `0b9b0cb6`; remote
+- HICAR: `HICAR`; production `feature/icon_downscaling` at `158d50c6`; remote
   `git@github.com:ofuhrer/HICAR.git`
 - Balfrin scratch: `$SCRATCH/icon_hicar`
 - Durable root: `/store_new/mch/msopr/olifu/icon_downscaling`

@@ -57,10 +57,16 @@ unsuitable for capacity planning. Exact evidence is in
 representative production-segment compression and throughput measurement
 remains required before enabling automatic compaction or reserving storage.
 
-HICAR production is pinned at `0b9b0cb6`, the qualified GPU RRTMGP restart-
-reproducibility merge. The later `0545a55d` fused theta-reduction optimization
-and its `5503dacd` hourly-wind-output descendant are research-only: fresh exact
-national reruns exposed nondeterministic invalid state as described below.
+HICAR production is pinned at `158d50c6`. This fast-forward retains the
+hourly-wind output from `5503dacd` and restores the qualified `0b9b0cb6` theta
+reduction; its source tree is exactly the output-only `9469ba42` backport on
+`0b9b0cb6`. The rejected `0545a55d` fused theta-reduction optimization remains
+in history but is absent from the production tree because fresh exact national
+reruns exposed nondeterministic invalid state as described below. The selected
+national campaign configuration now requests the `wind_climatology` profile at
+3600 s and retains synchronous GPU execution. Campaign initialization binds the
+executable provenance to the pinned HICAR submodule, so no old `0b9b0cb6`
+executable can launch from this coordinator revision.
 The 8-day national campaign also exposed a remaining asynchronous execution
 hazard in `0b9b0cb6`: winter attempts `5118606` and `5118666` first developed
 non-finite surface/thermodynamic state at 00:40 and 01:20 respectively, despite
@@ -293,14 +299,16 @@ opportunistically or a coordinated share exception. Exact evidence is in
 
 ## Retained state
 
-Balfrin `$SCRATCH/icon_hicar/gpu_perf_20260816` retains the production and
-theta-reduction GPU/NCCL builds, immutable benchmark runs, Nsight traces, and
-real-scale qualification inputs/reports. It is transient working state, not a
-published artifact. Durable storage retains only the final
-campaign evidence and `swiss_200m/hicar_surface_verification_v1`, whose digest is
+The versioned manifests retain the exact prior GPU/NCCL build and validation
+evidence. On 2026-08-30 neither `/scratch/mch/olifu` nor
+`/store_new/mch/msopr` was visible on the Balfrin login node, so the transient
+builds, qualification inputs, and durable publication could not be re-audited
+or reused for a fresh topology-matched gate. Durable storage had retained only
+the final campaign evidence and `swiss_200m/hicar_surface_verification_v1`,
+whose digest is
 `a26f6a524deb7f41f67302d4bf56103102a453a0d2ef51f276cfa2b0524ff644`.
 Legacy recovery/qualification data are not recoverable. Git retains coordinator
 `main` and HICAR `main` plus `feature/icon_downscaling`.
-The transient wind-output candidate build and validated restart case are under
-`$SCRATCH/icon_hicar/wind_climatology_20260816`; the versioned evidence manifest
-contains their exact commit, executable checksum, job IDs, and report paths.
+The versioned wind-output evidence manifest contains the exact historical
+commit, executable checksum, job IDs, and report paths; the scratch paths are
+not currently visible.
