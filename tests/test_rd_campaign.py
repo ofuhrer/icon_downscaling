@@ -273,6 +273,8 @@ def test_selected_national_campaign_uses_wind_climatology_output() -> None:
     assert config["output_profile"] == "wind_climatology"
     assert config["output_interval"] == 3600
     assert config["acc_synchronous"] is True
+    assert "HICAR-158d50c6-gpu-nccl-release" in config["hicar_executable"]
+    assert "HICAR-158d50c6-gpu-nccl-release" in config["hicar_build_provenance"]
 
 
 def test_full_season_input_plan_is_shared_across_segments(tmp_path) -> None:
