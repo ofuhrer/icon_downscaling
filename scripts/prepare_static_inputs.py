@@ -122,10 +122,12 @@ def interp_to_domain(
     src_data, _ = read_source_var(src_path, src_var_name)
     src_lat, src_lon = source_latlon(src_path, src_lat_name, src_lon_name)
 
-    if src_data.ndim != 2:
-        raise SystemExit(f"{src_path}: {src_var_name!r} must be 2D after squeezing, got {src_data.shape}")
-
-    rectilinear = (src_lat, src_lon) if src_lat.ndim == 1 and src_lon.ndim == 1 else _rectilinear_coords_from_2d(src_lat, src_lon)
+    rectilinear = None
+    if src_data.ndim == 2:
+        if src_lat.ndim == 1 and src_lon.ndim == 1:
+            rectilinear = (src_lat, src_lon)
+        else:
+            rectilinear = _rectilinear_coords_from_2d(src_lat, src_lon)
     if rectilinear is not None:
         data = src_data
         lat_1d, lon_1d = rectilinear
@@ -145,26 +147,23 @@ def interp_to_domain(
         )
         return interpolator(np.column_stack([dst_lat.ravel(), dst_lon.ravel()])).reshape(dst_lat.shape)
 
-    if src_lat.ndim == 2 and src_lon.ndim == 2:
-        if src_lat.shape != src_lon.shape or src_lat.shape != src_data.shape:
-            raise SystemExit(
-                f"{src_path}: curvilinear source shapes differ: "
-                f"lat={src_lat.shape}, lon={src_lon.shape}, data={src_data.shape}"
-            )
-        points = np.column_stack([src_lat.ravel(), src_lon.ravel()])
-        values = src_data.ravel()
-        valid = np.isfinite(points).all(axis=1) & np.isfinite(values)
-        if not np.any(valid):
-            raise SystemExit(f"{src_path}: no finite points found for {src_var_name!r}")
-        dst_points = np.column_stack([dst_lat.ravel(), dst_lon.ravel()])
-        if method == "nearest":
-            tree = cKDTree(points[valid])
-            _, idx = tree.query(dst_points, k=1)
-            return values[valid][idx].reshape(dst_lat.shape)
-        interpolator = LinearNDInterpolator(points[valid], values[valid], fill_value=np.nan)
-        return interpolator(dst_points).reshape(dst_lat.shape)
-
-    raise SystemExit(f"{src_path}: source lat/lon must both be 1D or both be 2D")
+    if src_data.ndim not in (1, 2) or not (src_lat.shape == src_lon.shape == src_data.shape):
+        raise SystemExit(
+            f"{src_path}: expected paired coordinates for {src_var_name!r}: "
+            f"lat={src_lat.shape}, lon={src_lon.shape}, data={src_data.shape}"
+        )
+    points = np.column_stack([src_lat.ravel(), src_lon.ravel()])
+    values = src_data.ravel()
+    valid = np.isfinite(points).all(axis=1) & np.isfinite(values)
+    if not np.any(valid):
+        raise SystemExit(f"{src_path}: no finite points found for {src_var_name!r}")
+    dst_points = np.column_stack([dst_lat.ravel(), dst_lon.ravel()])
+    if method == "nearest":
+        tree = cKDTree(points[valid])
+        _, idx = tree.query(dst_points, k=1)
+        return values[valid][idx].reshape(dst_lat.shape)
+    interpolator = LinearNDInterpolator(points[valid], values[valid], fill_value=np.nan)
+    return interpolator(dst_points).reshape(dst_lat.shape)
 
 
 def boundary_blend_weight(x: np.ndarray, y: np.ndarray, width_m: float, shape: str) -> np.ndarray:

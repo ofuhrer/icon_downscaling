@@ -10,7 +10,7 @@
   "ny": 701,
   "horizontal_cells": 491401,
   "topography_blend_width_km": 20.0,
-  "forcing_source": "Reuse the schema-validated Swiss 200 m REA-L-CH1 forcing package after an explicit coverage check.",
+  "forcing_source": "Prepare hourly REA-L-CH1 forcing on this target grid with hicarprep.",
   "static_sources": {
     "interior": "Copernicus DEM GLO-30, ESA WorldCover 2021, SoilGrids",
     "boundary_topography": "ICON REA-L-CH1 HSURF",

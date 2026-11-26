@@ -101,6 +101,24 @@ def write_extpar(path: Path, cells=2):
         dataset.uuidOfHGrid = "test-grid"
 
 
+def test_decode_terrain_uses_matching_native_cells(tmp_path, monkeypatch):
+    extpar = tmp_path / "extpar.nc"
+    write_extpar(extpar)
+    output = tmp_path / "terrain.nc"
+    spec = atmosphere.SURFACE_SPECS[0]
+    field = fake_field(spec, [200.0, 450.0], step=0, validity_time=0)
+    monkeypatch.setattr(atmosphere, "read_grib_fields", lambda path: [field])
+
+    atmosphere.decode_icon_terrain(
+        tmp_path / "terrain.grib", extpar, "2020-02-10T00:00:00Z", output
+    )
+    with netCDF4.Dataset(output) as dataset:
+        np.testing.assert_array_equal(dataset["HSURF"][:], [200.0, 450.0])
+        np.testing.assert_allclose(dataset["lat_1"][:], np.rad2deg([0.8, 0.81]))
+        np.testing.assert_allclose(dataset["lon_1"][:], np.rad2deg([0.1, 0.11]))
+        assert dataset.horizontal_grid_uuid == "testgrid"
+
+
 def test_inventory_rejects_duplicate_level_and_wrong_param_id():
     dynamic, _ = inventories()
     atmosphere.index_inventory(

@@ -139,6 +139,7 @@ class RegistryAndStaticTests(unittest.TestCase):
             for path in (static, external, initial):
                 validate_product_lifetimes(path)
             validate_product_set(static, external, initial)
+            validate_product_set(static, external)
             with netCDF4.Dataset(static) as dataset:
                 self.assertNotIn("soil_vwc", dataset.variables)
                 self.assertNotIn("landuse", dataset.variables)

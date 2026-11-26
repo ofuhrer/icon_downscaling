@@ -66,16 +66,11 @@ icon_extpar=${ICON_EXTPAR:-/oprusers/osm/opr.inn/data/ICON_INPUT/ICON-CH1-EPS/ex
 image=${REA_FDB_IMAGE_OVERRIDE:-${REA_FDB_IMAGE:?REA_FDB_IMAGE is required}}
 uenv_bin=${UENV_BIN:-/usr/bin/uenv}
 
-publication_args=()
 if test -n "$trusted_static_digest"; then
   [[ "$trusted_static_digest" =~ ^[0-9a-f]{64}$ ]] || {
     echo "HICAR_STATIC_SHA256 must be a lowercase SHA-256 digest" >&2
     exit 2
   }
-  publication_args=(
-    --mode publication --manifest "$manifest"
-    --expected-static-sha256 "$trusted_static_digest"
-  )
 fi
 
 validate_record() {
@@ -84,7 +79,8 @@ validate_record() {
   if test -f "$manifest" && test -n "$trusted_static_digest"; then
     "$python" "$repo_root/case_studies/swiss_200m/validation/validate_forcing.py" \
       --forcing-file "$output" "${boundary_args[@]}" --static-file "$static" \
-      --expected-valid-time "$valid" "${publication_args[@]}"
+      --expected-valid-time "$valid" --mode publication --manifest "$manifest" \
+      --expected-static-sha256 "$trusted_static_digest"
   else
     "$python" "$repo_root/case_studies/swiss_200m/validation/validate_forcing.py" \
       --forcing-file "$output" "${boundary_args[@]}" --static-file "$static" \
@@ -136,12 +132,15 @@ cycle_date=${valid:0:10}; cycle_date=${cycle_date//-/}
 step=${valid:11:2}
 mkdir -p "$(dirname "$output")" "$SCRATCH/icon_hicar/tmp"
 work=$(mktemp -d "$SCRATCH/icon_hicar/tmp/hicarprep.XXXXXX")
-trap 'rm -rf "$work"' EXIT
+staging=
+trap 'rm -rf "$work"; if test -n "$staging"; then rm -rf "$staging"; fi' EXIT
+staging=$(mktemp -d "$(dirname "$output")/.hicarprep.XXXXXX")
 native="$work/icon_native.nc"
 surface_grib="$work/skt.grib"
 target_sst="$work/target_sst.nc"
-staged_output="$work/$(basename "$output")"
-staged_boundary="$work/$(basename "$boundary")"
+staged_output="$staging/$(basename "$output")"
+staged_boundary="$staging/$(basename "$boundary")"
+staged_manifest="$staging/$(basename "$manifest")"
 
 REPO_ROOT="$repo_root" \
 ICON_ATMOSPHERE_OUTPUT="$native" \
@@ -187,34 +186,27 @@ if test "$write_lbc" = 1; then
   validation_boundary_args=(--boundary-file "$staged_boundary")
   published_boundary_args=(--published-boundary-path "$boundary")
 fi
-manifest_args=()
-test -z "$trusted_static_digest" || manifest_args=(--manifest "$manifest")
-static_digest_args=()
-test -z "$trusted_static_digest" || static_digest_args=(--static-sha256 "$trusted_static_digest")
-if ! "$python" "$repo_root/scripts/hicarprep.py" prepare-hicar-forcing \
-  --icon-state "$native" --static "$static" --weights "$weights" \
-  --target-sst "$target_sst" "${vector_args[@]}" \
-  --output "$staged_output" "${boundary_args[@]}" "${manifest_args[@]}" \
-  "${static_digest_args[@]}" \
-  --column-workers "$column_workers" \
-  --rbf-backend "$rbf_backend"; then
-  quarantine_record
-  exit 1
-fi
+receipt_args=()
 validation_mode_args=()
 if test -n "$trusted_static_digest"; then
+  receipt_args=(--manifest "$staged_manifest" --static-sha256 "$trusted_static_digest")
   validation_mode_args=(
-    "${publication_args[@]}"
-    --published-forcing-path "$output"
-    "${published_boundary_args[@]}"
+    --mode publication --manifest "$staged_manifest" --expected-static-sha256 "$trusted_static_digest"
+    --published-forcing-path "$output" "${published_boundary_args[@]}"
   )
 fi
-if ! "$python" "$repo_root/case_studies/swiss_200m/validation/validate_forcing.py" \
+"$python" "$repo_root/scripts/hicarprep.py" prepare-hicar-forcing \
+  --icon-state "$native" --static "$static" --weights "$weights" \
+  --target-sst "$target_sst" "${vector_args[@]}" \
+  --output "$staged_output" "${boundary_args[@]}" "${receipt_args[@]}" \
+  --column-workers "$column_workers" \
+  --rbf-backend "$rbf_backend"
+"$python" "$repo_root/case_studies/swiss_200m/validation/validate_forcing.py" \
   --forcing-file "$staged_output" "${validation_boundary_args[@]}" \
   --static-file "$static" --expected-valid-time "$valid" \
-  "${validation_mode_args[@]}"; then
-  quarantine_record
-  exit 1
+  "${validation_mode_args[@]}"
+if test -f "$staged_manifest"; then
+  mv "$staged_manifest" "$manifest"
 fi
 if ! mv "$staged_output" "$output"; then
   quarantine_record

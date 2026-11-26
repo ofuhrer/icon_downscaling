@@ -40,8 +40,8 @@ def atomic_write_text(path: Path, text: str) -> None:
 class WatchControllerLock(AbstractContextManager["WatchControllerLock"]):
     """Kernel-managed singleton lock for one campaign's watch controller.
 
-    The lock file deliberately remains on disk. Its POSIX advisory lock, not
-    its contents or the compatibility pid file, is the ownership authority.
+    The lock file stays on disk so all controllers acquire the same POSIX
+    advisory lock. It also records the last owner for troubleshooting.
     Kernel lock release makes recovery safe after normal exit, exceptions, or
     an ungraceful process death, including when another login node takes over.
     """
@@ -50,8 +50,6 @@ class WatchControllerLock(AbstractContextManager["WatchControllerLock"]):
         self.root = root
         self.config_path = config_path.resolve()
         self.path = root / "controller.lock"
-        self.pid_path = root / "controller.pid"
-        self.host_path = root / "controller.host"
         self.hostname = socket.gethostname()
         self.pid = os.getpid()
         self._stream = None
@@ -92,26 +90,10 @@ class WatchControllerLock(AbstractContextManager["WatchControllerLock"]):
             stream.write("\n")
             stream.flush()
             os.fsync(stream.fileno())
-            # These files are compatibility conveniences for operators. They
-            # may be stale after SIGKILL; controller.lock remains authoritative.
-            atomic_write_text(self.pid_path, f"{self.pid}\n")
-            atomic_write_text(self.host_path, f"{self.hostname}\n")
         except BaseException:
-            try:
-                self._remove_compatibility_metadata()
-            finally:
-                self._unlock()
+            self._unlock()
             raise
         return self
-
-    def _remove_compatibility_metadata(self) -> None:
-        expected = ((self.pid_path, str(self.pid)), (self.host_path, self.hostname))
-        for path, value in expected:
-            try:
-                if path.read_text().strip() == value:
-                    path.unlink()
-            except FileNotFoundError:
-                pass
 
     def _unlock(self) -> None:
         if self._stream is None:
@@ -121,10 +103,7 @@ class WatchControllerLock(AbstractContextManager["WatchControllerLock"]):
         self._stream = None
 
     def __exit__(self, exc_type, exc_value, traceback) -> None:
-        try:
-            self._remove_compatibility_metadata()
-        finally:
-            self._unlock()
+        self._unlock()
 
 
 def parse_time(value: str) -> datetime:

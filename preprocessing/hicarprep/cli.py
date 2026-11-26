@@ -13,7 +13,7 @@ import netCDF4
 import numpy as np
 
 from .boundary import write_boundary_sequence_manifest
-from .icon_atmosphere import decode_icon_atmosphere
+from .icon_atmosphere import decode_icon_atmosphere, decode_icon_terrain
 from .geometry import SleveConfig
 from .external import append_epoch
 from .pipeline import (
@@ -226,6 +226,11 @@ def _decode_icon_atmosphere(args: argparse.Namespace) -> int:
     return 0
 
 
+def _decode_icon_terrain(args: argparse.Namespace) -> int:
+    decode_icon_terrain(args.grib, args.icon_extpar, args.valid_time, args.output)
+    return 0
+
+
 def _prepare_hicar_forcing(args: argparse.Namespace) -> int:
     if args.static_sha256 is not None and (
         len(args.static_sha256) != 64
@@ -272,6 +277,10 @@ def _prepare_hicar_forcing(args: argparse.Namespace) -> int:
             valid_time=str(diagnostics["valid_time"]),
             water_representation="dry-air mixing ratio",
         )
+    if args.manifest is None:
+        print(json.dumps(diagnostics, indent=2, sort_keys=True))
+        return 0
+
     source_digest = sha256(args.icon_state)
     static_digest = args.static_sha256 or sha256(args.static)
     target_sst_digest = sha256(args.target_sst)
@@ -305,19 +314,18 @@ def _prepare_hicar_forcing(args: argparse.Namespace) -> int:
             "path": str(args.vector_weights),
             "sha256": sha256(args.vector_weights),
         }
-    if args.manifest:
-        args.manifest.parent.mkdir(parents=True, exist_ok=True)
-        descriptor, temporary_name = tempfile.mkstemp(
-            prefix=f".{args.manifest.name}.", suffix=".partial", dir=args.manifest.parent
-        )
-        temporary = Path(temporary_name)
-        try:
-            with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
-                json.dump(manifest, stream, indent=2, sort_keys=True)
-                stream.write("\n")
-            os.replace(temporary, args.manifest)
-        finally:
-            temporary.unlink(missing_ok=True)
+    args.manifest.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, temporary_name = tempfile.mkstemp(
+        prefix=f".{args.manifest.name}.", suffix=".partial", dir=args.manifest.parent
+    )
+    temporary = Path(temporary_name)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+            json.dump(manifest, stream, indent=2, sort_keys=True)
+            stream.write("\n")
+        os.replace(temporary, args.manifest)
+    finally:
+        temporary.unlink(missing_ok=True)
     print(json.dumps(manifest, indent=2, sort_keys=True))
     return 0
 
@@ -362,13 +370,22 @@ def parser() -> argparse.ArgumentParser:
     )
     decode_atmosphere.set_defaults(func=_decode_icon_atmosphere)
 
+    terrain = commands.add_parser("decode-icon-terrain", help="extract native REA-L HSURF")
+    terrain.add_argument("--grib", type=Path, required=True)
+    terrain.add_argument("--icon-extpar", type=Path, required=True)
+    terrain.add_argument("--valid-time", required=True)
+    terrain.add_argument("--output", type=Path, required=True)
+    terrain.set_defaults(func=_decode_icon_terrain)
+
     domain = commands.add_parser(
         "build-domain", help="split field lifetimes and add HICAR geometry"
     )
     domain.add_argument("--source", type=Path, required=True)
     domain.add_argument("--static", type=Path, required=True)
     domain.add_argument("--external", type=Path, required=True)
-    domain.add_argument("--initial-surface", type=Path, required=True)
+    domain.add_argument(
+        "--initial-surface", type=Path, help="also save initial-only fields from the source"
+    )
     domain.add_argument("--epoch-valid-from", type=_datetime, required=True)
     domain.add_argument(
         "--initial-valid-time",
@@ -536,7 +553,7 @@ def parser() -> argparse.ArgumentParser:
         default="numpy",
         help="scalar horizontal-remapping implementation",
     )
-    forcing.add_argument("--manifest", type=Path)
+    forcing.add_argument("--manifest", type=Path, help="write a checksum receipt for publication")
     forcing.add_argument(
         "--static-sha256",
         help="preverified lowercase static-domain SHA-256 reused by the campaign",

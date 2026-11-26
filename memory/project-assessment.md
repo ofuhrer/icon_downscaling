@@ -33,6 +33,14 @@ Noah-MP/revised-MM5, prescribed water temperature, and 600 s radiation.
 Evaluation covered horizontal surface wind; terrain-following W, cloud,
 precipitation, lake thermodynamics, and slow land state remain limitations.
 
+The single-case walkthrough ran end to end on Linard on 25–26 November 2026.
+It built the 701 × 701 Alpine bridge domain from native REA-L terrain and
+public land data, prepared land state and three hourly REA-L records, and
+ran HICAR `158d50c6` with synchronous OpenACC and RRTMGP on two GPU nodes.
+Job `443747` took 5:39 and validated all 13 output times and the 02:00 UTC
+restart for 10 February 2020. The report is at
+`$SCRATCH/icon_hicar/alpine-bridge-walkthrough-20261125.XI8nvB/run-3/segment.json`.
+
 A wind-climatology output candidate now integrates exact adaptive timesteps
 into hourly vector means, scalar means, and maxima of six ten-minute scalar
 means at 50, 75, 100, 125, 150, 200, and 250 m AGL, plus the corresponding

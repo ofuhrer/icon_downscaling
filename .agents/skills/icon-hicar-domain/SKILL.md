@@ -9,6 +9,8 @@ Build static domains independently of atmospheric forcing. Record region,
 border, CRS, bounds/centre, `dx/dy`, and `nx/ny`; estimate cell/storage cost
 before selecting 100 m. The target may be finer than ICON, but forcing must
 cover the domain and relaxation zone without extrapolation.
+Use the [CSCS walkthrough](../../../docs/balfrin-quickstart.md) for the
+maintained domain script and optional regional domain JSON.
 
 ## Static construction
 

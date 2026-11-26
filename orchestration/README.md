@@ -1,5 +1,8 @@
 # Restartable R&D campaigns
 
+For one short case, follow the [step-by-step walkthrough](../docs/balfrin-quickstart.md).
+Use the controller for restart chains, retries and concurrent Slurm work.
+
 `rd_campaign.py` prepares hourly hicarprep forcing records and runs each
 season as serial restart-linked segments. Independent seasons may run in
 parallel only when allowed by `max_active_models`. Model partition, global
@@ -14,7 +17,10 @@ State is only what restart recovery needs:
   additionally publish `<record>.lbc.nc.ready`;
 - `attempt-N.job` records the Slurm job ID for a submitted attempt;
 - `segment.complete` and `segment.json` mean a model segment finished and
-  identify its terminal restart.
+  identify its terminal restart. `segment.json` includes the validation results.
+
+The controller's POSIX lock lives at `controller.lock`, which also records
+the last owner's PID and host.
 
 Interrupted or failed attempts use a new directory and are retried up to the
 configured bound. A chain advances only from a completed predecessor restart.

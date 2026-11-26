@@ -45,8 +45,7 @@ def test_boundary_values_do_not_duplicate_corners() -> None:
     assert set(boundary.tolist()) == {0, 1, 2, 3, 4, 7, 8, 9, 10, 11}
 
 
-def test_geometry_contract_ranges(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(MODULE, "EXPECTED_TARGET_SHAPE", (2, 3))
+def test_geometry_contract_ranges() -> None:
     hlm = np.full((90, 2, 3), 90.0, dtype=np.float32)
     svf = np.ones((2, 3), dtype=np.float32)
     slope = np.zeros((2, 3), dtype=np.float32)
@@ -108,7 +107,6 @@ def test_pinned_horayzon_v121_padded_slope_contract() -> None:
 def test_extended_dem_contains_exact_target_and_real_outer_band(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(MODULE, "EXPECTED_TARGET_SHAPE", (3, 4))
     base = tmp_path / "base.nc"
     driving_source = tmp_path / "driving.nc"
     output = tmp_path / "extended.nc"

@@ -15,6 +15,11 @@ mean-sea-level terrain height and is explicitly treated as orthometric in the
 outer relaxation band; this approximation does not reach the Swiss analysis
 region because the HICAR border is wider than the 20 km horizon search.
 
+For a smaller 200 m experiment, the same generator takes its shape from the
+base static. Use the same driving terrain for the boundary blend and the
+horizon mesh. The [CSCS walkthrough](../../docs/balfrin-quickstart.md) shows
+both commands.
+
 The resulting static fields are:
 
 - `hlm(azimuth,y,x)`: zenith angle to the horizon in degrees, with 90 degrees
@@ -25,8 +30,8 @@ The resulting static fields are:
   north.
 
 The environment is pinned in `config/terrain_radiation_environment.yml`.  A
-single exclusive `pp-long` node is sufficient; the shared-memory ray tracer
-does not benefit from multiple Balfrin nodes.  The batch script requests 128
+single `pp-long` node is sufficient; the shared-memory ray tracer uses one
+node. Submit the national case with `--exclusive`. The batch script requests 128
 CPU cores, 220 GB, and four hours.  Expected HLM storage is 1.06 GB before
 compression; the final static file is expected to be about 6 GB.
 

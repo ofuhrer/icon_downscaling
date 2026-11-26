@@ -7,6 +7,10 @@ dry-air mixing ratios, and writes the regular HICAR forcing record. It can also
 write a sparse lateral-boundary frame from the same transformed state for an
 explicit sparse-relaxation experiment.
 
+For the constant fields, `decode-icon-terrain` reads one REA-L step-0 `HSURF`
+GRIB message and the matching EXTPAR grid. Both the boundary blend and the
+terrain-radiation generator can use that native cell field directly.
+
 Atmospheric fields are P, T, U, V, QV, QC, QI, HHL and W from native REA-L.
 Operational REA-L lacks QI, so `source-absent-zero` is an explicit source-data
 policy. W is terrain-adjusted, interpolated to the authoritative target HFL
@@ -48,11 +52,14 @@ but no remote candidate value is inserted. The static-domain checksum, grid
 fingerprint, water mask, and valid time must all match the atmospheric record.
 HICAR reads this field as `SST` from every hourly regular record.
 
-The regular record initializes HICAR, advances its forcing clock and is the
-selected literature-established lateral-relaxation path with
+The first regular record initializes the atmosphere. The same hourly series
+advances the forcing clock and supplies the regular lateral relaxation with
 `relax_filters=true`. Required checks are schema, finite/plausible values,
 exact target grid and continuous ordered times. Sparse experiments additionally
 require fixed LBC geometry/schema and matching ordered timestamps.
+
+The forcing command prints its remap diagnostics. Use `--manifest` when a
+campaign publication receipt is needed for fast validation or cleanup.
 
 Land initialization uses native REA-L soil/snow fields:
 

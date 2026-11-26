@@ -121,7 +121,9 @@ def read_grib_fields(path: Path):
     # Python bindings.
     import earthkit.data as ekd
 
-    return ekd.from_source("file", str(path))
+    source = ekd.from_source("file", str(path))
+    # earthkit-data 1.x defers decoding until a representation is selected.
+    return source.to_fieldlist() if hasattr(source, "to_fieldlist") else source
 
 
 def _message_identity(field) -> tuple[str, int]:
@@ -256,6 +258,45 @@ def _cell_variable(dataset: netCDF4.Dataset, name: str) -> np.ndarray:
     if values.ndim != 1 or not np.isfinite(values).all():
         raise ValueError(f"EXTPAR {name} is not one finite cell vector")
     return values
+
+
+def decode_icon_terrain(
+    grib: Path, icon_extpar: Path, valid_time: str, output: Path
+) -> None:
+    """Extract one native REA-L HSURF field with its matching cell coordinates."""
+    valid_time = iso_utc(valid_time)
+    spec = SURFACE_SPECS[0]
+    fields, source = index_inventory(
+        read_grib_fields(grib), (spec,), valid_time,
+        expected_step=0, expected_reference_time=valid_time,
+    )
+    with netCDF4.Dataset(icon_extpar) as extpar:
+        if normalized_uuid(extpar.getncattr("uuidOfHGrid")) != source["uuid"]:
+            raise ValueError("EXTPAR grid UUID differs from HSURF GRIB")
+        lat = np.rad2deg(_cell_variable(extpar, "clat"))
+        lon = np.rad2deg(_cell_variable(extpar, "clon"))
+    if lat.shape != lon.shape or np.any(np.abs(lat) > 90) or np.any(np.abs(lon) > 360):
+        raise ValueError("EXTPAR has invalid native cell coordinates")
+    terrain = decode_values(fields[spec.name][0], spec, lat.size)
+
+    if output.exists():
+        raise FileExistsError(f"refusing to overwrite {output}")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=output.parent, prefix=f".{output.name}.") as staging:
+        temporary = Path(staging) / output.name
+        with netCDF4.Dataset(temporary, "w") as dataset:
+            dataset.createDimension("cell", lat.size)
+            for name, values, units in (
+                ("lat_1", lat, "degrees_north"),
+                ("lon_1", lon, "degrees_east"),
+                ("HSURF", terrain, "m"),
+            ):
+                variable = dataset.createVariable(name, "f8", ("cell",))
+                variable[:] = values
+                variable.units = units
+            dataset.valid_time = valid_time
+            dataset.horizontal_grid_uuid = source["uuid"]
+        os.replace(temporary, output)
 
 
 def native_storage_options(compression_level: int) -> dict[str, object]:

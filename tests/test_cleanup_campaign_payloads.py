@@ -94,7 +94,6 @@ def complete_segment(campaign: Campaign, index: int) -> Path:
         "start": start.strftime("%Y-%m-%dT%H:%M:%S"),
     }
     (attempt / "segment.json").write_text(json.dumps(payload), encoding="utf-8")
-    (attempt / "segment_validation.json").write_text(json.dumps(payload), encoding="utf-8")
     (attempt / "segment.complete").touch()
     terminal = Path(payload["restart"])
     terminal.parent.mkdir(parents=True)

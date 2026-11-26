@@ -5,6 +5,9 @@
 - Compile on `pp-short` or `pp-long`; GPU allocation is unnecessary.
 - Use a fresh build directory per source commit and CPU/GPU/transport variant.
   Never retarget a CMake cache or toggle OpenACC/NCCL in place.
+- Use the builder's pinned native SNOWPACK revision on NVHPC 24.5. The
+  November 2026 tip of `fortran-bindings` caused an internal compiler error
+  in `snowpack_driver.F90` with the production HICAR commit.
 - Never run two builds concurrently against the same source clone. The tester
   mutates `tests/Test_Cases`; the canonical builder locks beside the source.
 - Pass NetCDF, FFTW, MPI, CUDA, NCCL, and BLAS/LAPACK paths explicitly from the
@@ -51,6 +54,9 @@ For multi-node NCCL, use five ranks/node: local ranks 0--3 each see one GPU;
 local rank 4 is CPU-only I/O and sees no GPU. Keep MPICH GPU support disabled
 uniformly. The maintained PCI-derived wrapper binds GPU ordinals 0/1/2/3 to
 Balfrin NUMA domains 3/2/1/0; bind the I/O rank to a spare core on NUMA 0.
+On Linard, the segment runner clears `SLURM_CPUS_PER_TASK` and
+`SLURM_TRES_PER_TASK` before launching steps. An inherited request for one CPU
+per task restricts the step CPU set and prevents physical-core binding.
 
 Before acceptance, run the exact node/rank/I/O/GPU-visibility layout. Check
 every compute rank initializes OpenACC, I/O does not, NCCL initializes across

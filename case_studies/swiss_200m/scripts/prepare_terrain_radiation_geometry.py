@@ -26,7 +26,6 @@ import numpy as np
 AZIMUTH_DEGREES = np.arange(0.0, 360.0, 4.0, dtype=np.float64)
 HORAYZON_AZIMUTH_TOLERANCE_DEGREES = 5.0e-5
 EGM2008_GRID_SHA256 = "4191d471eefebf24091b56dbc604353cb3b8cf8cc70e448bb9ae56a272bef17a"
-EXPECTED_TARGET_SHAPE = (1431, 2061)
 EXPECTED_DX_M = 200.0
 
 
@@ -143,10 +142,6 @@ def require_target_static(path: Path) -> dict:
         topo = np.ma.asarray(dataset.variables["topo"][:]).filled(np.nan).astype(np.float32)
         if topo.shape != (y.size, x.size):
             raise ValueError("base topo dimensions do not match y,x")
-        if topo.shape != EXPECTED_TARGET_SHAPE:
-            raise ValueError(
-                f"selected Swiss target must be {EXPECTED_TARGET_SHAPE}, got {topo.shape}"
-            )
         dx = spacing(x, "x")
         dy = spacing(y, "y")
         if not np.isclose(dx, EXPECTED_DX_M) or not np.isclose(dy, EXPECTED_DX_M):
@@ -318,8 +313,8 @@ def validate_extended_dem_reuse(
         x_start = int(dataset.target_x_start)
         target_ny = int(dataset.target_ny)
         target_nx = int(dataset.target_nx)
-        if (target_ny, target_nx) != EXPECTED_TARGET_SHAPE:
-            raise ValueError("reused extended DEM target shape is not the selected Swiss grid")
+        if (target_ny, target_nx) != target["topo"].shape:
+            raise ValueError("reused extended DEM target shape differs from base static")
         x = np.asarray(dataset.variables["x"][:], dtype=np.float64)
         y = np.asarray(dataset.variables["y"][:], dtype=np.float64)
         if not np.isclose(spacing(x, "reused extended x"), EXPECTED_DX_M) or not np.isclose(
@@ -627,6 +622,8 @@ def compute_geometry(extended_dem: Path, output: Path, egm2008_grid: Path) -> di
 def validate_geometry_reuse(geometry: Path, extended_dem: Path) -> dict:
     digest = require_ready(geometry)
     source_digest = sha256(extended_dem)
+    with netCDF4.Dataset(extended_dem) as dataset:
+        target_shape = (int(dataset.target_ny), int(dataset.target_nx))
     ranges: dict[str, list[float]] = {}
     with netCDF4.Dataset(geometry) as dataset:
         missing = sorted(
@@ -642,10 +639,10 @@ def validate_geometry_reuse(geometry: Path, extended_dem: Path) -> dict:
         if not np.allclose(azimuth, AZIMUTH_DEGREES, atol=1.0e-5, rtol=0.0):
             raise ValueError("reused geometry has the wrong azimuth convention")
         expected_shapes = {
-            "hlm": (90, *EXPECTED_TARGET_SHAPE),
-            "svf": EXPECTED_TARGET_SHAPE,
-            "slope_rad": EXPECTED_TARGET_SHAPE,
-            "aspect_rad": EXPECTED_TARGET_SHAPE,
+            "hlm": (90, *target_shape),
+            "svf": target_shape,
+            "slope_rad": target_shape,
+            "aspect_rad": target_shape,
         }
         bounds = {
             "hlm": (0.0, 90.0),
@@ -682,9 +679,10 @@ def validate_geometry_reuse(geometry: Path, extended_dem: Path) -> dict:
 def validate_arrays(
     hlm: np.ndarray, svf: np.ndarray, slope: np.ndarray, aspect: np.ndarray
 ) -> dict[str, list[float]]:
-    expected = (90, *EXPECTED_TARGET_SHAPE)
-    if hlm.shape != expected:
-        raise ValueError(f"hlm shape must be {expected}, got {hlm.shape}")
+    if svf.ndim != 2 or hlm.shape != (90, *svf.shape):
+        raise ValueError("hlm must contain 90 azimuths on the target y,x grid")
+    if slope.shape != svf.shape or aspect.shape != svf.shape:
+        raise ValueError("svf, slope and aspect must have the same y,x shape")
     for name, values, lower, upper in (
         ("hlm", hlm, 0.0, 90.0),
         ("svf", svf, 0.0, 1.0),
@@ -713,9 +711,11 @@ def buffered_copy(source: Path, target: Path) -> None:
 
 
 def merge_static(base_static: Path, geometry: Path, output: Path) -> dict:
+    with netCDF4.Dataset(base_static) as dataset:
+        target_shape = dataset.variables["topo"].shape
     with netCDF4.Dataset(geometry) as dataset:
-        if dataset.variables["hlm"].shape != (90, *EXPECTED_TARGET_SHAPE):
-            raise ValueError("geometry does not match the selected Swiss target")
+        if dataset.variables["hlm"].shape != (90, *target_shape):
+            raise ValueError("geometry does not match the base static grid")
         if str(dataset.horizon_convention) != "hlm_zenith_angle_degrees_flat_90":
             raise ValueError("geometry horizon convention is unsupported")
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -740,7 +740,9 @@ def merge_static(base_static: Path, geometry: Path, output: Path) -> dict:
             azimuth.setncatts({name: source.variables["azimuth"].getncattr(name) for name in source.variables["azimuth"].ncattrs()})
             for name in ("hlm", "svf", "slope_rad", "aspect_rad"):
                 source_variable = source.variables[name]
-                chunks = (1, 128, 256) if source_variable.ndim == 3 else (128, 256)
+                y, x = target_shape
+                horizontal_chunks = (min(128, y), min(256, x))
+                chunks = (1, *horizontal_chunks) if source_variable.ndim == 3 else horizontal_chunks
                 target_variable = target.createVariable(
                     name,
                     "f4",

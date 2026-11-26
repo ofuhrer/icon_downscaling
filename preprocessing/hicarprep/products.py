@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import ExitStack
 import datetime as dt
 import hashlib
 import os
@@ -116,7 +117,7 @@ def partition_domain_inputs(
     *,
     static_path: Path,
     external_path: Path,
-    initial_surface_path: Path,
+    initial_surface_path: Path | None = None,
     epoch_valid_from: dt.datetime,
     initial_valid_time: dt.datetime | None = None,
     registry: FieldRegistry | None = None,
@@ -131,7 +132,7 @@ def partition_domain_inputs(
         FieldLifetime.INITIAL_ONLY: initial_surface_path,
     }
     variables: dict[FieldLifetime, list[str]] = {lifetime: [] for lifetime in FieldLifetime}
-    temporaries = {path: _temporary_path(path) for path in set(outputs.values())}
+    temporaries = {path: _temporary_path(path) for path in set(outputs.values()) if path is not None}
     datasets: dict[Path, netCDF4.Dataset] = {}
     try:
         with netCDF4.Dataset(source_path) as source:
@@ -167,7 +168,10 @@ def partition_domain_inputs(
             for name, variable in source.variables.items():
                 attributes = {key: variable.getncattr(key) for key in variable.ncattrs()}
                 spec = registry.classify(name, attributes)
-                destination = datasets[outputs[spec.lifetime]]
+                path = outputs[spec.lifetime]
+                if path is None:
+                    continue
+                destination = datasets[path]
                 if spec.lifetime is FieldLifetime.EPOCH and "epoch" not in variable.dimensions:
                     _copy_variable(
                         variable,
@@ -333,26 +337,30 @@ def validate_product_lifetimes(path: Path, registry: FieldRegistry | None = None
 def validate_product_set(
     static_path: Path,
     external_path: Path,
-    initial_surface_path: Path,
+    initial_surface_path: Path | None = None,
     registry: FieldRegistry | None = None,
 ) -> None:
     """Validate target-grid identity and coupled land/surface closure across products."""
     registry = registry or FieldRegistry.default()
-    for path in (static_path, external_path, initial_surface_path):
-        validate_product_lifetimes(path, registry)
-    with (
-        netCDF4.Dataset(static_path) as static,
-        netCDF4.Dataset(external_path) as external,
-        netCDF4.Dataset(initial_surface_path) as surface,
-    ):
+    with ExitStack() as stack:
+        products = {"static": static_path, "external": external_path}
+        if initial_surface_path is not None:
+            products["initial surface"] = initial_surface_path
+        for path in products.values():
+            validate_product_lifetimes(path, registry)
+        datasets = {
+            label: stack.enter_context(netCDF4.Dataset(path)) for label, path in products.items()
+        }
+        static = datasets.pop("static")
+        external = datasets["external"]
         source_hashes = {
             str(getattr(dataset, "source_domain_sha256", ""))
-            for dataset in (static, external, surface)
+            for dataset in (static, *datasets.values())
         }
         if len(source_hashes) != 1 or "" in source_hashes:
             raise ValueError("domain products do not share one source-domain identity")
         target_shape = (len(static.dimensions["y"]), len(static.dimensions["x"]))
-        for label, dataset in (("external", external), ("initial surface", surface)):
+        for label, dataset in datasets.items():
             shape = (len(dataset.dimensions["y"]), len(dataset.dimensions["x"]))
             if shape != target_shape:
                 raise ValueError(f"{label} grid {shape} differs from static grid {target_shape}")
@@ -396,6 +404,9 @@ def validate_product_set(
             if not np.allclose(closure, 1.0, atol=1.0e-6):
                 raise ValueError("landuse fractions do not close to one")
 
+        surface = datasets.get("initial surface")
+        if surface is None:
+            return
         if not str(getattr(surface, "valid_time", "")):
             raise ValueError("initial surface state lacks valid_time")
         for name in ("soil_temperature", "soil_vwc"):

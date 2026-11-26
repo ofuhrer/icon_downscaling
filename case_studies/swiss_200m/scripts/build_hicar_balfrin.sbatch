@@ -93,6 +93,16 @@ test -f "$nc_prefix/lib/libnetcdf.so"
 test -f "$nf_prefix/lib/libnetcdff.so"
 test -d "$fftw_prefix"
 
+# This native SNOWPACK revision was qualified with NVHPC 24.5 and the pinned
+# HICAR interface. CMake's moving fortran-bindings branch can drift independently.
+snowpack_commit=552cc089bdf7e73860fec9c4da90b3943bdcd248
+snowpack_source="$build_root/external/SNOWPACK"
+mkdir -p "$snowpack_source"
+git init -q "$snowpack_source"
+git -C "$snowpack_source" -c http.lowSpeedLimit=1024 -c http.lowSpeedTime=30 \
+  fetch --depth=1 https://git.wsl.ch/snow-models/snowpack.git "$snowpack_commit"
+git -C "$snowpack_source" checkout -q --detach "$snowpack_commit"
+
 cmake_args=(
   -S "$source_root"
   -B "$build_root"
@@ -105,6 +115,7 @@ cmake_args=(
   -DNETCDF_LIBRARIES_F90="$nf_prefix/lib/libnetcdff.so"
   -DFFTW_DIR="$fftw_prefix"
   -DMPI_DIR="$mpi_prefix"
+  -DSNOWPACK_DIR="$snowpack_source"
 )
 
 if [[ "$variant" == cpu ]]; then
@@ -179,6 +190,7 @@ provenance_partial="$provenance.partial.${SLURM_JOB_ID:-$$}"
 rm -f "$provenance.ready"
 {
   printf 'source_commit=%s\n' "$expected_commit"
+  printf 'snowpack_commit=%s\n' "$snowpack_commit"
   printf 'source_diff_sha256=%s\n' "$actual_diff"
   printf 'variant=%s\n' "$variant"
   printf 'mode=%s\n' "$mode"

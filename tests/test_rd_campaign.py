@@ -116,16 +116,16 @@ def test_watch_lock_rejects_a_second_process_without_disturbing_owner(
     process.start()
     try:
         assert ready.wait(10)
-        owner_pid = int((root / "controller.pid").read_text())
-        owner_host = (root / "controller.host").read_text().strip()
-        assert owner_pid == process.pid
+        lock_path = root / "controller.lock"
+        owner = json.loads(lock_path.read_text())
+        assert owner["pid"] == process.pid
         with pytest.raises(ControllerLockError) as caught:
             with WatchControllerLock(root, config):
                 pass
         assert f"pid {process.pid}" in str(caught.value)
-        assert owner_host in str(caught.value)
+        assert owner["host"] in str(caught.value)
         assert process.is_alive()
-        assert int((root / "controller.pid").read_text()) == process.pid
+        assert json.loads(lock_path.read_text()) == owner
     finally:
         release.set()
         process.join(10)
@@ -149,15 +149,15 @@ def test_watch_lock_recovers_after_ungraceful_owner_death(tmp_path) -> None:
     assert ready.wait(10)
     process.join(10)
     assert process.exitcode == 0
-    assert int((root / "controller.pid").read_text()) == process.pid
+    lock_path = root / "controller.lock"
+    assert json.loads(lock_path.read_text())["pid"] == process.pid
 
     with WatchControllerLock(root, config):
-        owner = json.loads((root / "controller.lock").read_text())
+        owner = json.loads(lock_path.read_text())
         assert owner["pid"] == os.getpid()
         assert owner["host"] == socket.gethostname()
-        assert int((root / "controller.pid").read_text()) == os.getpid()
-    assert not (root / "controller.pid").exists()
-    assert not (root / "controller.host").exists()
+    with WatchControllerLock(root, config):
+        assert json.loads(lock_path.read_text())["pid"] == os.getpid()
 
 
 def campaign(

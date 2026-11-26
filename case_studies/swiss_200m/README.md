@@ -1,5 +1,8 @@
 # Switzerland 200 m R&D case
 
+Follow the [CSCS walkthrough](../../docs/balfrin-quickstart.md) for the
+same workflow on the smaller Alpine bridge grid.
+
 `REFERENCE_SETUP.md` is the scientific specification and
 `config/hicar_swiss_200m.nml.in` is the executable namelist template. The
 evaluated configuration uses 80 levels to 15 km, native hourly hicarprep
@@ -20,3 +23,11 @@ namelist, run restartable segments, retrieve SwissMetNet data, and compare
 HICAR with stations and REA-L. New experiments should be small one-factor diffs
 from the reference and must recreate their runtime/inputs because Balfrin
 scratch is intentionally empty.
+
+## Optional comparisons
+
+Use `validation/compare_hicar_rea_l_to_smn.py` for the evaluation output
+profile, or `validation/compare_wind_climatology_to_smn.py` for hourly wind
+output. Pass the closed model outputs, the case runtime domain, observations
+and the matching REA-L reference files. The observation retrieval and native
+ICON station sampling jobs are in `scripts/`.

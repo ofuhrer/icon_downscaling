@@ -47,9 +47,8 @@ Recovery reruns from the last completed predecessor and never trusts a partial
 attempt.
 
 Only one persistent `--watch` controller may own a campaign root. The shared-
-filesystem POSIX `controller.lock` is authoritative; PID/host mirrors may be
-stale and login-node process namespaces are separate. Inspect the recorded
-host, but use the kernel lock to determine ownership.
+filesystem POSIX `controller.lock` determines ownership. Read its JSON for
+the most recent owner's PID and host. Login-node process namespaces are separate.
 
 The completed national RRTMG campaign used 12 nodes, 60 ranks, 12-hour
 segments on `normal`, `max_active_models=1`, a six-hour limit, and a fail-closed

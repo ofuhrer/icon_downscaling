@@ -105,7 +105,6 @@ def main() -> int:
         )
         return 0
 
-    forcing_sha256 = sha256(args.forcing_file)
     static_sha256 = sha256(args.static_file)
     with netCDF4.Dataset(args.forcing_file) as forcing, netCDF4.Dataset(args.static_file) as static:
         if getattr(forcing, "product_type", "") != "hicarprep_target_forcing_record":
@@ -278,7 +277,7 @@ def main() -> int:
     if args.boundary_file is not None:
         boundary = validate_boundary_sequence([args.boundary_file], minimum_states=1)
         with netCDF4.Dataset(args.boundary_file) as boundary_file:
-            if str(getattr(boundary_file, "initial_condition_sha256", "")) != forcing_sha256:
+            if str(getattr(boundary_file, "initial_condition_sha256", "")) != sha256(args.forcing_file):
                 raise SystemExit("sparse LBC does not belong to the supplied forcing record")
             if str(getattr(boundary_file, "static_sha256", "")) != static_sha256:
                 raise SystemExit("sparse LBC does not belong to the supplied runtime domain")

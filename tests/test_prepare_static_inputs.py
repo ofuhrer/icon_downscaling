@@ -20,6 +20,23 @@ STATIC = importlib.util.module_from_spec(SPEC)
 assert SPEC.loader is not None
 SPEC.loader.exec_module(STATIC)
 class PrepareStaticInputsTests(unittest.TestCase):
+    def test_interpolate_native_icon_terrain_without_extrapolating(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "hsurf.nc"
+            with netCDF4.Dataset(source, "w") as dataset:
+                dataset.createDimension("cell", 3)
+                for name, values in (
+                    ("lat_1", [46.0, 46.0, 47.0]),
+                    ("lon_1", [8.0, 9.0, 8.0]),
+                    ("HSURF", [100.0, 200.0, 300.0]),
+                ):
+                    dataset.createVariable(name, "f8", ("cell",))[:] = values
+            result = STATIC.interp_to_domain(
+                source, "HSURF", "lat_1", "lon_1",
+                np.array([[46.25, 47.0]]), np.array([[8.25, 9.0]]), "linear",
+            )
+            np.testing.assert_allclose(result, [[175.0, np.nan]])
+
     def test_offline_soilgrids_can_build_missing_derived_subset_from_raw_cache(self) -> None:
         class RawCacheProbe(Exception):
             pass

@@ -1,40 +1,41 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
+ROOT=${REPO_ROOT:-$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)}
 CASE="$ROOT/case_studies/swiss_200m"
-STATIC_DIR="$CASE/static"
+STATIC_DIR=${STATIC_DIR:-${SCRATCH:?Set SCRATCH or STATIC_DIR}/icon_hicar/swiss_200m/static}
 OUTPUT="$STATIC_DIR/domain_static_swiss_200m.nc"
 EXTERNAL="$STATIC_DIR/domain_external_swiss_200m.nc"
-INITIAL="$STATIC_DIR/domain_initial_placeholder_swiss_200m.nc"
-RAW="$STATIC_DIR/.domain_source_swiss_200m.nc.partial.$$"
-TEMP_OUTPUT="$STATIC_DIR/.domain_static_swiss_200m.nc.partial.$$"
-TEMP_EXTERNAL="$STATIC_DIR/.domain_external_swiss_200m.nc.partial.$$"
-TEMP_INITIAL="$STATIC_DIR/.domain_initial_placeholder_swiss_200m.nc.partial.$$"
 CACHE_DIR="${SCRATCH:-$ROOT/.cache}/icon_hicar/cache/hicar_static_public"
-BOUNDARY_TOPO="${BOUNDARY_TOPO:-}"
+python=${HICAR_PYTHON:-python3}
 
 [[ ${1:-} == "--execute" ]] || { echo "Usage: $0 --execute" >&2; exit 2; }
-[[ -f "$BOUNDARY_TOPO" && -f "$BOUNDARY_TOPO.ready" ]] || { echo "Set published BOUNDARY_TOPO" >&2; exit 2; }
-for path in "$OUTPUT" "$EXTERNAL" "$INITIAL"; do
+[[ -s ${BOUNDARY_TOPO:-} ]] || { echo "Set BOUNDARY_TOPO to the closed REA-L HSURF NetCDF" >&2; exit 2; }
+for path in "$OUTPUT" "$EXTERNAL"; do
   [[ ! -e "$path" && ! -e "$path.ready" ]] || { echo "Refusing overwrite: $path" >&2; exit 2; }
 done
 mkdir -p "$STATIC_DIR"
-trap 'rm -f "$RAW" "$TEMP_OUTPUT" "$TEMP_EXTERNAL" "$TEMP_INITIAL"' EXIT
-python3 "$ROOT/scripts/prepare_static_inputs.py" \
-  --output "$RAW" --center-lat 46.815 --center-lon 8.225 \
-  --width-km 412 --height-km 286 --dx-m 200 \
+work=$(mktemp -d "$STATIC_DIR/.static.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+domain=$("$python" -c 'import json, sys
+with open(sys.argv[1]) as stream:
+    config = json.load(stream)
+print(*(float(config[name]) for name in (
+    "center_lat", "center_lon", "width_km", "height_km", "dx_m", "topography_blend_width_km"
+)))' "${DOMAIN_CONFIG:-$CASE/config/domain.json}")
+read -r lat lon width height dx blend <<<"$domain"
+"$python" "$ROOT/scripts/prepare_static_inputs.py" \
+  --output "$work/source.nc" --center-lat "$lat" --center-lon "$lon" \
+  --width-km "$width" --height-km "$height" --dx-m "$dx" \
   --public-sources --static-field-set land-surface --cache-dir "$CACHE_DIR" \
-  --boundary-topo-source "$BOUNDARY_TOPO" --topo-blend-width-km 30 \
+  --boundary-topo-source "$BOUNDARY_TOPO" --topo-blend-width-km "$blend" \
   --topo-blend-shape cosine --write-topo-blend-diagnostics --lu-categories USGS
-python3 "$ROOT/scripts/hicarprep.py" build-domain \
-  --source "$RAW" --static "$TEMP_OUTPUT" --external "$TEMP_EXTERNAL" \
-  --initial-surface "$TEMP_INITIAL" --epoch-valid-from 2021-01-01T00:00:00Z \
-  --initial-valid-time 2021-01-01T00:00:00Z \
+"$python" "$ROOT/scripts/hicarprep.py" build-domain \
+  --source "$work/source.nc" --static "$work/static.nc" --external "$work/external.nc" \
+  --epoch-valid-from 2021-01-01T00:00:00Z \
   --nz 80 --model-top-m 15000 --lowest-layer-m 20 --stretch-factor 0.65 \
   --decay-rate-large 2 --decay-rate-small 6 --smooth-window-radius 5 --smooth-cycles 10 \
   --minimum-layer-thickness-m 12
-mv "$TEMP_OUTPUT" "$OUTPUT"
-mv "$TEMP_EXTERNAL" "$EXTERNAL"
-mv "$TEMP_INITIAL" "$INITIAL"
-touch "$OUTPUT.ready" "$EXTERNAL.ready" "$INITIAL.ready"
+mv "$work/static.nc" "$OUTPUT"
+mv "$work/external.nc" "$EXTERNAL"
+touch "$OUTPUT.ready" "$EXTERNAL.ready"

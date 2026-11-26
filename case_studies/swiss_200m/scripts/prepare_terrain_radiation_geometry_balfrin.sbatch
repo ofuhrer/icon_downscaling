@@ -4,7 +4,6 @@
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=128
-#SBATCH --exclusive
 #SBATCH --time=04:00:00
 #SBATCH --mem=220G
 #SBATCH --output=terrain-radiation-%j.out
@@ -17,7 +16,7 @@ module use "$USER_ENV_ROOT/modules"
 
 : "${HICAR_COORDINATOR_ROOT:?set immutable coordinator checkout}"
 : "${HICAR_TERRAIN_PYTHON:?set Python from terrain_radiation_environment.yml}"
-: "${BASE_STATIC:?set selected 2061x1431 Swiss static file}"
+: "${BASE_STATIC:?set the base 200 m static file}"
 : "${DRIVING_TOPOGRAPHY:?set REA-L HSURF file covering target plus 20.2 km}"
 : "${EGM2008_GRID:?set official us_nga_egm08_25.tif path}"
 : "${TERRAIN_RADIATION_DIR:?set output directory below SCRATCH/icon_hicar}"

@@ -163,6 +163,10 @@ for asset in NoahmpTable.TBL rrtmg_support rrtmgp_support mp_support; do
 done
 
 export OMP_NUM_THREADS=1
+# On an exclusive GPU node the rank wrapper binds to physical CPU IDs.
+# Clear the allocation’s per-task CPU request, including Slurm 25's TRES
+# form, so srun leaves the full node CPU set available to the wrapper.
+unset SLURM_CPUS_PER_TASK SLURM_TRES_PER_TASK
 export MPICH_GPU_SUPPORT_ENABLED=0
 export MPICH_GPU_MANAGED_MEMORY_SUPPORT_ENABLED=0
 export HICAR_WIND_ADJOINT_PROJECTION=1
@@ -248,9 +252,9 @@ test -s "$restart" || { echo "missing terminal restart: $restart" >&2; exit 1; }
   "${boundary_validation_args[@]}" "${validation_restart_args[@]}" \
   "${restart_provenance_args[@]}" \
   "${input_validation_args[@]}" \
-  >"$run/segment_validation.json"
+  >"$run/.segment.json.partial"
 
-"$python" - "$run/segment.json" "$start" "$end" "$model_end" "$static" \
+"$python" - "$run/.segment.json.partial" "$start" "$end" "$model_end" "$static" \
   "$exe" "$restart" "$build_provenance" "$restart_override_check" <<'PY'
 import json, pathlib, re, sys
 report, start, end, model_end, static, exe, restart, provenance, override = sys.argv[1:]
@@ -262,7 +266,7 @@ build = dict(
 commit = build.get("source_commit", "")
 if re.fullmatch(r"[0-9a-f]{40}", commit) is None:
     raise ValueError(f"invalid source_commit in HICAR build provenance: {commit!r}")
-validation = json.loads((pathlib.Path(report).parent / "segment_validation.json").read_text())
+validation = json.loads(pathlib.Path(report).read_text())
 validation.update({
     "start": start, "end": end, "model_end": model_end, "hicar_commit": commit,
     "static": static, "executable": exe, "restart": restart,
@@ -271,4 +275,5 @@ validation.update({
 })
 pathlib.Path(report).write_text(json.dumps(validation, indent=2, sort_keys=True) + "\n")
 PY
+mv "$run/.segment.json.partial" "$run/segment.json"
 touch "$complete"

@@ -272,24 +272,19 @@ def _validated_completed_attempt(
     attempt = campaign.completed_attempt(segment_root)
     if attempt is None:
         return None
-    for name in ("segment.json", "segment_validation.json"):
-        path = attempt / name
-        if not path.is_file() or path.is_symlink():
-            raise CleanupSafetyError(f"complete marker lacks regular {name}: {attempt}")
+    path = attempt / "segment.json"
+    if not path.is_file() or path.is_symlink():
+        raise CleanupSafetyError(f"complete marker lacks regular segment.json: {attempt}")
     try:
-        segment = json.loads((attempt / "segment.json").read_text(encoding="utf-8"))
-        validation = json.loads(
-            (attempt / "segment_validation.json").read_text(encoding="utf-8")
-        )
+        segment = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as error:
         raise CleanupSafetyError(f"cannot read completed-segment evidence: {attempt}") from error
     expected_start = start.strftime("%Y-%m-%dT%H:%M:%S")
     expected_end = end.strftime("%Y-%m-%dT%H:%M:%S")
-    for payload, label in ((segment, "segment"), (validation, "validation")):
-        if payload.get("start") != expected_start or payload.get("end") != expected_end:
-            raise CleanupSafetyError(f"{label} times do not match segment path: {attempt}")
-        if int(payload.get("forcing_records", -1)) != len(list(hours(start, end))):
-            raise CleanupSafetyError(f"{label} forcing count is inconsistent: {attempt}")
+    if segment.get("start") != expected_start or segment.get("end") != expected_end:
+        raise CleanupSafetyError(f"segment times do not match segment path: {attempt}")
+    if segment.get("forcing_records") != len(list(hours(start, end))):
+        raise CleanupSafetyError(f"segment forcing count is inconsistent: {attempt}")
     return attempt
 
 

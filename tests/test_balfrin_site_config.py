@@ -11,11 +11,11 @@ LOADER = ROOT / "scripts/load_balfrin_site_config.sh"
 
 def source(environment: dict[str, str] | None = None):
     active = os.environ.copy()
-    for name in ("USER_ENV_ROOT", "REA_FDB_IMAGE", "HICAR_COMMIT", "HICAR_SITE_CONFIG"):
+    for name in ("USER_ENV_ROOT", "REA_FDB_IMAGE", "ICON_GRID", "HICAR_SITE_CONFIG"):
         active.pop(name, None)
     active.update(environment or {})
     return subprocess.run(
-        ["bash", "-c", f"set -eu; . {LOADER}; printf '%s\n' \"$USER_ENV_ROOT\" \"$REA_FDB_IMAGE\" \"$HICAR_COMMIT\""],
+        ["bash", "-c", f"set -eu; . {LOADER}; printf '%s\n' \"$USER_ENV_ROOT\" \"$REA_FDB_IMAGE\" \"$ICON_GRID\""],
         env=active, text=True, capture_output=True,
     )
 
@@ -24,7 +24,9 @@ def test_loader_supplies_minimal_defaults() -> None:
     result = source()
     assert result.returncode == 0, result.stderr
     assert result.stdout.splitlines() == [
-        "/mch-environment/v8", "fdb/5.18:v1", "0b9b0cb682c261e5fe8224500c64ccf16a2b83c7"
+        "/mch-environment/v8",
+        "fdb/5.18:v1",
+        "/oprusers/osm/opr.inn/data/grid_descriptions/icon_grid_0001_R19B08_mch.nc",
     ]
 
 
