@@ -97,8 +97,11 @@ def build_campaign(tmp_path, campaign_hours=48, evaluation_spinup_hours=24):
                 "static": str(static),
                 "restart": str(restart),
             }
+            if index:
+                report["status"] = "complete"
             (attempt / "segment.json").write_text(json.dumps(report))
-            (attempt / "segment.complete").touch()
+            if not index:
+                (attempt / "segment.complete").touch()
             previous_restart = restart
         config_seasons.append(
             {
@@ -132,12 +135,7 @@ def campaign_attempts(config):
     root = Path(payload["root"])
     return {
         item["name"]: [
-            next(
-                path.parent
-                for path in (root / item["name"] / segment).glob(
-                    "attempt-*/segment.complete"
-                )
-            )
+            MODULE.completed_attempt(root / item["name"] / segment)
             for segment in sorted(path.name for path in (root / item["name"]).iterdir())
         ]
         for item in payload["seasons"]
@@ -302,9 +300,22 @@ def test_rejects_unlinked_or_multiply_completed_segment(tmp_path, monkeypatch):
 
     duplicate = second_root / "attempt-2"
     duplicate.mkdir()
-    (duplicate / "segment.complete").touch()
-    with pytest.raises(ValueError, match="exactly one completed attempt"):
+    (duplicate / "segment.json").write_text('{"status": "complete"}')
+    with pytest.raises(ValueError, match="at most one completed attempt"):
         MODULE.completed_attempt(second_root)
+
+
+def test_unmarked_legacy_report_does_not_complete_attempt(tmp_path):
+    attempt = tmp_path / "attempt-1"
+    attempt.mkdir()
+    report = attempt / "segment.json"
+    report.write_text('{"start": "2020-01-15T00:00:00"}')
+    assert MODULE.completed_attempt(tmp_path) is None
+    report.write_text('{"start": "2020-')
+    assert MODULE.completed_attempt(tmp_path) is None
+    (attempt / "segment.complete").touch()
+    with pytest.raises(ValueError, match="lacks a readable segment.json"):
+        MODULE.completed_attempt(tmp_path)
 
 
 def test_accepts_durable_receipts_after_intermediate_restart_pruning(

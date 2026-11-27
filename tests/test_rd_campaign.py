@@ -357,7 +357,7 @@ def test_bounded_input_horizon_shares_endpoints_and_applies_backpressure(
 
     first_segment = configured.root / "autumn" / "000_20201002_0000_20201002_0100" / "attempt-1"
     first_segment.mkdir(parents=True)
-    (first_segment / "segment.complete").touch()
+    (first_segment / "segment.json").write_text('{"status": "complete"}')
     assert configured.prepare_inputs() == 1
     assert submitted[-1]["VALID_TIME"] == "2020-10-02T03:00:00"
 
@@ -419,7 +419,7 @@ def test_bounded_input_cap_counts_active_jobs_outside_current_horizon(
     )
     completed = configured.root / "autumn" / "000_20201002_0000_20201002_0100" / "attempt-1"
     completed.mkdir(parents=True)
-    (completed / "segment.complete").touch()
+    (completed / "segment.json").write_text('{"status": "complete"}')
     old_job = configured.root / "input_jobs" / "autumn" / "20201002_0000" / "attempt-1.job"
     old_job.parent.mkdir(parents=True)
     old_job.write_text("9876\n")

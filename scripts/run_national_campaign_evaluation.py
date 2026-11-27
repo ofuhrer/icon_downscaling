@@ -13,18 +13,15 @@ import subprocess
 import sys
 from tempfile import NamedTemporaryFile
 
-try:
-    from scripts.restart_transition_provenance import (
-        campaign_coordinator_commit,
-        receipt_path,
-        validate_receipt,
-    )
-except ModuleNotFoundError:  # Direct execution places scripts/, not the repository, on sys.path.
-    from restart_transition_provenance import (
-        campaign_coordinator_commit,
-        receipt_path,
-        validate_receipt,
-    )
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from orchestration.segment_reports import completed_attempt  # noqa: E402
+from scripts.restart_transition_provenance import (  # noqa: E402
+    campaign_coordinator_commit,
+    receipt_path,
+    validate_receipt,
+)
 
 
 SEASON_LABELS = {
@@ -130,17 +127,6 @@ def file_record(path: Path, *, hashed: bool = False) -> dict:
     if hashed:
         result["sha256"] = digest(path)
     return result
-
-
-def completed_attempt(segment_root: Path) -> Path:
-    marked = sorted(path.parent for path in segment_root.glob("attempt-*/segment.complete"))
-    if len(marked) != 1:
-        raise ValueError(
-            f"{segment_root}: expected exactly one completed attempt, found {len(marked)}"
-        )
-    if not (marked[0] / "segment.json").is_file():
-        raise ValueError(f"{marked[0]}: segment.complete lacks segment.json")
-    return marked[0]
 
 
 def validate_segment(
@@ -321,8 +307,11 @@ def command_plan(
                 / str(item["name"])
                 / (f"{index:03d}_{stamp(segment_start)}_{stamp(segment_end)}")
             )
+            attempt = completed_attempt(root)
+            if attempt is None:
+                raise ValueError(f"{root}: expected exactly one completed attempt, found 0")
             segment = validate_segment(
-                completed_attempt(root),
+                attempt,
                 segment_start,
                 segment_end,
                 static,

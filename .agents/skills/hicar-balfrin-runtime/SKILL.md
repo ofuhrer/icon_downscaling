@@ -42,7 +42,7 @@ writing it: use `model.out` for live progress and closed files for field checks.
 ## Segmented campaigns
 
 Use `orchestration/rd_campaign.py`. Each attempt has a new directory and
-creates `segment.complete` only after model and restart/output validation.
+publishes `segment.json` only after model and restart/output validation.
 Recovery reruns from the last completed predecessor and never trusts a partial
 attempt.
 

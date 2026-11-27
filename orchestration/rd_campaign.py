@@ -18,6 +18,11 @@ import subprocess
 import time
 from typing import Iterator
 
+if __package__:
+    from .segment_reports import completed_attempt
+else:
+    from segment_reports import completed_attempt
+
 
 TIME = "%Y-%m-%dT%H:%M:%S"
 ACTIVE_SLURM_STATES = {"PENDING", "RUNNING", "CONFIGURING", "COMPLETING", "SUSPENDED"}
@@ -223,12 +228,9 @@ def submitted_attempt(directory: Path, maximum: int) -> tuple[int, str] | None:
 
 
 def validate_partition(partition: str) -> dict[str, str]:
-    description = run(["scontrol", "show", "partition", partition, "-o"])
-    fields = dict(item.split("=", 1) for item in description.split() if "=" in item)
-    allowed = set(fields.get("AllowGroups", "").split(","))
-    if not ({"ALL", "s83"} & allowed):
-        raise RuntimeError(f"partition {partition} is not currently allowed for exact group s83")
-    return fields
+    checker = Path(__file__).resolve().parents[1] / "scripts/check_slurm_partition.sh"
+    description = run(["bash", str(checker), partition])
+    return dict(item.split("=", 1) for item in description.split() if "=" in item)
 
 
 def validate_hicar_runtime_assets(config: dict[str, object]) -> None:
@@ -472,7 +474,7 @@ class Campaign:
                 (
                     index
                     for index, (start, end) in enumerate(windows)
-                    if self.completed_attempt(
+                    if completed_attempt(
                         self.root / season.name / f"{index:03d}_{stamp(start)}_{stamp(end)}"
                     )
                     is None
@@ -583,12 +585,6 @@ class Campaign:
             for forcing, boundary in (self.paths(season, when),)
         )
 
-    def completed_attempt(self, segment_root: Path) -> Path | None:
-        for path in sorted(segment_root.glob("attempt-*"), reverse=True):
-            if (path / "segment.complete").is_file():
-                return path
-        return None
-
     def segment_input_plan(
         self, season: Season, segment_root: Path, start: datetime, end: datetime
     ) -> tuple[list[tuple[Path, Path]], Path, Path]:
@@ -641,7 +637,7 @@ class Campaign:
             ):
                 segment_root = self.root / season.name / f"{index:03d}_{stamp(start)}_{stamp(end)}"
                 segment_root.mkdir(parents=True, exist_ok=True)
-                completed = self.completed_attempt(segment_root)
+                completed = completed_attempt(segment_root)
                 if completed:
                     report = json.loads((completed / "segment.json").read_text())
                     previous_restart = Path(report["restart"])
@@ -734,7 +730,7 @@ class Campaign:
             ):
                 total += 1
                 root = self.root / season.name / f"{index:03d}_{stamp(start)}_{stamp(end)}"
-                complete += self.completed_attempt(root) is not None
+                complete += completed_attempt(root) is not None
             result[season.name] = {"complete_segments": complete, "total_segments": total}
         return result
 

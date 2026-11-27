@@ -16,8 +16,12 @@ State is only what restart recovery needs:
 - `<record>.ready` means an hourly forcing file is complete; sparse experiments
   additionally publish `<record>.lbc.nc.ready`;
 - `attempt-N.job` records the Slurm job ID for a submitted attempt;
-- `segment.complete` and `segment.json` mean a model segment finished and
-  identify its terminal restart. `segment.json` includes the validation results.
+- `segment.json` is published with `"status": "complete"` after validation
+  and identifies the terminal restart. Older reports use a separate
+  `segment.complete` marker.
+
+Use the controller and segment runner from the same checkout when resuming
+a campaign.
 
 The controller's POSIX lock lives at `controller.lock`, which also records
 the last owner's PID and host.

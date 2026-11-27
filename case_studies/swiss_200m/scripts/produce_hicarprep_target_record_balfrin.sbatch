@@ -17,11 +17,7 @@ repo_root=${REPO_ROOT:?}
 [ -f /etc/profile.d/modules.sh ] && . /etc/profile.d/modules.sh
 module use "${USER_ENV_ROOT:-/mch-environment/v8}/modules"
 
-partition=$(scontrol show partition pp-short -o)
-case "$partition" in
-  *AllowGroups=ALL*|*AllowGroups=s83*) ;;
-  *) echo "pp-short is not currently allowed for group s83" >&2; exit 2 ;;
-esac
+bash "$repo_root/scripts/check_slurm_partition.sh" "${SLURM_JOB_PARTITION:?}" >/dev/null
 
 valid=${VALID_TIME:?Use YYYY-MM-DDTHH:MM:SS}
 output=${HICAR_FORCING_OUTPUT:?}

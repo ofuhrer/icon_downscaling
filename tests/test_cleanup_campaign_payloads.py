@@ -15,6 +15,7 @@ from orchestration.cleanup_campaign_payloads import (
     build_plan,
 )
 from orchestration.rd_campaign import Campaign, hours, segments, stamp
+from orchestration.segment_reports import completed_attempt
 from scripts.restart_transition_provenance import (
     publish_receipt,
     receipt_path,
@@ -92,9 +93,9 @@ def complete_segment(campaign: Campaign, index: int) -> Path:
         "restart": str(attempt / "restart" / f"checkpoint-{stamp(end)}.nc"),
         "restart_time": end.strftime("%Y-%m-%dT%H:%M:%S"),
         "start": start.strftime("%Y-%m-%dT%H:%M:%S"),
+        "status": "complete",
     }
     (attempt / "segment.json").write_text(json.dumps(payload), encoding="utf-8")
-    (attempt / "segment.complete").touch()
     terminal = Path(payload["restart"])
     terminal.parent.mkdir(parents=True)
     terminal.write_bytes(f"restart-{index}".encode())
@@ -107,7 +108,7 @@ def complete_segment(campaign: Campaign, index: int) -> Path:
             / season.name
             / f"{index - 1:03d}_{stamp(previous_start)}_{stamp(previous_end)}"
         )
-        previous = campaign.completed_attempt(previous_root)
+        previous = completed_attempt(previous_root)
         assert previous is not None
         previous_report = json.loads((previous / "segment.json").read_text(encoding="utf-8"))
         previous_terminal = Path(previous_report["restart"])
@@ -211,7 +212,7 @@ def test_noncontiguous_complete_chain_fails_closed(tmp_path: Path) -> None:
     populate(campaign)
     first = complete_segment(campaign, 0)
     complete_segment(campaign, 1)
-    (first / "segment.complete").unlink()
+    (first / "segment.json").unlink()
 
     with pytest.raises(CleanupSafetyError, match="non-contiguous"):
         build_plan(campaign, [])

@@ -33,14 +33,9 @@ Keep at most two outstanding jobs across them.
 
 ```bash
 submit() {
-  local partition="$1" info groups
+  local partition="$1"
   shift
-  info=$(scontrol show partition "$partition" -o) || return
-  groups=$(sed -n 's/.* AllowGroups=\([^ ]*\).*/\1/p' <<<"$info")
-  case ",$groups," in
-    *,ALL,*|*,s83,*) ;;
-    *) printf 'Partition %s does not allow group s83\n' "$partition" >&2; return 1 ;;
-  esac
+  bash "$REPO_ROOT/scripts/check_slurm_partition.sh" "$partition" >/dev/null || return
   sbatch --wait --partition="$partition" --chdir="$work" \
     --output="$work/slurm-%j.out" --error="$work/slurm-%j.err" "$@"
 }

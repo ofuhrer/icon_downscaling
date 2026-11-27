@@ -31,11 +31,7 @@ module load nvhpc/24.5 cray-mpich-nvhpc/8.1.30 cuda/12.3.0-gcc \
 "$python_exe" -c \
   'import sys, netCDF4, numpy; assert sys.version_info >= (3, 9)'
 
-partition=$(scontrol show partition "${SLURM_JOB_PARTITION:?}" -o)
-case "$partition" in
-  *AllowGroups=ALL*|*AllowGroups=s83*) ;;
-  *) echo "$SLURM_JOB_PARTITION is not currently allowed for group s83" >&2; exit 2 ;;
-esac
+bash "$coordinator_root/scripts/check_slurm_partition.sh" "${SLURM_JOB_PARTITION:?}" >/dev/null
 
 test "$(git -C "$source_root" rev-parse HEAD)" = "$expected_commit"
 test -x "$exe"

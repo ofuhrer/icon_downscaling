@@ -1,4 +1,8 @@
+import os
 from pathlib import Path
+import subprocess
+
+import pytest
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -20,12 +24,29 @@ def test_every_slurm_script_names_one_reviewed_partition() -> None:
     assert failures == []
 
 
-def test_submission_scripts_check_exact_s83_or_all() -> None:
-    for name in ("produce_hicarprep_target_record_balfrin.sbatch", "run_rea_l_stream_chunk_balfrin.sbatch"):
-        text = (ROOT / "case_studies/swiss_200m/scripts" / name).read_text()
-        assert "AllowGroups=ALL" in text
-        assert "AllowGroups=s83" in text
-        assert "s83opr" not in text and "s83disp" not in text
+@pytest.mark.parametrize(
+    ("groups", "accepted"),
+    [("ALL", True), ("s83disp,s83", True), ("s83opr,s83disp,ALLfoo", False), ("", False)],
+)
+def test_partition_check_uses_exact_group_names(tmp_path: Path, groups: str, accepted: bool) -> None:
+    scontrol = tmp_path / "scontrol"
+    scontrol.write_text(
+        "#!/bin/sh\n"
+        'test "$*" = "show partition pp-long -o" || exit 3\n'
+        'printf "PartitionName=pp-long AllowGroups=%s TotalNodes=14\\n" "$TEST_GROUPS"\n'
+    )
+    scontrol.chmod(0o755)
+    result = subprocess.run(
+        ["bash", str(ROOT / "scripts/check_slurm_partition.sh"), "pp-long"],
+        env={**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}", "TEST_GROUPS": groups},
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == (0 if accepted else 2)
+    if accepted:
+        assert "TotalNodes=14" in result.stdout
+    else:
+        assert result.stdout == ""
 
 
 def test_hicarprep_record_is_validated_before_publication() -> None:

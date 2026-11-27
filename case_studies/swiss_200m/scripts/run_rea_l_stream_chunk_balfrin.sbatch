@@ -1,6 +1,6 @@
 #!/bin/bash -l
 # Run one restartable R&D segment. The campaign driver retries interrupted
-# segments; only segment.complete marks a scientifically usable result.
+# segments. The validated segment.json is published last.
 #SBATCH --job-name=hicar-segment
 #SBATCH --partition=preemptible
 #SBATCH --nodes=2
@@ -23,12 +23,7 @@ module load nvhpc/24.5 cray-mpich-nvhpc/8.1.30 cuda/12.3.0-gcc \
   netcdf-c/4.9.2-nvhpc netcdf-fortran/4.6.1-nvhpc \
   hdf5/1.14.3-nvhpc fftw/3.3.10-gcc
 
-partition_name=${SLURM_JOB_PARTITION:?}
-partition=$(scontrol show partition "$partition_name" -o)
-case "$partition" in
-  *AllowGroups=ALL*|*AllowGroups=s83*) ;;
-  *) echo "$partition_name is not currently allowed for group s83" >&2; exit 2 ;;
-esac
+bash "$repo_root/scripts/check_slurm_partition.sh" "${SLURM_JOB_PARTITION:?}" >/dev/null
 
 exe=${HICAR_EXE:?}
 support=${HICAR_SUPPORT_DIR:?}
@@ -72,8 +67,19 @@ mkdir -p "$run/output" "$run/restart"
 base=$(basename "${static%.nc}")
 end_file=${end/T/_}; end_file=${end_file//:/-}
 restart="$run/restart/${base}_${end_file}.nc"
-complete="$run/segment.complete"
-test ! -e "$complete" || exit 0
+if [[ -e "$run/segment.json" || -e "$run/segment.complete" ]]; then
+  PYTHONPATH="$repo_root${PYTHONPATH:+:$PYTHONPATH}" "$python" - "$run" <<'PY'
+from pathlib import Path
+import sys
+
+from orchestration.segment_reports import completed_report
+
+attempt = Path(sys.argv[1])
+if completed_report(attempt) is None:
+    raise SystemExit(f"{attempt}: an unpublished segment report exists. Use a new run directory.")
+PY
+  exit 0
+fi
 
 restart_args=()
 validation_restart_args=()
@@ -268,6 +274,7 @@ if re.fullmatch(r"[0-9a-f]{40}", commit) is None:
     raise ValueError(f"invalid source_commit in HICAR build provenance: {commit!r}")
 validation = json.loads(pathlib.Path(report).read_text())
 validation.update({
+    "status": "complete",
     "start": start, "end": end, "model_end": model_end, "hicar_commit": commit,
     "static": static, "executable": exe, "restart": restart,
     "hicar_build_provenance": provenance,
@@ -276,4 +283,3 @@ validation.update({
 pathlib.Path(report).write_text(json.dumps(validation, indent=2, sort_keys=True) + "\n")
 PY
 mv "$run/.segment.json.partial" "$run/segment.json"
-touch "$complete"

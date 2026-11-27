@@ -33,8 +33,7 @@ module use "${USER_ENV_ROOT:-/mch-environment/v8}/modules"
 
 partition=${SLURM_JOB_PARTITION:?This decoder must run under Slurm}
 case "$partition" in pp-short|pp-long) ;; *) echo "unsupported partition: $partition" >&2; exit 2 ;; esac
-allow=$(scontrol show partition "$partition" -o | sed -n 's/.*AllowGroups=\([^ ]*\).*/\1/p')
-case ",$allow," in *,ALL,*|*,s83,*) ;; *) echo "partition access rejected: $allow" >&2; exit 2 ;; esac
+bash "$repo_root/scripts/check_slurm_partition.sh" "$partition" >/dev/null
 
 output=${ICON_ATMOSPHERE_OUTPUT:?Set ICON_ATMOSPHERE_OUTPUT}
 cycle_date=${ICON_ATMOSPHERE_CYCLE_DATE:?Set ICON_ATMOSPHERE_CYCLE_DATE}

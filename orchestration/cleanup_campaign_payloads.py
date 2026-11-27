@@ -25,6 +25,7 @@ import sys
 from typing import Any, Iterable
 
 from orchestration.rd_campaign import Campaign, hours, segments, stamp
+from orchestration.segment_reports import completed_attempt
 from scripts.restart_transition_provenance import (
     campaign_coordinator_commit,
     receipt_path,
@@ -223,7 +224,7 @@ def _active_references(
                     / f"{index - 1:03d}_{stamp(previous_start)}_{stamp(previous_end)}"
                 )
                 previous = _validated_completed_attempt(
-                    campaign, previous_root, previous_start, previous_end
+                    previous_root, previous_start, previous_end
                 )
                 if previous is None:
                     raise CleanupSafetyError(
@@ -266,15 +267,16 @@ def _active_references(
     )
 
 
-def _validated_completed_attempt(
-    campaign: Campaign, segment_root: Path, start: datetime, end: datetime
-) -> Path | None:
-    attempt = campaign.completed_attempt(segment_root)
+def _validated_completed_attempt(segment_root: Path, start: datetime, end: datetime) -> Path | None:
+    try:
+        attempt = completed_attempt(segment_root)
+    except (OSError, ValueError) as error:
+        raise CleanupSafetyError(f"cannot read completed-segment evidence: {segment_root}: {error}") from error
     if attempt is None:
         return None
     path = attempt / "segment.json"
     if not path.is_file() or path.is_symlink():
-        raise CleanupSafetyError(f"complete marker lacks regular segment.json: {attempt}")
+        raise CleanupSafetyError(f"completed attempt lacks regular segment.json: {attempt}")
     try:
         segment = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as error:
@@ -303,7 +305,7 @@ def _season_frontiers(
         completed: list[Path | None] = []
         for index, (start, end) in enumerate(windows):
             root = campaign.root / season.name / f"{index:03d}_{stamp(start)}_{stamp(end)}"
-            completed.append(_validated_completed_attempt(campaign, root, start, end))
+            completed.append(_validated_completed_attempt(root, start, end))
         first_incomplete = next((i for i, item in enumerate(completed) if item is None), None)
         if first_incomplete is not None and any(
             item is not None for item in completed[first_incomplete + 1 :]

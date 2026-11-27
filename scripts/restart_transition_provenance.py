@@ -16,8 +16,13 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 from tempfile import NamedTemporaryFile
 
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from orchestration.segment_reports import completed_attempt, completed_report  # noqa: E402
 
 SCHEMA = "hicar.restart-transition/v1"
 RECEIPT_NAME = "restart_transition.json"
@@ -55,11 +60,10 @@ def _read_json_object(path: Path) -> dict:
 
 def _segment_report(attempt: Path) -> tuple[Path, dict]:
     attempt = attempt.resolve()
-    complete = attempt / "segment.complete"
     report_path = attempt / "segment.json"
-    if not complete.is_file():
-        raise ValueError(f"{attempt}: segment.complete is absent")
-    report = _read_json_object(report_path)
+    report = completed_report(attempt)
+    if report is None:
+        raise ValueError(f"{attempt}: completed segment report is absent")
     for key in ("start", "end", "restart"):
         if key not in report:
             raise ValueError(f"{report_path}: missing {key!r}")
@@ -446,15 +450,6 @@ def validate_receipt(
     return receipt
 
 
-def _completed_attempt(segment_root: Path) -> Path | None:
-    marked = sorted(path.parent for path in segment_root.glob("attempt-*/segment.complete"))
-    if not marked:
-        return None
-    if len(marked) != 1:
-        raise ValueError(f"{segment_root}: expected at most one completed attempt")
-    return marked[0]
-
-
 def backfill_campaign(config_path: Path, repo_root: Path) -> list[Path]:
     """Publish receipts for every adjacent pair of currently completed segments."""
     document = _read_json_object(config_path.resolve())
@@ -485,7 +480,7 @@ def backfill_campaign(config_path: Path, repo_root: Path) -> list[Path]:
                 / name
                 / f"{index:03d}_{current:%Y%m%d_%H%M}_{following:%Y%m%d_%H%M}"
             )
-            attempts.append(_completed_attempt(segment_root))
+            attempts.append(completed_attempt(segment_root))
             current = following
             index += 1
         for predecessor_index, (first, second) in enumerate(zip(attempts, attempts[1:])):

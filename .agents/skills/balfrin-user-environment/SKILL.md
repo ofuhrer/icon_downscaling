@@ -38,7 +38,8 @@ Never store secrets.
 
 Before every programmatic submission, name one partition and require live
 `AllowGroups=ALL` or exact group `s83`; supplemental groups never authorize
-submission. Never compute on login nodes or `balfrin-ln001`, and never use GPU
+submission. Use `bash scripts/check_slurm_partition.sh PARTITION` for this
+check. Never compute on login nodes or `balfrin-ln001`, and never use GPU
 nodes for CPU-only work. Balfrin normally needs no `--account`.
 
 `preemptible` cancels with about 60 s grace; Slurm requeue is not application

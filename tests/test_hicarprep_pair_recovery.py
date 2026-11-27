@@ -79,7 +79,7 @@ def test_producer_validates_complete_unmarked_pair_before_publishing(tmp_path) -
     log = tmp_path / "python.log"
     commands = {
         "module": "#!/bin/sh\nexit 0\n",
-        "scontrol": "#!/bin/sh\necho 'PartitionName=pp-short AllowGroups=ALL'\n",
+        "scontrol": "#!/bin/sh\ntest \"$3\" = pp-long || exit 3\necho 'PartitionName=pp-long AllowGroups=ALL'\n",
         "python": f"#!/bin/sh\nprintf '%s\\n' \"$*\" >> {log}\nexit 0\n",
     }
     for name, source in commands.items():
@@ -103,6 +103,7 @@ def test_producer_validates_complete_unmarked_pair_before_publishing(tmp_path) -
             "HICARPREP_WRITE_LBC": "1",
             "HICAR_PYTHON": "python",
             "SLURM_JOB_ID": "88",
+            "SLURM_JOB_PARTITION": "pp-long",
         },
     )
     assert result.returncode == 0, result.stderr
@@ -124,7 +125,7 @@ def test_producer_reuses_ready_regular_forcing_without_boundary(tmp_path) -> Non
     log = tmp_path / "python.log"
     commands = {
         "module": "#!/bin/sh\nexit 0\n",
-        "scontrol": "#!/bin/sh\necho 'PartitionName=pp-short AllowGroups=ALL'\n",
+        "scontrol": "#!/bin/sh\ntest \"$3\" = pp-long || exit 3\necho 'PartitionName=pp-long AllowGroups=ALL'\n",
         "python": f"#!/bin/sh\nprintf '%s\\n' \"$*\" >> {log}\nexit 0\n",
     }
     for name, source in commands.items():
@@ -147,6 +148,7 @@ def test_producer_reuses_ready_regular_forcing_without_boundary(tmp_path) -> Non
             "HICARPREP_RBF_WEIGHTS": str(tmp_path / "unused-weights.nc"),
             "HICAR_PYTHON": "python",
             "SLURM_JOB_ID": "89",
+            "SLURM_JOB_PARTITION": "pp-long",
         },
     )
     assert result.returncode == 0, result.stderr

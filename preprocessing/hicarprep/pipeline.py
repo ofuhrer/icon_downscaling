@@ -16,7 +16,6 @@ import netCDF4
 import numpy as np
 
 from .products import PRODUCT_VERSION, sha256
-from .external import evaluate_external_fields
 from .remap import (
     RBFWeights,
     VectorRBFWeights,
@@ -65,13 +64,6 @@ def forcing_geometry_for_serialization(
 
 WATER_FIELDS = ("QV", "QC", "QI", "QR", "QS", "QG")
 MINIMUM_REMAPPED_LAYER_THICKNESS_M = 20.0
-
-
-@dataclass(frozen=True)
-class SupplementalField:
-    values: np.ndarray
-    dimensions: tuple[str, ...]
-    attributes: dict[str, object]
 
 
 @dataclass(frozen=True)
@@ -538,56 +530,6 @@ def write_hicar_forcing_record(
         os.replace(temporary, path)
     finally:
         temporary.unlink(missing_ok=True)
-
-
-def load_valid_time_inputs(
-    *,
-    valid_time: str,
-    target_shape: tuple[int, int],
-    surface_path: Path | None = None,
-    external_path: Path | None = None,
-) -> dict[str, SupplementalField]:
-    """Load one exact surface state and evaluate external fields at IC time."""
-    when = _normalized_time(valid_time)
-    fields: dict[str, SupplementalField] = {}
-    if surface_path is not None:
-        with netCDF4.Dataset(surface_path) as surface:
-            if str(getattr(surface, "product_type", "")) != "initial_surface_state":
-                raise ValueError("surface input is not a hicarprep initial_surface_state")
-            surface_time = str(getattr(surface, "valid_time", ""))
-            if not surface_time or _normalized_time(surface_time) != when:
-                raise ValueError("surface state valid_time does not match atmospheric IC")
-            for name, variable in surface.variables.items():
-                values = np.asarray(np.ma.asarray(variable[:]).filled(np.nan))
-                if "y" in variable.dimensions and "x" in variable.dimensions:
-                    if values.shape[-2:] != target_shape:
-                        raise ValueError(f"surface field {name} is not on the target grid")
-                fields[name] = SupplementalField(
-                    values=values,
-                    dimensions=tuple(variable.dimensions),
-                    attributes={key: variable.getncattr(key) for key in variable.ncattrs()},
-                )
-    if external_path is not None:
-        evaluated = evaluate_external_fields(external_path, when)
-        with netCDF4.Dataset(external_path) as external:
-            for name, values in evaluated.items():
-                variable = external[name]
-                dimensions = tuple(
-                    dimension
-                    for dimension in variable.dimensions
-                    if dimension not in {"epoch", "month", "time"}
-                )
-                values = np.asarray(values)
-                if "y" in dimensions and "x" in dimensions and values.shape[-2:] != target_shape:
-                    raise ValueError(f"external field {name} is not on the target grid")
-                if name in fields:
-                    raise ValueError(f"field {name} is owned by both surface and external products")
-                fields[name] = SupplementalField(
-                    values=values,
-                    dimensions=dimensions,
-                    attributes={key: variable.getncattr(key) for key in variable.ncattrs()},
-                )
-    return fields
 
 
 def _read_array(dataset: netCDF4.Dataset, name: str) -> tuple[np.ndarray, tuple[str, ...]]:
@@ -1178,110 +1120,6 @@ def transform_icon_state(
         "timing_transform_total_seconds": time.perf_counter() - total_started,
     }
     return state, diagnostics
-
-
-def _state_dimensions(
-    name: str, value: np.ndarray, *, levels: int, ny: int, nx: int
-) -> tuple[str, ...]:
-    if name in {"lat", "lon", "terrain_difference"}:
-        return ("y", "x")
-    if name == "U" and value.shape == (levels, ny, nx + 1):
-        return ("level", "y", "x_u")
-    if name == "V" and value.shape == (levels, ny + 1, nx):
-        return ("level", "y_v", "x")
-    if name == "HHL" or (name == "W" and value.shape[0] == levels + 1):
-        return ("half_level", "y", "x")
-    return ("level", "y", "x")
-
-
-def write_initial_condition(
-    path: Path,
-    state: dict[str, np.ndarray],
-    diagnostics: dict[str, float | int | str],
-    *,
-    static_path: Path,
-    weights: RBFWeights,
-    supplemental_fields: dict[str, SupplementalField] | None = None,
-    water_representation: str = "ICON tracer mass fraction (specific humidity for QV)",
-) -> None:
-    """Write a target-grid state for diagnostics and preprocessing experiments."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    ny, nx = state["lat"].shape
-    descriptor, temporary_name = tempfile.mkstemp(
-        prefix=f".{path.name}.", suffix=".partial", dir=path.parent
-    )
-    os.close(descriptor)
-    temporary = Path(temporary_name)
-    try:
-        with netCDF4.Dataset(temporary, "w") as dataset:
-            dataset.createDimension("x", nx)
-            dataset.createDimension("y", ny)
-            dataset.createDimension("level", state["T"].shape[0])
-            dataset.createDimension("half_level", state["HHL"].shape[0])
-            if state.get("U", np.empty(0)).shape == (state["T"].shape[0], ny, nx + 1):
-                dataset.createDimension("x_u", nx + 1)
-            if state.get("V", np.empty(0)).shape == (state["T"].shape[0], ny + 1, nx):
-                dataset.createDimension("y_v", ny + 1)
-            for name, value in state.items():
-                variable = dataset.createVariable(
-                    name,
-                    "f8",
-                    _state_dimensions(
-                        name, np.asarray(value), levels=state["T"].shape[0], ny=ny, nx=nx
-                    ),
-                    zlib=True,
-                )
-                variable[:] = value
-            for name, field in (supplemental_fields or {}).items():
-                if name in dataset.variables:
-                    raise ValueError(f"supplemental field {name} conflicts with atmospheric state")
-                for dimension, size in zip(field.dimensions, field.values.shape):
-                    if dimension not in dataset.dimensions:
-                        dataset.createDimension(dimension, size)
-                    elif len(dataset.dimensions[dimension]) != size:
-                        raise ValueError(
-                            f"supplemental dimension {dimension} has incompatible size"
-                        )
-                variable = dataset.createVariable(
-                    name,
-                    field.values.dtype,
-                    field.dimensions,
-                    zlib=field.values.ndim > 0 and field.values.dtype.kind not in {"S", "U"},
-                )
-                variable[:] = field.values
-                variable.setncatts(
-                    {key: value for key, value in field.attributes.items() if key != "_FillValue"}
-                )
-            dataset.product_type = "hicar_initial_condition"
-            dataset.hicarprep_product_version = PRODUCT_VERSION
-            dataset.static_sha256 = sha256(static_path)
-            dataset.horizontal_operator = weights.method
-            dataset.source_grid_fingerprint = weights.source_fingerprint
-            dataset.target_grid_fingerprint = weights.target_fingerprint
-            dataset.valid_time = str(diagnostics["valid_time"])
-            dataset.hydrostatic_balance = (
-                "continuous target-column trapezoidal log-pressure integration; research only"
-            )
-            dataset.hicar_pressure_adjustment = "HICARPREP_HYDROSTATIC_RECONSTRUCTION"
-            dataset.wind_balance = "SOURCE_NATIVE_REMAPPED"
-            dataset.water_representation = water_representation
-            dataset.hicar_water_conversion = (
-                "APPLIED_JOINT_ALL_WATER_SPECIES"
-                if water_representation == "dry-air mixing ratio"
-                else "NOT_APPLIED_RESEARCH_PRODUCT"
-            )
-            dataset.surface_state_assembly = (
-                "APPLIED_AT_EXACT_VALID_TIME" if supplemental_fields else "NOT_APPLIED"
-            )
-            dataset.authoritative_atmospheric_basis = (
-                "T,P,U,V,W,QV,QC,QI and present QR,QS,QG; THETA and RHO are diagnostics"
-            )
-            for name, value in diagnostics.items():
-                if name not in {"valid_time"}:
-                    dataset.setncattr(name, value)
-        os.replace(temporary, path)
-    finally:
-        temporary.unlink(missing_ok=True)
 
 
 def _boundary_support(

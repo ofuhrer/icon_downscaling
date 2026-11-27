@@ -20,11 +20,9 @@ from preprocessing.hicarprep.pipeline import (
     boundary_relaxation_weights,
     boundary_point_indices,
     convert_water_to_hicar_mixing_ratios,
-    load_valid_time_inputs,
     transform_icon_state,
     write_boundary_condition,
     write_hicar_forcing_record,
-    write_initial_condition,
 )
 from preprocessing.hicarprep.products import (
     assemble_hicar_runtime_domain,
@@ -1086,29 +1084,13 @@ class ProductPipelineTests(unittest.TestCase):
             np.testing.assert_allclose(converted[name], state[name] / dry)
         np.testing.assert_allclose(converted["RHO"], state["RHO"], rtol=1.0e-14)
 
-    def test_valid_time_surface_merge_rejects_a_different_timestamp(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            surface = Path(directory) / "surface.nc"
-            with netCDF4.Dataset(surface, "w") as dataset:
-                dataset.createDimension("y", 1)
-                dataset.createDimension("x", 1)
-                dataset.product_type = "initial_surface_state"
-                dataset.valid_time = "2020-01-01T00:00:00Z"
-                dataset.createVariable("skin_temperature", "f8", ("y", "x"))[:] = 280.0
-            with self.assertRaisesRegex(ValueError, "valid_time"):
-                load_valid_time_inputs(
-                    valid_time="2020-01-01T01:00:00Z",
-                    target_shape=(1, 1),
-                    surface_path=surface,
-                )
-
-    def test_ic_lbc_use_identical_transformed_boundary_values(self) -> None:
+    def test_sparse_lbc_uses_transformed_boundary_values(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             static_path = root / "static.nc"
             source_path = root / "icon.nc"
             weight_path = root / "weights.nc"
-            initial_path = root / "input.nc"
+            forcing_path = root / "forcing.nc"
             boundary_path = root / "boundary.nc"
             x = np.arange(3) * 200.0
             y = np.arange(3) * 200.0
@@ -1210,29 +1192,22 @@ class ProductPipelineTests(unittest.TestCase):
                 self.assertFalse(
                     np.array_equal(state["HFL"], 0.5 * (state["HHL"][:-1] + state["HHL"][1:]))
                 )
-            write_initial_condition(
-                initial_path,
-                state,
-                diagnostics,
-                static_path=static_path,
-                weights=weights,
-            )
+            with netCDF4.Dataset(forcing_path, "w") as forcing:
+                forcing.static_sha256 = sha256(static_path)
+                forcing.target_grid_fingerprint = weights.target_fingerprint
             write_boundary_condition(
                 boundary_path,
                 state,
                 x=x,
                 y=y,
                 boundary_width_m=100.0,
-                initial_condition_path=initial_path,
+                initial_condition_path=forcing_path,
                 valid_time=str(diagnostics["valid_time"]),
             )
             rows, cols = boundary_point_indices(x, y, 100.0)
-            with (
-                netCDF4.Dataset(initial_path) as initial,
-                netCDF4.Dataset(boundary_path) as boundary,
-            ):
-                initial_t = np.asarray(initial["T"][:])
-                np.testing.assert_allclose(boundary["T"][:], initial_t[:, rows, cols])
+            with netCDF4.Dataset(boundary_path) as boundary:
+                np.testing.assert_allclose(boundary["T"][:], state["T"][:, rows, cols])
+                self.assertEqual(boundary.initial_condition_sha256, sha256(forcing_path))
                 self.assertEqual(boundary.dimensions["boundary_point"].size, 8)
                 self.assertEqual(
                     set(boundary.variables),
@@ -1259,12 +1234,6 @@ class ProductPipelineTests(unittest.TestCase):
                     self.assertLessEqual(boundary[name].chunking()[1], 4_096)
                 self.assertIn("float32", boundary.sparse_field_storage)
                 self.assertEqual(boundary.valid_time, "2020-01-01T00:00:00Z")
-                self.assertEqual(initial.wind_balance, "SOURCE_NATIVE_REMAPPED")
-                self.assertEqual(
-                    initial.hicar_pressure_adjustment,
-                    "HICARPREP_HYDROSTATIC_RECONSTRUCTION",
-                )
-                self.assertIn("specific humidity", initial.water_representation)
 
 
 class SurfaceStateTests(unittest.TestCase):
