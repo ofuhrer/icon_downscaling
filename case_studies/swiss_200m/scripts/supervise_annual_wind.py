@@ -195,6 +195,10 @@ def maintain(campaign, control, status):
     for marker in campaign.root.glob('*/[0-9]*_[0-9]*_[0-9]*/attempt-*/archive/archive.ready'):
         publish_wind(marker.parent.parent, campaign)
     backfill_campaign(CONFIG, SOURCE)
+    # Archive publication and checkpoint hashing can outlast an active
+    # producer. Refill slots before the station sampling and cleanup pass.
+    campaign.prepare_inputs()
+    campaign.submit_segments()
     plan = build_plan(campaign, query_active_jobs(), include_archived_wind_output=True)
     if plan['blockers']:
         atomic_json(WORK / 'cleanup-blocked.json', {'blockers': plan['blockers'], 'observed_at': plan['observed_at']})

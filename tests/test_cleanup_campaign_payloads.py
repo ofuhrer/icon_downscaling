@@ -422,6 +422,24 @@ def test_annual_cleanup_uses_published_config_after_handoff(tmp_path, monkeypatc
     assert plan["campaign_config_sha256"] == file_sha256(previous.config_path)
 
 
+def test_annual_maintenance_schedules_jobs_before_cleanup(tmp_path, monkeypatch) -> None:
+    campaign = configured_campaign(tmp_path)
+    stages = []
+    monkeypatch.setattr(annual, "backfill_campaign", lambda *args: stages.append("receipts"))
+    monkeypatch.setattr(campaign, "prepare_inputs", lambda: stages.append("forcing"))
+    monkeypatch.setattr(campaign, "submit_segments", lambda: stages.append("models"))
+
+    def jobs_for_cleanup():
+        stages.append("cleanup audit")
+        return []
+
+    monkeypatch.setattr(annual, "query_active_jobs", jobs_for_cleanup)
+    status = {"winter": {"complete_segments": 0, "total_segments": 4}}
+
+    assert annual.maintain(campaign, None, status)
+    assert stages == ["receipts", "forcing", "models", "cleanup audit"]
+
+
 def test_full_season_input_lists_are_not_cleanup_eligible(tmp_path: Path) -> None:
     campaign = configured_campaign(tmp_path, full_season_input_lists=True)
 
