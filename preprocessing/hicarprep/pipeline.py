@@ -70,6 +70,7 @@ MINIMUM_REMAPPED_LAYER_THICKNESS_M = 20.0
 class _ColumnWork:
     source_hhl: np.ndarray
     target_hhl: np.ndarray
+    target_hfl: np.ndarray | None
     remapped: dict[str, np.ndarray]
     hydro: dict[str, np.ndarray]
     source_w: np.ndarray
@@ -505,6 +506,9 @@ def write_hicar_forcing_record(
                 "earth-relative U/V and terrain-adjusted W on exact target HFL mass levels; "
                 "HICAR performs final grid rotation and variational projection"
             )
+            dataset.target_mass_vertical_coordinate = diagnostics.get(
+                "target_mass_vertical_coordinate", "hhl_midpoints"
+            )
             dataset.target_w_vertical_coordinate = target_w_vertical_coordinate
             dataset.target_w_terrain_wind_basis = target_w_terrain_wind_basis
             dataset.lateral_relaxation_authority = lateral_relaxation_authority
@@ -755,6 +759,7 @@ def _column_chunk(work: _ColumnWork, bounds: tuple[int, int]) -> tuple[int, int,
         column, diagnostics = reconstruct(
             source_hhl_m=work.source_hhl[:, row, col],
             target_hhl_m=work.target_hhl[:, row, col],
+            target_hfl_m=None if work.target_hfl is None else work.target_hfl[:, row, col],
             temperature_k=work.remapped["T"][:, row, col],
             pressure_pa=work.remapped["P"][:, row, col],
             qv=work.remapped["QV"][:, row, col],
@@ -800,6 +805,7 @@ def _reconstruct_target_columns(
     source_w: np.ndarray,
     column_workers: int,
     fast_columns: bool = False,
+    target_hfl: np.ndarray | None = None,
 ) -> tuple[
     dict[str, np.ndarray],
     np.ndarray,
@@ -841,6 +847,7 @@ def _reconstruct_target_columns(
         work = _ColumnWork(
             source_hhl=source_hhl,
             target_hhl=target_hhl,
+            target_hfl=target_hfl,
             remapped=remapped,
             hydro=hydro,
             source_w=source_w,
@@ -862,6 +869,7 @@ def _reconstruct_target_columns(
         work = _ColumnWork(
             source_hhl=source_hhl,
             target_hhl=target_hhl,
+            target_hfl=target_hfl,
             remapped=remapped,
             hydro=hydro,
             source_w=source_w,
@@ -1030,6 +1038,7 @@ def transform_icon_state(
         source_w=source_w,
         column_workers=column_workers,
         fast_columns=rbf_backend == "numba",
+        target_hfl=target_hfl,
     )
     if qi_source_absent_zero:
         # Keep the operational absence visible in diagnostics while avoiding
@@ -1060,6 +1069,7 @@ def transform_icon_state(
         v_ms=state["V"],
         grid_sintheta=grid_sintheta,
         grid_costheta=grid_costheta,
+        target_hfl_m=target_hfl,
         x_m=x,
         y_m=y,
     )
@@ -1100,6 +1110,7 @@ def transform_icon_state(
         "terrain_difference_max_m": float(np.max(terrain_differences)),
         "below_source_target_levels": below_count,
         "buried_source_levels_removed": buried_count,
+        "target_mass_vertical_coordinate": "authoritative_static_HFL",
         "target_w_vertical_coordinate": "authoritative_static_HFL",
         "target_w_terrain_wind_basis": "HICAR_grid_relative",
         "terrain_columns_lower": cases["lower"],

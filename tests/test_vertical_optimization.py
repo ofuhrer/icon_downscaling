@@ -48,6 +48,25 @@ class PlannedColumnReconstructionTests(unittest.TestCase):
                 for name in expected:
                     np.testing.assert_allclose(actual[name], expected[name], rtol=2.0e-14)
 
+    def test_reconstruction_uses_authoritative_target_mass_heights(self) -> None:
+        source_hhl = np.array([0.0, 20.0, 40.0, 60.0, 80.0])
+        source_z = np.array([10.0, 30.0, 50.0, 70.0])
+        hfl = np.array([13.0, 43.0])
+        for reconstruct in (reconstruct_column_state, reconstruct_column_state_fast):
+            result, diagnostics = reconstruct(
+                source_hhl_m=source_hhl,
+                target_hhl_m=np.array([0.0, 30.0, 60.0]),
+                target_hfl_m=hfl,
+                temperature_k=280.0 - 0.01 * source_z,
+                pressure_pa=100_000.0 * np.exp(-source_z / 8_000.0),
+                qv=np.zeros_like(source_z),
+                u_ms=0.1 * source_z,
+                v_ms=np.zeros_like(source_z),
+            )
+            np.testing.assert_allclose(result["U"], 0.1 * hfl)
+            np.testing.assert_allclose(result["T"], 280.0 - 0.01 * hfl)
+            self.assertEqual(diagnostics.anchor_height_m, hfl[0])
+
     def test_bulk_prevalidated_fast_path_has_same_result(self) -> None:
         source_hhl = np.array([0.0, 100.0, 300.0, 700.0, 1500.0, 3000.0])
         target_hhl = np.array([250.0, 400.0, 800.0, 1600.0, 2800.0])

@@ -71,8 +71,22 @@ def _readonly_bool(values: np.ndarray) -> np.ndarray:
     return result
 
 
+def _target_mass_heights(hhl: np.ndarray, hfl: np.ndarray | None) -> np.ndarray:
+    if hfl is None:
+        return 0.5 * (hhl[:-1] + hhl[1:])
+    result = np.asarray(hfl, dtype=np.float64)
+    if result.shape != hhl[:-1].shape or not np.isfinite(result).all():
+        raise ValueError("target HFL must be finite and match the HHL layer shape")
+    if np.any((result <= hhl[:-1]) | (result >= hhl[1:])):
+        raise ValueError("every HFL level must lie strictly between its HHL interfaces")
+    return result
+
+
 def build_column_remap_plan(
-    *, source_hhl_m: np.ndarray, target_hhl_m: np.ndarray
+    *,
+    source_hhl_m: np.ndarray,
+    target_hhl_m: np.ndarray,
+    target_hfl_m: np.ndarray | None = None,
 ) -> ColumnRemapPlan:
     """Precompute invariant interpolation and pressure-anchor geometry."""
     source_hhl = np.asarray(source_hhl_m, dtype=np.float64)
@@ -87,7 +101,7 @@ def build_column_remap_plan(
         raise ValueError("source and target HHL must be bottom-to-top and strictly increasing")
 
     source_z = 0.5 * (source_hhl[:-1] + source_hhl[1:])
-    target_z = 0.5 * (target_hhl[:-1] + target_hhl[1:])
+    target_z = _target_mass_heights(target_hhl, target_hfl_m)
     if target_z[-1] > source_z[-1] + 1.0e-6:
         raise ValueError("target model top is above the usable source model top")
 
@@ -167,6 +181,7 @@ def adjust_vertical_velocity(
     x_m: np.ndarray,
     y_m: np.ndarray,
     blend_depth_m: float = 4_000.0,
+    target_hfl_m: np.ndarray | None = None,
 ) -> np.ndarray:
     """Blend W toward ``u_grid dh/dx + v_grid dh/dy`` and quiet the top.
 
@@ -189,7 +204,7 @@ def adjust_vertical_velocity(
         raise ValueError("terrain-W adjustment requires increasing x/y coordinates")
 
     u_grid, v_grid = earth_to_grid_wind(u, v, grid_sintheta, grid_costheta)
-    mass_z = 0.5 * (hhl[:-1] + hhl[1:])
+    mass_z = _target_mass_heights(hhl, target_hfl_m)
     u_interface = np.empty_like(hhl)
     v_interface = np.empty_like(hhl)
     u_interface[0], u_interface[-1] = u_grid[0], u_grid[-1]
@@ -433,6 +448,7 @@ def reconstruct_column_state(
     u_ms: np.ndarray,
     v_ms: np.ndarray,
     hydrometeors: dict[str, np.ndarray] | None = None,
+    target_hfl_m: np.ndarray | None = None,
 ) -> tuple[dict[str, np.ndarray], ColumnDiagnostics]:
     """Transform one horizontally remapped ICON column to final HICAR geometry."""
     source_hhl_m = np.asarray(source_hhl_m, dtype=np.float64)
@@ -440,7 +456,7 @@ def reconstruct_column_state(
     if np.any(np.diff(source_hhl_m) <= 0.0) or np.any(np.diff(target_hhl_m) <= 0.0):
         raise ValueError("source and target HHL must be bottom-to-top and strictly increasing")
     source_z = 0.5 * (source_hhl_m[:-1] + source_hhl_m[1:])
-    target_z = 0.5 * (target_hhl_m[:-1] + target_hhl_m[1:])
+    target_z = _target_mass_heights(target_hhl_m, target_hfl_m)
     fields = (temperature_k, pressure_pa, qv, u_ms, v_ms)
     if any(np.asarray(field).shape != source_z.shape for field in fields):
         raise ValueError("source full-level fields must match source HHL")
@@ -709,6 +725,7 @@ def reconstruct_column_state_fast(
     v_ms: np.ndarray,
     hydrometeors: dict[str, np.ndarray] | None = None,
     validate_fields: bool = True,
+    target_hfl_m: np.ndarray | None = None,
 ) -> tuple[dict[str, np.ndarray], ColumnDiagnostics]:
     """Use an ephemeral remap plan without retaining per-column Python objects.
 
@@ -720,6 +737,7 @@ def reconstruct_column_state_fast(
     plan = build_column_remap_plan(
         source_hhl_m=source_hhl_m,
         target_hhl_m=target_hhl_m,
+        target_hfl_m=target_hfl_m,
     )
     return reconstruct_column_state_with_plan(
         plan=plan,
