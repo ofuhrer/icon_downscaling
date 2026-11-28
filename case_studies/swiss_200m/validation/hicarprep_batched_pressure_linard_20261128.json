@@ -1,0 +1,68 @@
+{
+  "case": "Swiss 200 m regular forcing, batched Numba pressure iteration with NumPy exponential",
+  "forcing_valid_time_utc": "2020-03-01T14:00:00Z",
+  "coordinator_commit": "93487faf3bdadf921f5d782d9bc65e8577800717",
+  "hicar_pin": "0294a983bcd7077d8f5ca605cce19d2755deed83",
+  "slurm": {
+    "cluster": "linard",
+    "job": 452152,
+    "partition": "postproc",
+    "node": "nid002251",
+    "exclusive": true,
+    "requested_memory_gib": 384,
+    "cpus_per_step": 12,
+    "cpu_binding": "cores",
+    "requested_task_accounting_interval_seconds": 1,
+    "completed_utc": "2026-11-28T19:54:48Z"
+  },
+  "runtime": {
+    "python": "3.11.7",
+    "numpy": "2.4.6",
+    "numba": "0.67.0",
+    "netcdf4": "1.7.4",
+    "column_workers": 12,
+    "rbf_backend": "numba",
+    "rbf_threads": 1,
+    "reuse_pressure_terms": true,
+    "include_derived_fields": true,
+    "numba_cache_prewarmed": true,
+    "sparse_lbc": false,
+    "publication_clock": "Producer start through the forcing ready marker, before benchmark validation"
+  },
+  "input_sha256": {
+    "native_state": "cdea8726398b4bb4bdf54c1f40d519d7027f70a60b8031a8361d2cdc7b4efff9",
+    "static_domain": "d868757640fce63c77a736370c698afa92325beec6e4ab06f145dbc29f5e8218",
+    "horizontal_weights": "70171a9a869791ab188324d96e49cb50da5a50ed493d1e09629d994b5ceedfb0"
+  },
+  "ordered_steps": [
+    {
+      "slurm_step": "452152.0",
+      "pressure_backend": "numba-batched",
+      "pressure_batch_columns": 512,
+      "publication_seconds": 349,
+      "column_reconstruction_seconds": 156.72,
+      "transform_seconds": 219.24,
+      "slurm_max_rss_kib": 306267448,
+      "full_forcing_validation": "PASS"
+    },
+    {
+      "slurm_step": "452152.1",
+      "pressure_backend": "numba",
+      "publication_seconds": 399,
+      "column_reconstruction_seconds": 203.95,
+      "transform_seconds": 269.10,
+      "slurm_max_rss_kib": 306272468,
+      "full_forcing_validation": "PASS"
+    }
+  ],
+  "comparison": {
+    "encoding": "stored NetCDF values with auto-mask and auto-scale disabled",
+    "stored_variables_including_coordinates": 18,
+    "excluded_variables": 0,
+    "paired_differing_variables": 0,
+    "prior_per_column_reference_slurm_step": "452119.0",
+    "baseline_vs_prior_per_column_differing_variables": 0
+  },
+  "scratch_relative_to_SCRATCH": "icon_hicar/batched-pressure.F7pcNV",
+  "benchmark_script_sha256": "295560f5f4d6ef95671f4c85642931ba84129df73cb0aaac6ca443ac1f73b3b0"
+}

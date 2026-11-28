@@ -171,6 +171,14 @@ of peak RSS. Its transform was 9.8 s faster, and its publication took
 420 s in this single run. The two options were measured independently.
 See `hicarprep_column_optimizations_linard_20261128.json`.
 
+Batching the pressure–moisture iteration in 512-column tiles with NumPy's
+exponential cut column reconstruction from 203.95 to 156.72 s (23.2%) and
+publication from 399 to 349 s (12.5%) on the same March forcing record. The
+same-node 12-worker control reused pressure terms in the per-column Numba
+solver. Both runs peaked at 292.08 GiB and matched all 18 stored variables
+bitwise. The batched backend is opt-in. See
+`hicarprep_batched_pressure_linard_20261128.json`.
+
 The national wind archive retains the full hourly wind profile for Switzerland
 plus 5 km (1.224 million cells), packs winds in 0.01 m/s steps, and keeps the
 six surface diagnostics at six-hour cadence. On the warm winter segment,
