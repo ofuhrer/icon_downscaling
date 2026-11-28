@@ -42,8 +42,22 @@ profile=${OUTPUT_PROFILE:-evaluation}
 output_interval=${OUTPUT_INTERVAL:-600}
 radiation_update_interval=${HICAR_RADIATION_UPDATE_INTERVAL:-600.0}
 radiation_scheme=${HICAR_RADIATION_SCHEME:-rrtmgp}
+rrtmgp_block_n=${HICAR_RRTMGP_BLOCK_N:-256}
+streaming_start_records=${HICAR_STREAMING_START_RECORDS:-}
 model_debug=${HICAR_MODEL_DEBUG:-0}
 disable_sx=${HICAR_DISABLE_SX:-0}
+sx_dmax=${HICAR_SX_DMAX:-600.0}
+output_deflate_level=${HICAR_OUTPUT_DEFLATE_LEVEL:-0}
+sensitivity_args=()
+if [[ ${HICAR_RRTMGP_DIAGNOSE_PRESSURE:-0} == 1 ]]; then
+  sensitivity_args+=(--rrtmgp-diagnose-pressure)
+fi
+if [[ ${HICAR_RRTMGP_PRESSURE_FLOOR:-0} == 1 ]]; then
+  sensitivity_args+=(--rrtmgp-pressure-floor)
+fi
+if [[ ${HICAR_BATCH_ADVECTION:-0} == 1 ]]; then
+  sensitivity_args+=(--batch-advection)
+fi
 restart_override_check=${HICAR_RESTART_OVERRIDE_CHECK:-0}
 allow_missing_domain_height_provenance=${HICAR_ALLOW_MISSING_RESTART_DOMAIN_PROVENANCE:-0}
 alpha_const=${HICAR_ALPHA_CONST:-1.0}
@@ -161,15 +175,26 @@ if test -n "$lbc_list"; then
   boundary_validation_args=(--boundary-list "$lbc_list")
 fi
 
-"$python" "$renderer" \
-  --static-file "$static" "${static_identity_args[@]}" \
-  --forcing-file-list "$forcing_list" \
-  "${sparse_lbc_args[@]}" \
-  --start-date "${start/T/ }" \
-  --end-date "${model_end/T/ }" \
+forcing_render_args=(
+  --static-file "$static" "${static_identity_args[@]}"
+  --forcing-file-list "$forcing_list"
+  "${sparse_lbc_args[@]}"
+  --start-date "${start/T/ }"
+  --end-date "${model_end/T/ }"
+)
+streaming_args=()
+if [[ -n "$streaming_start_records" ]]; then
+  streaming_args=(--streaming-start-records "$streaming_start_records")
+fi
+
+"$python" "$renderer" "${forcing_render_args[@]}" "${streaming_args[@]}" \
   --output-profile "$profile" \
   --cfl-reduction-factor "$cfl_reduction" \
   --alpha-const "$alpha_const" \
+  --sx-dmax "$sx_dmax" \
+  --output-deflate-level "$output_deflate_level" \
+  --rrtmgp-block-n "$rrtmgp_block_n" \
+  "${sensitivity_args[@]}" \
   "${debug_args[@]}" \
   "${sx_args[@]}" \
   --output-interval "$output_interval" \
@@ -309,13 +334,29 @@ fi
 srun --distribution=block:block --cpu-bind=none "$wrapper" "$exe" "$run/input.nml" \
   >"$run/model.out" 2>&1 &
 child=$!
-wait "$child"
+if wait "$child"; then
+  :
+else
+  model_status=$?
+  if [[ -n "$streaming_start_records" ]] && grep -qi 'timed out waiting for ready file' "$run/model.out"; then
+    touch "$run/segment.forcing_timeout"
+  fi
+  exit "$model_status"
+fi
 child=
 stop_gpu_metrics
 
 grep -q 'Simulation completed successfully!' "$run/model.out"
 grep -q 'HICAR discretely adjoint wind projection enabled' "$run/model.out"
 validation_log="$run/.segment-validation.stderr.partial"
+if [[ -n "$streaming_start_records" ]] && ! "$python" "$renderer" \
+  "${forcing_render_args[@]}" --validate-forcing-only \
+  --output-dir "$run/output" --restart-dir "$run/restart" --output "$run/input.nml" \
+  2>"$validation_log"; then
+  cat "$validation_log" >&2
+  mv "$validation_log" "$run/segment.validation_failed"
+  exit 42
+fi
 if "$python" "$repo_root/case_studies/swiss_200m/validation/validate_segment.py" \
   --output-dir "$run/output" --restart "$restart" --start "$start" --end "$model_end" \
   --restart-time "$end" \

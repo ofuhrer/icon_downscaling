@@ -92,6 +92,16 @@ seasonal campaign. Acceptance is based on finite fields, timing continuity and
 perturbation magnitude relative to uninterrupted evolution; bit identity is
 not required.
 
+`streaming_start_records` lets a segment start with a contiguous prefix of
+published hourly records. The controller writes the complete ordered list
+before submission. HICAR waits for the remaining `.ready` markers, and the
+launcher validates every forcing record before accepting the segment. After
+a forcing timeout, the controller waits for the complete window before retrying.
+`input_lookahead_chains` bounds preparation to the earliest unfinished chains.
+`preemptible_overflow` reserves one extra chain on `preemptible` while keeping
+the configured `normal` slots. A confirmed preemption preserves the accepted
+checkpoint and delays resubmission to the overflow slot by 30 minutes.
+
 An optional `wind_archive` config publishes each validated hourly wind segment
 in `attempt-N/archive/` through one CPU job at a time on `pp-long`. The mask
 path and its SHA-256 identify the archive grid coverage. The national profile

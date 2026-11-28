@@ -73,6 +73,16 @@ above 0.02 m/s as warnings and hold only the affected month for gaps above
 campaign. The source and revalidation details are in
 `meta/wind-validation-amendment.json` under the durable run directory.
 
+The first campaign added one opportunistic 11-node `preemptible` slot and
+extended forcing preparation to the first three unfinished months. The two
+`normal` slots are reserved for the first two unfinished months without
+validation blockers.
+Confirmed Slurm preemptions preserve the last accepted checkpoint and do not
+consume model failure retries. The overflow slot waits 30 minutes before
+retrying a preempted segment. The campaign was stopped with 12 validated
+segments. Linard cleanup job `451273` verified removal of the campaign's
+scratch files and durable archives at the user's request.
+
 The national wind archive retains the full hourly wind profile for Switzerland
 plus 5 km (1.224 million cells), packs winds in 0.01 m/s steps, and keeps the
 six surface diagnostics at six-hour cadence. On the warm winter segment,

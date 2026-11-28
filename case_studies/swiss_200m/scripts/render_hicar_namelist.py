@@ -68,12 +68,51 @@ def boundary_time(path: Path, static_sha256: str | None = None) -> datetime:
         return timestamp(str(dataset.valid_time))
 
 
+def validate_input_sequence(
+    args: argparse.Namespace, start: datetime, end: datetime, *, streaming: bool = False
+) -> None:
+    forcing = listed_paths(args.forcing_file_list)
+    boundaries = listed_paths(args.sparse_lbc_file_list) if args.sparse_lbc_file_list else None
+    if len(forcing) < 2:
+        raise SystemExit("forcing list must contain two or more times")
+    if boundaries is not None and len(boundaries) != len(forcing):
+        raise SystemExit("forcing and sparse LBC lists must contain the same two or more times")
+    records = len(forcing)
+    if streaming:
+        expected = [start + timedelta(hours=i) for i in range(records)]
+        if expected[-1] != end or any(
+            path.name != f"rea_l_hicar_{when:%Y%m%d_%H%M}.nc"
+            for path, when in zip(forcing, expected)
+        ):
+            raise SystemExit("streaming forcing list must name every ordered hourly endpoint")
+        if boundaries is not None and boundaries != [path.with_suffix(".lbc.nc") for path in forcing]:
+            raise SystemExit("streaming sparse LBC names must match the forcing endpoints")
+        records = min(records, args.streaming_start_records)
+    forcing_times = [
+        forcing_time(path, args.static_sha256, args.forcing_mass_vertical_coordinate)
+        for path in forcing[:records]
+    ]
+    if boundaries is not None and forcing_times != [
+        boundary_time(path, args.static_sha256) for path in boundaries[:records]
+    ]:
+        raise SystemExit("forcing and sparse LBC lists must contain the same two or more times")
+    if streaming:
+        if forcing_times != expected[:records]:
+            raise SystemExit("ready forcing times differ from the planned streaming endpoints")
+    elif forcing_times[0] > start or forcing_times[-1] < end:
+        raise SystemExit("input sequence must bracket the complete simulation segment")
+    if any(right - left != timedelta(hours=1) for left, right in zip(forcing_times, forcing_times[1:])):
+        raise SystemExit("input sequence must be continuous at one-hour cadence")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--static-file", type=Path, required=True)
     parser.add_argument("--static-sha256")
     parser.add_argument("--forcing-mass-vertical-coordinate", choices=("authoritative_static_HFL",))
     parser.add_argument("--forcing-file-list", type=Path, required=True)
+    parser.add_argument("--streaming-start-records", type=int)
+    parser.add_argument("--validate-forcing-only", action="store_true")
     parser.add_argument(
         "--sparse-lbc-file-list",
         type=Path,
@@ -105,6 +144,12 @@ def main() -> int:
     )
     parser.add_argument("--model-debug", action="store_true")
     parser.add_argument("--disable-sx", action="store_true")
+    parser.add_argument("--sx-dmax", type=float, default=600.0)
+    parser.add_argument("--rrtmgp-diagnose-pressure", action="store_true")
+    parser.add_argument("--rrtmgp-pressure-floor", action="store_true")
+    parser.add_argument("--rrtmgp-block-n", type=int, default=256)
+    parser.add_argument("--output-deflate-level", type=int, choices=range(10), default=0)
+    parser.add_argument("--batch-advection", action="store_true")
     parser.add_argument(
         "--alpha-const",
         type=float,
@@ -121,6 +166,13 @@ def main() -> int:
     args = parser.parse_args()
 
     start, end = timestamp(args.start_date), timestamp(args.end_date)
+    if args.streaming_start_records is not None and args.streaming_start_records < 2:
+        parser.error("--streaming-start-records must be at least two")
+    if args.rrtmgp_block_n <= 0:
+        parser.error("--rrtmgp-block-n must be positive")
+    if args.validate_forcing_only:
+        validate_input_sequence(args, start, end)
+        return 0
     if end <= start:
         raise SystemExit("--end-date must be after --start-date")
     if (
@@ -137,6 +189,12 @@ def main() -> int:
         raise SystemExit("--cfl-reduction-factor must be in (0, 1.6]")
     if args.alpha_const != -1.0 and not 0.01 <= args.alpha_const <= 1.0:
         raise SystemExit("--alpha-const must be -1 (dynamic) or in [0.01, 1]")
+    if not 0.0 <= args.sx_dmax <= 2000.0:
+        raise SystemExit("--sx-dmax must be in [0, 2000] m")
+    if args.radiation_scheme != "rrtmgp" and (
+        args.rrtmgp_diagnose_pressure or args.rrtmgp_pressure_floor
+    ):
+        raise SystemExit("RRTMGP pressure options require --radiation-scheme rrtmgp")
     if not args.static_file.is_file():
         raise SystemExit(f"missing runtime domain: {args.static_file}")
     if args.static_sha256 is not None:
@@ -241,30 +299,13 @@ def main() -> int:
         ):
             raise SystemExit("runtime domain violates the selected SLEVE geometry bounds")
 
-    forcing = listed_paths(args.forcing_file_list)
-    forcing_times = [
-        forcing_time(path, args.static_sha256, args.forcing_mass_vertical_coordinate)
-        for path in forcing
-    ]
-    if len(forcing_times) < 2:
-        raise SystemExit("forcing list must contain two or more times")
+    validate_input_sequence(args, start, end, streaming=args.streaming_start_records is not None)
     sparse_lbc_line = ""
     if args.sparse_lbc_file_list is not None:
-        boundaries = listed_paths(args.sparse_lbc_file_list)
-        boundary_times = [boundary_time(path, args.static_sha256) for path in boundaries]
-        if forcing_times != boundary_times:
-            raise SystemExit(
-                "forcing and sparse LBC lists must contain the same two or more times"
-            )
         sparse_lbc_line = (
             "  sparse_lbc_file_list = "
             f"'{args.sparse_lbc_file_list.resolve()}'"
         )
-    if forcing_times[0] > start or forcing_times[-1] < end:
-        raise SystemExit("input sequence must bracket the complete simulation segment")
-    if any(right - left != timedelta(hours=1) for left, right in zip(forcing_times, forcing_times[1:])):
-        raise SystemExit("input sequence must be continuous at one-hour cadence")
-
     restart_lines = f"  restartinterval = {args.restart_interval}"
     if args.restart_from:
         if timestamp(args.restart_from) != start:
@@ -301,9 +342,15 @@ def main() -> int:
     rrtmgp_block_stanza = ""
     if args.radiation_scheme == "rrtmgp":
         rrtmgp_block_stanza = (
-            "  ! The national layout uses one padded RRTMGP block per compute rank.\n"
-            "  rrtmgp_block_N = 256"
+            f"  rrtmgp_block_N = {args.rrtmgp_block_n}"
         )
+    if args.rrtmgp_diagnose_pressure:
+        rrtmgp_block_stanza += "\n  rrtmgp_diagnose_pressure = .True."
+    if args.rrtmgp_pressure_floor:
+        rrtmgp_block_stanza += "\n  rrtmgp_pressure_floor = .True."
+    deflate_line = (
+        f"  output_deflate_level = {args.output_deflate_level}" if args.output_deflate_level else ""
+    )
     values = {
         "@START_DATE@": args.start_date,
         "@END_DATE@": args.end_date,
@@ -312,6 +359,7 @@ def main() -> int:
         "@ADVECT_DENSITY@": ".True.",
         "@MODEL_DEBUG@": ".True." if args.model_debug else ".False.",
         "@SX@": ".False." if args.disable_sx else ".True.",
+        "@SX_DMAX@": str(args.sx_dmax),
         "@ALPHA_CONST@": str(args.alpha_const),
         "@CFL_REDUCTION_FACTOR@": str(args.cfl_reduction_factor),
         "@SNOW_TEMPERATURE_LINE@": snow_temperature_line,
@@ -324,6 +372,8 @@ def main() -> int:
         "@RESTART_DIR@": f"{args.restart_dir.resolve()}/",
         "@RESTART_LINES@": restart_lines,
         "@OUTPUT_INTERVAL@": str(args.output_interval),
+        "@OUTPUT_DEFLATE_LINE@": deflate_line,
+        "@BATCH_ADVECTION_LINE@": "  batch_advection = .True." if args.batch_advection else "",
         "@RADIATION_SCHEME@": args.radiation_scheme,
         "@RADIATION_UPDATE_INTERVAL@": str(args.radiation_update_interval),
         "@RRTMGP_BLOCK_STANZA@": rrtmgp_block_stanza,

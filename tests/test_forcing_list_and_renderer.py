@@ -520,3 +520,33 @@ def test_renderer_can_require_land_climatology(tmp_path: Path) -> None:
     )
     assert result.returncode != 0
     assert "lacks required land climatology fields" in result.stderr
+
+
+def test_streaming_renderer_defers_only_the_planned_tail(tmp_path: Path) -> None:
+    static = tmp_path / "static.nc"
+    static_file(static)
+    forcing = [tmp_path / f"rea_l_hicar_20200101_{hour:02}00.nc" for hour in range(3)]
+    for hour in range(2):
+        source, _ = input_pair(tmp_path, hour)
+        source.rename(forcing[hour])
+        Path(f"{forcing[hour]}.ready").touch()
+    forcing_list = tmp_path / "forcing.txt"
+    forcing_list.write_text("".join(f'"{path}"\n' for path in forcing))
+    namelist = tmp_path / "input.nml"
+    command = [
+        sys.executable, str(RENDERER), "--static-file", str(static),
+        "--forcing-file-list", str(forcing_list), "--start-date", "2020-01-01T00:00:00",
+        "--end-date", "2020-01-01T02:00:00", "--output-dir", str(tmp_path / "output"),
+        "--restart-dir", str(tmp_path / "restart"), "--output", str(namelist),
+        "--streaming-start-records", "2", "--rrtmgp-block-n", "160",
+    ]
+    rendered = subprocess.run(command, text=True, capture_output=True)
+    assert rendered.returncode == 0, rendered.stderr
+    assert "rrtmgp_block_N = 160" in namelist.read_text()
+    checked = subprocess.run(command + ["--validate-forcing-only"], text=True, capture_output=True)
+    assert checked.returncode != 0 and "forcing record is incomplete" in checked.stderr
+    source, _ = input_pair(tmp_path, 2)
+    source.rename(forcing[2])
+    Path(f"{forcing[2]}.ready").touch()
+    checked = subprocess.run(command + ["--validate-forcing-only"], text=True, capture_output=True)
+    assert checked.returncode == 0, checked.stderr

@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import hashlib
 import json
@@ -604,6 +604,104 @@ def test_severe_validation_holds_only_the_affected_chain(tmp_path, monkeypatch) 
     monkeypatch.setattr(rd_campaign, "submit", fake_submit)
     assert configured.submit_segments() == 1
     assert submitted == ["healthy"]
+
+
+def test_preemptible_overflow_keeps_two_normal_slots(tmp_path, monkeypatch) -> None:
+    configured = campaign(
+        tmp_path,
+        full_season_input_lists=False,
+        use_sparse_lbc=False,
+        segment_hours=1,
+        model_partition="normal",
+        max_active_models=2,
+        seasons=[
+            {"name": name, "start": "2020-10-02T00:00:00", "end": "2020-10-02T01:00:00",
+             "static": f"{name}.nc"}
+            for name in ("first", "second", "third", "fourth")
+        ],
+    )
+    configured.config["preemptible_overflow"] = True
+    configured.config_path.write_text(json.dumps(configured.config))
+    configured = Campaign(configured.config_path)
+    for season in configured.seasons:
+        for when in hours(season.start, season.end):
+            forcing, _ = configured.paths(season, when)
+            forcing.parent.mkdir(parents=True, exist_ok=True)
+            forcing.write_bytes(b"forcing")
+            Path(f"{forcing}.ready").touch()
+
+    submitted = []
+    jobs = {}
+
+    def fake_submit(script, environment, job_name, *, partition, sbatch_options=()):
+        job = str(4000 + len(submitted))
+        submitted.append((Path(environment["SEGMENT_RUN_DIR"]).parent.parent.name, partition))
+        jobs[job] = ("PENDING", partition)
+        return job
+
+    monkeypatch.setattr(rd_campaign, "submit", fake_submit)
+    monkeypatch.setattr(rd_campaign, "active_slurm_jobs", lambda: jobs)
+    assert configured.submit_segments() == 3
+    assert submitted == [("first", "normal"), ("second", "normal"), ("third", "preemptible")]
+    assert configured.submit_segments() == 0
+
+
+def test_preempted_attempt_waits_and_does_not_spend_failure_budget(tmp_path, monkeypatch) -> None:
+    first = tmp_path / "attempt-1.job"
+    first.write_text("5000\n")
+    monkeypatch.setattr(rd_campaign, "slurm_state", lambda job: "PREEMPTED")
+    monkeypatch.setattr(rd_campaign, "slurm_partition", lambda job: "preemptible")
+    next_attempt = rd_campaign.next_model_attempt
+    assert next_attempt(tmp_path, 1, overflow_enabled=True, partition="preemptible") is None
+    assert next_attempt(tmp_path, 1, overflow_enabled=True, partition="normal") == (2, 0)
+    marker = first.with_suffix(".preempted")
+    assert marker.read_text() == first.read_text()
+    monkeypatch.setattr(rd_campaign.time, "time", lambda: marker.stat().st_mtime + 1801)
+    assert next_attempt(tmp_path, 1, overflow_enabled=True, partition="preemptible") == (2, 0)
+    (tmp_path / "attempt-2.job").write_text("5001\n")
+    monkeypatch.setattr(rd_campaign, "slurm_state", lambda job: "FAILED")
+    assert next_attempt(tmp_path, 1, overflow_enabled=True, partition="preemptible") == (3, 1)
+
+
+def test_streaming_launch_requires_a_ready_prefix_and_full_window_after_timeout(
+    tmp_path, monkeypatch
+) -> None:
+    configured = campaign(
+        tmp_path, full_season_input_lists=False, use_sparse_lbc=False,
+        input_lookahead_segments=0, segment_hours=4,
+    )
+    configured.config["streaming_start_records"] = 3
+    configured.config_path.write_text(json.dumps(configured.config))
+    configured = Campaign(configured.config_path)
+    season = configured.seasons[0]
+    times = list(hours(season.start, season.start + timedelta(hours=4)))
+
+    def publish(when):
+        forcing, _ = configured.paths(season, when)
+        forcing.parent.mkdir(parents=True, exist_ok=True)
+        forcing.write_bytes(b"forcing")
+        Path(f"{forcing}.ready").touch()
+
+    submissions = []
+
+    def fake_submit(script, environment, job_name, *, partition, sbatch_options=()):
+        submissions.append(environment)
+        return str(len(submissions))
+
+    monkeypatch.setattr(rd_campaign, "submit", fake_submit)
+    monkeypatch.setattr(rd_campaign, "slurm_state", lambda job_file: "FAILED")
+    for index in (0, 2, 4):
+        publish(times[index])
+    assert configured.submit_segments() == 0
+    publish(times[1])
+    assert configured.submit_segments() == 1
+    assert submissions[0]["HICAR_STREAMING_START_RECORDS"] == "3"
+    assert len(Path(submissions[0]["FORCING_FILE_LIST"]).read_text().splitlines()) == 5
+    (Path(submissions[0]["SEGMENT_RUN_DIR"]) / "segment.forcing_timeout").touch()
+    assert configured.submit_segments() == 0
+    publish(times[3])
+    assert configured.submit_segments() == 1
+    assert submissions[1]["HICAR_STREAMING_START_RECORDS"] == ""
 
 
 def test_inputs_only_override_can_prepare_beyond_bounded_horizon(tmp_path, monkeypatch) -> None:

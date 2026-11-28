@@ -103,6 +103,7 @@
   flux_corr = 1
   cz_diff_order = 0
   advect_density = @ADVECT_DENSITY@
+@BATCH_ADVECTION_LINE@
 /
 &sm_parameters
 /
@@ -173,7 +174,7 @@
 /
 &wind
   Sx = @SX@
-  Sx_dmax = 600.0
+  Sx_dmax = @SX_DMAX@
   Sx_scale_ang = 30.0
   TPI_dmax = 4000.0
   TPI_scale = 200.0
@@ -189,5 +190,6 @@
 &output
   output_folder = '@OUTPUT_DIR@'
   outputinterval = @OUTPUT_INTERVAL@
+@OUTPUT_DEFLATE_LINE@
   output_vars = @OUTPUT_VARS@
 /

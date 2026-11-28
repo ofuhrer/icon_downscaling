@@ -24,6 +24,34 @@ HICAR with stations and REA-L. New experiments should be small one-factor diffs
 from the reference and must recreate their runtime/inputs because Balfrin
 scratch is intentionally empty.
 
+## One-factor sensitivities
+
+Keep a reference run with the same initial state, forcing, topology, and
+output cadence. Set one campaign JSON option per candidate.
+
+| Option | Candidate | Reference |
+| --- | --- | --- |
+| `sx_dmax` | `300.0` m with Sx enabled | `600.0` m with Sx enabled. Use the existing Sx-off case as an additional control. |
+| `rrtmgp_diagnose_pressure` | `true` to log layer pressure diagnostics | `false` |
+| `rrtmgp_pressure_floor` | `true` to test the radiation-only safeguard and log adjusted layers | `false` |
+| `output_deflate_level` | `1` for lossless shuffle and deflate on output files | `0` |
+| `batch_advection` | `true` to batch passive scalars in the first two RK3 stages | `false` |
+
+The renderer exposes matching flags. Model segments check the rendered
+namelist before launching the integration. For a pressure case, begin with
+diagnostics alone and check `model.out` for the number of thin and
+non-monotone layers before testing the floor. Batched advection applies to
+third-order horizontal and vertical advection with constant-z diffusion off.
+It uses extra device scratch; compare wall time, peak memory, and decoded
+fields on the same topology.
+
+To measure compression on a closed wind-climatology output file, run
+`validation/compact_wind_climatology_output.py INPUT OUTPUT` with distinct
+paths. The JSON report includes size, copy time, and decoded-value check
+time. Compare native writer time separately before selecting a campaign
+compression level.
+
+
 ## Hourly wind campaign
 
 The hourly profile validates every closed record. Only the initial cold-start

@@ -28,6 +28,7 @@ else:
 
 TIME = "%Y-%m-%dT%H:%M:%S"
 ACTIVE_SLURM_STATES = {"PENDING", "RUNNING", "CONFIGURING", "COMPLETING", "SUSPENDED"}
+OVERFLOW_PREEMPTION_BACKOFF_SECONDS = 1800
 
 
 class ControllerLockError(RuntimeError):
@@ -233,6 +234,39 @@ def submitted_attempt(directory: Path, maximum: int) -> tuple[int, str] | None:
     return None
 
 
+def next_model_attempt(
+    segment_root: Path, max_attempts: int, *, overflow_enabled: bool, partition: str
+) -> tuple[int, int] | None:
+    """Return the next run directory number and the number of failed attempts."""
+    if not overflow_enabled:
+        previous = submitted_attempt(segment_root, max_attempts)
+        if previous and previous[1] in ACTIVE_SLURM_STATES:
+            return None
+        used = previous[0] if previous else 0
+        return used + 1, used
+
+    jobs = {
+        int(path.stem.removeprefix("attempt-")): path
+        for path in segment_root.glob("attempt-*.job")
+    }
+    if not jobs:
+        return 1, 0
+    number = max(jobs)
+    latest = jobs[number]
+    preemption = latest.with_suffix(".preempted")
+    if not preemption.is_file():
+        state = slurm_state(latest)
+        if state in ACTIVE_SLURM_STATES or state == "UNKNOWN":
+            return None
+        if state == "PREEMPTED" and slurm_partition(latest) == "preemptible":
+            atomic_write_text(preemption, latest.read_text())
+    if preemption.is_file() and partition == "preemptible":
+        if time.time() - preemption.stat().st_mtime < OVERFLOW_PREEMPTION_BACKOFF_SECONDS:
+            return None
+    failures = sum(not job.with_suffix(".preempted").is_file() for job in jobs.values())
+    return number + 1, failures
+
+
 def validate_partition(partition: str) -> dict[str, str]:
     checker = Path(__file__).resolve().parents[1] / "scripts/check_slurm_partition.sh"
     description = run(["bash", str(checker), partition])
@@ -328,6 +362,11 @@ class Campaign:
             raise ValueError("model_gpu_min_memory_mib must be a non-negative integer")
         self.model_time = str(self.config.get("model_time", "06:00:00"))
         self.model_partition = str(self.config.get("model_partition", "preemptible"))
+        self.preemptible_overflow = self.config.get("preemptible_overflow", False)
+        if type(self.preemptible_overflow) is not bool:
+            raise ValueError("preemptible_overflow must be a boolean")
+        if self.preemptible_overflow and self.model_partition != "normal":
+            raise ValueError("preemptible_overflow requires model_partition=normal")
         self.radiation_update_interval = float(self.config.get("radiation_update_interval", 600.0))
         self.radiation_scheme = str(self.config.get("radiation_scheme", "rrtmgp")).lower()
         self.acc_synchronous = bool(self.config.get("acc_synchronous", False))
@@ -375,6 +414,20 @@ class Campaign:
         ):
             raise ValueError("input_lookahead_segments must be a non-negative integer")
         self.input_lookahead_segments = lookahead
+        self.input_lookahead_chains = self.config.get("input_lookahead_chains")
+        if self.input_lookahead_chains is not None and (
+            type(self.input_lookahead_chains) is not int or self.input_lookahead_chains < 1
+        ):
+            raise ValueError("input_lookahead_chains must be a positive integer")
+        self.streaming_start_records = self.config.get("streaming_start_records")
+        if self.streaming_start_records is not None and (
+            type(self.streaming_start_records) is not int or self.streaming_start_records < 2
+            or self.full_season_input_lists or self.input_lookahead_segments is None
+        ):
+            raise ValueError("streaming requires at least two starting records and a bounded segment list")
+        self.rrtmgp_block_n = self.config.get("rrtmgp_block_n", 256)
+        if type(self.rrtmgp_block_n) is not int or self.rrtmgp_block_n < 1:
+            raise ValueError("rrtmgp_block_n must be a positive integer")
         self.seasons = []
         for item in self.config["seasons"]:
             static_digest = item.get("static_sha256")
@@ -519,6 +572,8 @@ class Campaign:
                 "input_time", "input_exclusive", "model_partition", "model_time",
                 "max_active_models", "model_max_partition_fraction",
                 "gpu_metrics_interval_seconds", "input_lookahead_segments",
+                "input_lookahead_chains", "preemptible_overflow",
+                "streaming_start_records",
             }
             changes = sorted(
                 key for key in previous_config.keys() | self.config.keys()
@@ -607,6 +662,8 @@ class Campaign:
                         seen.add(when)
                         horizon.append((season, when, season.static))
             horizons.append(horizon)
+            if self.input_lookahead_chains is not None and len(horizons) >= self.input_lookahead_chains:
+                break
 
         for position in range(max((len(item) for item in horizons), default=0)):
             for horizon in horizons:
@@ -709,15 +766,13 @@ class Campaign:
         list_root = self.root / season.name if self.full_season_input_lists else segment_root
         return records, list_root / "forcing.txt", list_root / "lbc.txt"
 
-    def active_model_attempts(self) -> int:
+    def active_model_attempts(self) -> dict[str, str]:
         live_jobs = active_slurm_jobs()
-        return len(
-            {
-                job
-                for job_file in self.root.glob("*/*/attempt-*.job")
-                if (job := job_file.read_text().strip()) in live_jobs
-            }
-        )
+        return {
+            job: live_jobs[job][1]
+            for job_file in self.root.glob("*/*/attempt-*.job")
+            if (job := job_file.read_text().strip()) in live_jobs
+        }
 
     def validate_model_partition_capacity(self) -> None:
         if self.model_max_partition_fraction is None:
@@ -740,10 +795,18 @@ class Campaign:
 
     def submit_segments(self) -> int:
         submitted = 0
-        active_models = self.active_model_attempts()
-        if active_models >= self.max_active_models:
+        live_models = self.active_model_attempts()
+        overflow_active = self.preemptible_overflow and "preemptible" in live_models.values()
+        normal_active = len(live_models) - (
+            sum(partition == "preemptible" for partition in live_models.values())
+            if self.preemptible_overflow else 0
+        )
+        if normal_active >= self.max_active_models and (
+            not self.preemptible_overflow or overflow_active
+        ):
             return 0
         self.validate_model_partition_capacity()
+        eligible_chains = 0
         for season in self.seasons:
             previous_restart: Path | None = None
             for index, (start, end) in enumerate(
@@ -761,27 +824,41 @@ class Campaign:
                 # A chain is intentionally serial; another season may proceed independently.
                 if index and previous_restart is None:
                     break
+                eligible_chains += 1
+                partition = self.model_partition
+                if self.preemptible_overflow and eligible_chains > self.max_active_models:
+                    if eligible_chains > self.max_active_models + 1 or overflow_active:
+                        return submitted
+                    partition = "preemptible"
+                elif normal_active >= self.max_active_models:
+                    break
                 records, forcing_list, boundary_list = self.segment_input_plan(
                     season, segment_root, start, end
                 )
+                start_records = self.streaming_start_records
+                if any(segment_root.glob("attempt-*/segment.forcing_timeout")):
+                    start_records = None
                 if not all(
                     self.input_ready(forcing, boundary)
-                    for forcing, boundary in records
+                    for forcing, boundary in records[:start_records]
                 ):
                     break
-                forcing_list.write_text("".join(f'"{item[0]}"\n' for item in records))
-                if self.use_sparse_lbc:
-                    boundary_list.write_text("".join(f'"{item[1]}"\n' for item in records))
-                else:
-                    boundary_list.unlink(missing_ok=True)
-                previous = submitted_attempt(segment_root, self.max_attempts)
-                if previous and previous[1] in {"PENDING", "RUNNING", "CONFIGURING", "COMPLETING"}:
+                next_attempt = next_model_attempt(
+                    segment_root, self.max_attempts, overflow_enabled=self.preemptible_overflow,
+                    partition=partition,
+                )
+                if next_attempt is None:
                     break
-                attempt = 1 if previous is None else previous[0] + 1
-                if attempt > self.max_attempts:
+                attempt, failures = next_attempt
+                if failures >= self.max_attempts:
                     raise RuntimeError(
                         f"segment {season.name}/{index} failed {self.max_attempts} times"
                     )
+                atomic_write_text(forcing_list, "".join(f'"{item[0]}"\n' for item in records))
+                if self.use_sparse_lbc:
+                    atomic_write_text(boundary_list, "".join(f'"{item[1]}"\n' for item in records))
+                else:
+                    boundary_list.unlink(missing_ok=True)
                 run_dir = segment_root / f"attempt-{attempt}"
                 run_dir.mkdir(exist_ok=True)
                 environment = {
@@ -805,8 +882,19 @@ class Campaign:
                     "OUTPUT_INTERVAL": str(self.output_interval),
                     "HICAR_RADIATION_UPDATE_INTERVAL": str(self.radiation_update_interval),
                     "HICAR_RADIATION_SCHEME": self.radiation_scheme,
+                    "HICAR_RRTMGP_BLOCK_N": str(self.rrtmgp_block_n),
+                    "HICAR_STREAMING_START_RECORDS": "" if start_records is None else str(start_records),
                     "HICAR_DISABLE_SX": "1" if self.config.get("disable_sx", False) else "0",
                     "HICAR_ALPHA_CONST": str(self.config.get("alpha_const", 1.0)),
+                    "HICAR_SX_DMAX": str(self.config.get("sx_dmax", 600.0)),
+                    "HICAR_OUTPUT_DEFLATE_LEVEL": str(self.config.get("output_deflate_level", 0)),
+                    "HICAR_RRTMGP_DIAGNOSE_PRESSURE": (
+                        "1" if self.config.get("rrtmgp_diagnose_pressure", False) else "0"
+                    ),
+                    "HICAR_RRTMGP_PRESSURE_FLOOR": (
+                        "1" if self.config.get("rrtmgp_pressure_floor", False) else "0"
+                    ),
+                    "HICAR_BATCH_ADVECTION": "1" if self.config.get("batch_advection", False) else "0",
                     "HICAR_MAX_WIND_SPEED_MS": (
                         "" if self.max_wind_speed_ms is None else str(self.max_wind_speed_ms)
                     ),
@@ -830,17 +918,21 @@ class Campaign:
                     / "case_studies/swiss_200m/scripts/run_rea_l_stream_chunk_balfrin.sbatch",
                     environment,
                     f"hc-{season.name[:3]}-{index:03d}-a{attempt}",
-                    partition=self.model_partition,
+                    partition=partition,
                     sbatch_options=(
                         f"--nodes={self.model_nodes}",
                         f"--time={self.model_time}",
                         "--no-requeue",
                     ),
                 )
-                (segment_root / f"attempt-{attempt}.job").write_text(job + "\n")
+                atomic_write_text(segment_root / f"attempt-{attempt}.job", job + "\n")
                 submitted += 1
-                active_models += 1
-                if active_models >= self.max_active_models:
+                if self.preemptible_overflow and partition == "preemptible":
+                    return submitted
+                normal_active += 1
+                if normal_active >= self.max_active_models and (
+                    not self.preemptible_overflow or overflow_active
+                ):
                     return submitted
                 break
         return submitted
