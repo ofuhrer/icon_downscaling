@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "date": "2026-11-28",
+  "case": "Swiss 200 m annual wind campaign streaming and restart qualification",
+  "cluster": "linard",
+  "coordinator_commit": "8ce9c5d4d712f5a5a1369b76b39a538048b1f05e",
+  "hicar_commit": "0294a983bcd7077d8f5ca605cce19d2755deed83",
+  "executable_sha256": "1a3e6eae2b0f7a8f37907f964109aad7cab9504eee037c5aabb4901a677f698e",
+  "qualification_root": "/scratch/mch/olifu/icon_hicar/swiss2020-stream-qualification.ipX5gi",
+  "jobs": {
+    "build": 451284,
+    "monthly_land_array": 451283,
+    "uninterrupted_control": 451289,
+    "delayed_forcing": 451290,
+    "restart_from_control": 451291,
+    "compare": 451292,
+    "initial_campaign_controller": 451293
+  },
+  "pilot": {
+    "partition": "normal",
+    "nodes": 11,
+    "gpus": 44,
+    "io_ranks": 11,
+    "period_utc": ["2020-01-14T00:00:00Z", "2020-01-14T02:00:00Z"],
+    "restart_from_utc": "2020-01-14T01:00:00Z",
+    "delayed_forcing_utc": "2020-01-14T02:00:00Z",
+    "observed_marker_wait_seconds": 6,
+    "rrtmgp_block_n": 160,
+    "allocation_seconds": {
+      "uninterrupted_control": 718,
+      "delayed_forcing": 711,
+      "restart_from_control": 557
+    },
+    "warning_count": {"uninterrupted_control": 0, "delayed_forcing": 0, "restart_from_control": 0}
+  },
+  "physical_core_comparisons": {
+    "streamed_vs_control_terminal_checkpoint": {"bitwise_equal": true, "variables": 198},
+    "restarted_vs_control_terminal_checkpoint": {"bitwise_equal": true, "variables": 198},
+    "streamed_vs_control_hourly_output": {"bitwise_equal": true, "variables": 16}
+  },
+  "campaign": {
+    "name": "swiss_200m_wind_2020_monthly_v2",
+    "validated_land_initializations": 12,
+    "segment_hours": 12,
+    "streaming_start_records": 8,
+    "required_forcing_records_at_validation": 13,
+    "normal_slots": 2,
+    "preemptible_overflow_slots": 1
+  }
+}

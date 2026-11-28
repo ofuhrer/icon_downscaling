@@ -58,10 +58,9 @@ It covers 2020 with 12 independently initialized calendar months, each with
 48 hours of spin-up and 12-hour restart segments. The controller admits two
 11-node chains on `normal` and uses RRTMGP block size 160. Individual
 segments and the final 8,784 scored hours have separate coverage checks.
-The scratch run is `$SCRATCH/icon_hicar/swiss_200m_wind_2020_monthly_v1`.
-The exact configuration and rolling status are in `meta/` under the durable
-`swiss_200m/swiss_200m_wind_2020_monthly_v1` directory. Controller `450470`
-started once all 12 monthly land domains were published.
+The first run used `swiss_200m_wind_2020_monthly_v1` in scratch and durable
+storage. Controller `450470` started once all 12 monthly land domains were
+published.
 
 February's second spin-up segment was rejected three times by the original
 0.0005 m/s wind consistency limit even though the model ran to completion.
@@ -70,8 +69,7 @@ output and restart from GPU job `450872`, with 12 hourly records, 13 forcing
 records, and zero warnings. The revised checks record wind consistency gaps
 above 0.02 m/s as warnings and hold only the affected month for gaps above
 0.25 m/s or failed segment integrity checks. Controller `451168` resumed the
-campaign. The source and revalidation details are in
-`meta/wind-validation-amendment.json` under the durable run directory.
+campaign.
 
 The first campaign added one opportunistic 11-node `preemptible` slot and
 extended forcing preparation to the first three unfinished months. The two
@@ -82,6 +80,27 @@ consume model failure retries. The overflow slot waits 30 minutes before
 retrying a preempted segment. The campaign was stopped with 12 validated
 segments. Linard cleanup job `451273` verified removal of the campaign's
 scratch files and durable archives at the user's request.
+
+The replacement uses `swiss_200m_wind_2020_monthly_v2` in the same scratch
+and durable parent directories. It keeps the 12 monthly chains, the two
+11-node `normal` slots, and the 11-node `preemptible` overflow slot. A model
+can start from eight contiguous published forcing records. The full 13-record
+window must pass validation before its 12-hour segment is accepted. A wait
+timeout makes that segment require the whole window on retry.
+
+Controller `451293` started after all 12 monthly land domains and the
+January streaming and restart comparisons passed. On 11 `normal` nodes
+HICAR waited six seconds for the delayed final forcing marker. The streamed
+and restarted checkpoints each matched the uninterrupted control bit for bit
+across all 198 compared physical-core variables. The streamed hourly output
+matched all 16 compared variables. See
+`case_studies/swiss_200m/validation/swiss_200m_linard_streaming_20261128.json`.
+
+The `pp-long` group CPU limit admitted four simultaneous exclusive producers
+during warmup. Each exclusive node counts as 256 CPUs. A same-record layout
+test with eight shared CPUs and a 320 GiB memory request was colocated with a
+job requesting 400 GiB, so the test was cancelled. Retain exclusive nodes
+for the national forcing producers.
 
 The national wind archive retains the full hourly wind profile for Switzerland
 plus 5 km (1.224 million cells), packs winds in 0.01 m/s steps, and keeps the
@@ -175,8 +194,8 @@ See `case_studies/swiss_200m/validation/schnaps_backports_linard_20261125.json`.
 The committed HICAR `main` at `22168bc5` passed a fresh GPU release build,
 native unit and CLI checks, and the six Gaudergrat cases on Linard `normal`.
 Batching, deflate and the pressure-floor case reproduced the decoded control
-fields. Deflate saved 24.7%, and the floor made no adjustments. The active
-annual campaign remains pinned to `195b96bb`. See
+fields. Deflate saved 24.7%, and the floor made no adjustments. The first
+annual campaign used `195b96bb`. See
 `case_studies/swiss_200m/validation/hicar_main_linard_20261128.json`.
 
 A wind-climatology output candidate now integrates exact adaptive timesteps
@@ -226,8 +245,8 @@ cold-start mask and first-hour coverage checks for all eight wind fields.
 Its ten-minute sustained maxima were 15.52 m/s at 10 m and 17.82 m/s at
 50 m. The local check used a temporary serial-NetCDF harness. The Linard
 pilot above exercised the wind fixes on a synchronous full-domain GPU cold
-start and restart handoff. The annual campaign runs on that qualified build.
-Longer regime coverage remains open.
+start and restart handoff for the first annual campaign. Longer regime
+coverage remains open.
 
 The 8-day national campaign also exposed a remaining asynchronous execution
 hazard in `0b9b0cb6`: winter attempts `5118606` and `5118666` first developed
