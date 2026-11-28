@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from case_studies.swiss_200m.scripts import supervise_annual_wind as annual
 import scripts.restart_transition_provenance as restart_provenance
 from orchestration.cleanup_campaign_payloads import (
     ActiveJob,
@@ -403,6 +404,22 @@ def test_apply_rejects_config_change_after_dry_run(tmp_path: Path) -> None:
 
     with pytest.raises(CleanupSafetyError, match="config changed"):
         apply_plan(campaign, plan, plan["plan_sha256"], [])
+
+
+def test_annual_cleanup_uses_published_config_after_handoff(tmp_path, monkeypatch) -> None:
+    previous = configured_campaign(tmp_path)
+    updated = {**previous.config, "input_partitions": ["postproc"], "max_active_inputs": 6}
+    monkeypatch.setattr(annual, "WORK", tmp_path)
+    monkeypatch.setattr(annual, "CONFIG", previous.config_path)
+    monkeypatch.setattr(annual, "validate_partition", lambda partition: None)
+    monkeypatch.setattr(Campaign, "initialize", lambda self, **kwargs: None)
+
+    resumed = annual.initialize_campaign(updated)
+    plan = build_plan(resumed, [])
+
+    assert resumed.config == updated
+    assert plan["campaign_config"] == str(previous.config_path)
+    assert plan["campaign_config_sha256"] == file_sha256(previous.config_path)
 
 
 def test_full_season_input_lists_are_not_cleanup_eligible(tmp_path: Path) -> None:

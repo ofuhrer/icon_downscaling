@@ -263,6 +263,25 @@ def rollover():
     print(f'Scheduled controller successor {job}', flush=True)
 
 
+def initialize_campaign(config):
+    if CONFIG.exists():
+        previous_config = json.loads(CONFIG.read_text())
+        allowed = {'repo_root', 'input_partitions', 'max_active_inputs'}
+        changes = sorted(
+            key for key in previous_config.keys() | config.keys()
+            if key not in allowed and previous_config.get(key) != config.get(key)
+        )
+        if changes:
+            raise ValueError(f'Annual campaign configuration changed: {changes}')
+    validate_partition(config['input_partitions'][0])
+    with TemporaryDirectory(prefix='.controller-config-', dir=WORK) as temporary:
+        staged = Path(temporary) / CONFIG.name
+        atomic_json(staged, config)
+        Campaign(staged).initialize(allow_repo_relocation=True)
+        staged.replace(CONFIG)
+    return Campaign(CONFIG)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--plan-build-root', type=Path,
@@ -274,22 +293,7 @@ def main():
     config = create_config()
     started = time.monotonic()
     with WatchControllerLock(Path(config['root']), CONFIG):
-        if CONFIG.exists():
-            previous_config = json.loads(CONFIG.read_text())
-            allowed = {'repo_root', 'input_partitions', 'max_active_inputs'}
-            changes = sorted(
-                key for key in previous_config.keys() | config.keys()
-                if key not in allowed and previous_config.get(key) != config.get(key)
-            )
-            if changes:
-                raise ValueError(f'Annual campaign configuration changed: {changes}')
-        validate_partition(config['input_partitions'][0])
-        with TemporaryDirectory(prefix='.controller-config-', dir=WORK) as temporary:
-            staged = Path(temporary) / CONFIG.name
-            atomic_json(staged, config)
-            campaign = Campaign(staged)
-            campaign.initialize(allow_repo_relocation=True)
-            staged.replace(CONFIG)
+        campaign = initialize_campaign(config)
         control = StationControl(config)
         atomic_json(DURABLE / 'meta/campaign.json', json.loads((campaign.root / 'campaign.json').read_text()))
         atomic_json(DURABLE / 'meta/controller.json', {
@@ -298,7 +302,7 @@ def main():
             'input_partitions': config['input_partitions'],
             'max_active_inputs': config['max_active_inputs'],
         })
-        last_maintenance = started
+        last_maintenance = None
         previous = None
         while True:
             campaign.prepare_inputs()
@@ -311,7 +315,7 @@ def main():
                 previous = status
             complete = campaign.complete()
             now = time.monotonic()
-            if complete or now - last_maintenance >= 900:
+            if complete or last_maintenance is None or now - last_maintenance >= 900:
                 maintained = maintain(campaign, control, status)
                 last_maintenance = time.monotonic()
             if complete and maintained:
