@@ -183,6 +183,15 @@ handoff preserved all running model and forcing jobs. The first six new
 producers published in 300–304 s each, and the first three March records
 passed full forcing validation independently of the model runs.
 
+The annual run now assigns April–July to Balfrin and the other eight months
+to Linard. Separate controllers and scratch roots share the durable archive.
+Balfrin's default NCCL transport failed during initialization, so its
+controller uses the qualified socket transport on `hsn0`. The Balfrin
+two-hour replay matched all 198 restart variables and 16 hourly output
+variables bitwise against the Linard reference, with zero validation warnings.
+The first optimized forcing record for each Balfrin month passed full
+validation after publication.
+
 The national wind archive retains the full hourly wind profile for Switzerland
 plus 5 km (1.224 million cells), packs winds in 0.01 m/s steps, and keeps the
 six surface diagnostics at six-hour cadence. On the warm winter segment,

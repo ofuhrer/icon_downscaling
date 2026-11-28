@@ -188,5 +188,46 @@
       {"producer_job": 452208, "valid_time_utc": "2020-03-03T15:00:00Z", "status": "PASS"}
     ],
     "scratch_relative_to_SCRATCH": "icon_hicar/batched-rollout.GUq8ew"
+  },
+  "cross_cluster_activation": {
+    "coordinator_commit": "90f3fc7c308009a355669b521041423c97fc79af",
+    "assignment_file": "case_studies/swiss_200m/config/swiss_2020_wind_cluster_assignment.json",
+    "linard_previous_controller": 452204,
+    "linard_controller": 452352,
+    "linard_handoff_job": 452353,
+    "linard_handoff_utc": "2026-11-28T21:59:45Z",
+    "continued_linard_model_jobs": [452307, 452323, 452324],
+    "balfrin_controller": 5890223,
+    "balfrin_first_forcing_batch": {
+      "producer_jobs": [5890224, 5890225, 5890226, 5890227, 5890228, 5890229],
+      "allocation_seconds": [315, 318, 318, 321, 315, 323],
+      "full_validation_job": 5890230,
+      "first_record_of_each_month_validated_utc": "2026-11-28T22:10:55Z",
+      "first_valid_times_utc": ["2020-03-30T00:00:00Z", "2020-04-29T00:00:00Z", "2020-05-30T00:00:00Z", "2020-06-29T00:00:00Z"]
+    },
+    "balfrin_first_model_jobs_at_2026-11-28T22:38:00Z": {
+      "2020-04": {"job": 5890261, "partition": "normal", "state": "RUNNING", "nodes": 11},
+      "2020-05": {"job": 5890262, "partition": "normal", "state": "RUNNING", "nodes": 11},
+      "2020-06": {"job": 5890269, "partition": "preemptible", "state": "RUNNING", "nodes": 11},
+      "2020-07": {"job": 5890270, "partition": "preemptible", "state": "PENDING", "reason": "Resources", "nodes": 11}
+    },
+    "balfrin_eligible_gpu_nodes_at_launch": {"running": 33, "idle": 9, "unavailable": 4},
+    "balfrin_pilot": {
+      "period_utc": ["2020-01-14T00:00:00Z", "2020-01-14T02:00:00Z"],
+      "default_transport_job": 5890218,
+      "default_transport_result": "NCCL communicator initialization failed",
+      "socket_job": 5890220,
+      "nccl_net": "Socket",
+      "nccl_socket_ifname": "=hsn0",
+      "nodes": 11,
+      "gpus": 44,
+      "minimum_gpu_memory_mib": 98304,
+      "allocation_seconds": 698,
+      "validation_warnings": 0,
+      "comparison_job": 5890222,
+      "restart_variables_bitwise_equal": 198,
+      "hourly_output_variables_bitwise_equal": 16,
+      "scratch_relative_to_SCRATCH": "icon_hicar/swiss_200m_wind_2020_monthly_v2_balfrin/pilot-socket.fxVsyN"
+    }
   }
 }
