@@ -176,8 +176,12 @@ exponential cut column reconstruction from 203.95 to 156.72 s (23.2%) and
 publication from 399 to 349 s (12.5%) on the same March forcing record. The
 same-node 12-worker control reused pressure terms in the per-column Numba
 solver. Both runs peaked at 292.08 GiB and matched all 18 stored variables
-bitwise. The batched backend is opt-in. See
-`hicarprep_batched_pressure_linard_20261128.json`.
+bitwise. See `hicarprep_batched_pressure_linard_20261128.json`. Annual
+controller `452204` now uses the batched backend, pressure-term reuse, and
+omission of potential temperature and density for new forcing jobs. The
+handoff preserved all running model and forcing jobs. The first six new
+producers published in 300–304 s each, and the first three March records
+passed full forcing validation independently of the model runs.
 
 The national wind archive retains the full hourly wind profile for Switzerland
 plus 5 km (1.224 million cells), packs winds in 0.01 m/s steps, and keeps the

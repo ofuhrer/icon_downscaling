@@ -160,5 +160,33 @@
       "full_validation": "pass",
       "exact_forcing_variables": 18
     }
+  },
+  "batched_forcing_rollout": {
+    "coordinator_commit": "0f7c8918cc12a8959d3d98035ccda1fb88f84bdd",
+    "handoff_utc": "2026-11-28T20:01:17Z",
+    "previous_controller": 451852,
+    "controller": 452204,
+    "handoff_job": 452205,
+    "continued_model_jobs": [452134, 452151, 452195],
+    "input_settings": {
+      "partition": "postproc",
+      "workers": 12,
+      "rbf_backend": "numba",
+      "rbf_threads": 1,
+      "pressure_backend": "numba-batched",
+      "pressure_batch_columns": 512,
+      "reuse_pressure_terms": true,
+      "omit_derived_fields": true
+    },
+    "first_producer_jobs": [452206, 452207, 452208, 452209, 452210, 452211],
+    "first_producer_allocation_seconds": [304, 303, 304, 301, 300, 301],
+    "full_validation_job": 452214,
+    "full_validation_completed_utc": "2026-11-28T20:14:42Z",
+    "full_validation": [
+      {"producer_job": 452206, "valid_time_utc": "2020-03-03T13:00:00Z", "status": "PASS"},
+      {"producer_job": 452207, "valid_time_utc": "2020-03-03T14:00:00Z", "status": "PASS"},
+      {"producer_job": 452208, "valid_time_utc": "2020-03-03T15:00:00Z", "status": "PASS"}
+    ],
+    "scratch_relative_to_SCRATCH": "icon_hicar/batched-rollout.GUq8ew"
   }
 }
