@@ -112,6 +112,14 @@ test with eight shared CPUs and a 320 GiB memory request was colocated with a
 job requesting 400 GiB, so the test was cancelled. Retain exclusive nodes
 for the national forcing producers.
 
+Over the first 150 minutes after the campaign's first GPU start, its jobs
+used 59.33 node-hours, or 54% of the shared 44-node pool and 72% of the
+configured three slots. All three slots ran together for 55 minutes. The
+producers completed 32 records in the latest measured hour, with a median of
+453 seconds across 99 jobs. Early segment timings imply that two normal
+chains and one overflow chain together can consume about 45 forcing records
+per hour. The producer limit constrains sustained GPU occupancy.
+
 The national wind archive retains the full hourly wind profile for Switzerland
 plus 5 km (1.224 million cells), packs winds in 0.01 m/s steps, and keeps the
 six surface diagnostics at six-hour cadence. On the warm winter segment,

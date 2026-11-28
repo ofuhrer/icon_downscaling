@@ -86,6 +86,21 @@
       "output_times": 13,
       "validation_warnings": 0,
       "wind_archive_job": 451429
+    },
+    "throughput_sample": {
+      "period_utc": ["2026-11-28T10:31:38Z", "2026-11-28T13:01:51Z"],
+      "shared_gpu_partition_nodes": 44,
+      "allocated_node_hours": {"normal": 38.24, "preemptible": 21.09},
+      "minutes_by_concurrent_gpu_jobs": {"one": 32.2, "two": 62.7, "three": 55.4},
+      "logged_forcing_wait_seconds": 1060,
+      "forcing_jobs_completed": 99,
+      "forcing_job_median_seconds": 453,
+      "forcing_jobs_completed_in_final_measured_hour": 32,
+      "completed_segment_allocation_seconds": {
+        "normal": [2218, 2923, 2090, 3215, 1832],
+        "preemptible": [4405]
+      },
+      "post_model_validation_seconds": [34, 36, 29, 29, 46, 35]
     }
   }
 }
