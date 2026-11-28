@@ -29,6 +29,8 @@ column_workers=${HICARPREP_COLUMN_WORKERS:-1}
 rbf_backend=${HICARPREP_RBF_BACKEND:-numpy}
 rbf_threads=${HICARPREP_RBF_THREADS:-1}
 pressure_backend=${HICARPREP_PRESSURE_BACKEND:-python}
+reuse_pressure_terms=${HICARPREP_REUSE_PRESSURE_TERMS:-0}
+omit_derived_fields=${HICARPREP_OMIT_DERIVED_FIELDS:-0}
 write_lbc=${HICARPREP_WRITE_LBC:-0}
 trusted_static_digest=${HICAR_STATIC_SHA256:-}
 if ! [[ "$column_workers" =~ ^[1-9][0-9]*$ ]]; then
@@ -47,6 +49,17 @@ if [[ "$pressure_backend" != python && "$pressure_backend:$rbf_backend" != numba
   echo "HICARPREP_PRESSURE_BACKEND must be python or numba with HICARPREP_RBF_BACKEND=numba" >&2
   exit 2
 fi
+if [[ "$reuse_pressure_terms" != 0 && "$reuse_pressure_terms:$rbf_backend" != 1:numba ]]; then
+  echo "HICARPREP_REUSE_PRESSURE_TERMS must be 0 or 1 with HICARPREP_RBF_BACKEND=numba" >&2
+  exit 2
+fi
+if [[ "$omit_derived_fields" != 0 && "$omit_derived_fields" != 1 ]]; then
+  echo "HICARPREP_OMIT_DERIVED_FIELDS must be 0 or 1" >&2
+  exit 2
+fi
+column_args=()
+test "$reuse_pressure_terms" = 0 || column_args+=(--reuse-pressure-terms)
+test "$omit_derived_fields" = 0 || column_args+=(--omit-derived-fields)
 if ! [[ "$rbf_threads" =~ ^[1-9][0-9]*$ ]]; then
   echo "HICARPREP_RBF_THREADS must be a positive integer" >&2
   exit 2
@@ -201,7 +214,7 @@ fi
   --target-sst "$target_sst" "${vector_args[@]}" \
   --output "$staged_output" "${boundary_args[@]}" "${receipt_args[@]}" \
   --column-workers "$column_workers" \
-  --rbf-backend "$rbf_backend" --pressure-backend "$pressure_backend"
+  --rbf-backend "$rbf_backend" --pressure-backend "$pressure_backend" "${column_args[@]}"
 "$python" "$repo_root/case_studies/swiss_200m/validation/validate_forcing.py" \
   --forcing-file "$staged_output" "${validation_boundary_args[@]}" \
   --static-file "$static" --expected-valid-time "$valid" \

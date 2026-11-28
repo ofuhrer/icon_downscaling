@@ -82,6 +82,8 @@ class _ColumnWork:
     terrain_differences: np.ndarray
     fast_columns: bool
     integrate_log_pressure: LogPressureIntegrator
+    reuse_pressure_terms: bool
+    include_derived_fields: bool
 
 
 _FORK_COLUMN_WORK: _ColumnWork | None = None
@@ -761,7 +763,11 @@ def _column_chunk(work: _ColumnWork, bounds: tuple[int, int]) -> tuple[int, int,
             reconstruct_column_state_fast,
             validate_fields=False,
             integrate_log_pressure=work.integrate_log_pressure,
+            reuse_pressure_terms=work.reuse_pressure_terms,
+            include_derived_fields=work.include_derived_fields,
         )
+    elif not work.include_derived_fields:
+        reconstruct = partial(reconstruct_column_state, include_derived_fields=False)
     for linear_index in range(start, stop):
         row, col = divmod(linear_index, nx)
         column, diagnostics = reconstruct(
@@ -814,6 +820,8 @@ def _reconstruct_target_columns(
     fast_columns: bool = False,
     target_hfl: np.ndarray | None = None,
     pressure_backend: str = "python",
+    reuse_pressure_terms: bool = False,
+    include_derived_fields: bool = True,
 ) -> tuple[
     dict[str, np.ndarray],
     np.ndarray,
@@ -828,7 +836,8 @@ def _reconstruct_target_columns(
     ranges = _column_ranges(ny * nx, column_workers)
     effective_workers = len(ranges)
     nz = target_hhl.shape[0] - 1
-    names = ("T", "P", "QV", "U", "V", "THETA", "RHO", *hydro)
+    derived_fields = ("THETA", "RHO") if include_derived_fields else ()
+    names = ("T", "P", "QV", "U", "V", *derived_fields, *hydro)
     integrate_log_pressure = _integrate_log_pressure
     if pressure_backend == "numba":
         from .vertical_accelerated import numba_log_pressure_integrator
@@ -869,6 +878,8 @@ def _reconstruct_target_columns(
             terrain_differences=terrain_differences,
             fast_columns=fast_columns,
             integrate_log_pressure=integrate_log_pressure,
+            reuse_pressure_terms=reuse_pressure_terms,
+            include_derived_fields=include_derived_fields,
         )
         summaries = [_column_chunk(work, ranges[0])]
     else:
@@ -892,6 +903,8 @@ def _reconstruct_target_columns(
             terrain_differences=terrain_differences,
             fast_columns=fast_columns,
             integrate_log_pressure=integrate_log_pressure,
+            reuse_pressure_terms=reuse_pressure_terms,
+            include_derived_fields=include_derived_fields,
         )
         global _FORK_COLUMN_WORK
         _FORK_COLUMN_WORK = work
@@ -926,6 +939,8 @@ def transform_icon_state(
     column_workers: int = 1,
     rbf_backend: str = "numpy",
     pressure_backend: str = "python",
+    reuse_pressure_terms: bool = False,
+    include_derived_fields: bool = True,
 ) -> tuple[dict[str, np.ndarray], dict[str, float | int | str]]:
     """Transform one canonical native ICON timestamp to final target columns."""
     _validate_column_workers(column_workers)
@@ -935,6 +950,8 @@ def transform_icon_state(
         raise ValueError(
             "the Numba pressure backend requires the planned column path (--rbf-backend numba)"
         )
+    if reuse_pressure_terms and rbf_backend != "numba":
+        raise ValueError("reusing pressure terms requires the planned column path (--rbf-backend numba)")
     total_started = time.perf_counter()
     static_started = time.perf_counter()
     with netCDF4.Dataset(static_path) as static:
@@ -1062,6 +1079,8 @@ def transform_icon_state(
         fast_columns=rbf_backend == "numba",
         target_hfl=target_hfl,
         pressure_backend=pressure_backend,
+        reuse_pressure_terms=reuse_pressure_terms,
+        include_derived_fields=include_derived_fields,
     )
     if qi_source_absent_zero:
         # Keep the operational absence visible in diagnostics while avoiding
@@ -1147,6 +1166,8 @@ def transform_icon_state(
             "ephemeral_geometry_plan" if rbf_backend == "numba" else "reference"
         ),
         "pressure_integration_backend": pressure_backend,
+        "pressure_terms_reused": int(reuse_pressure_terms),
+        "derived_fields_included": int(include_derived_fields),
         "vertical_w_backend": "reference",
         "timing_static_read_seconds": static_seconds,
         "timing_horizontal_remap_seconds": horizontal_seconds,

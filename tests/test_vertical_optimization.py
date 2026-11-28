@@ -21,6 +21,47 @@ from preprocessing.hicarprep.vertical_accelerated import (
 
 
 class PlannedColumnReconstructionTests(unittest.TestCase):
+    def test_pressure_terms_and_derived_fields_are_independent(self) -> None:
+        source_hhl = np.linspace(0.0, 15_000.0, 81)
+        source_z = 0.5 * (source_hhl[:-1] + source_hhl[1:])
+        plan = build_column_remap_plan(
+            source_hhl_m=source_hhl,
+            target_hhl_m=np.linspace(-250.0, 12_000.0, 81),
+        )
+        fields = {
+            "temperature_k": 292.0 - 0.005 * source_z,
+            "pressure_pa": 100_000.0 * np.exp(-source_z / 8000.0),
+            "qv": 0.02 * np.exp(-source_z / 2300.0),
+            "u_ms": np.sin(source_z / 1000.0),
+            "v_ms": np.cos(source_z / 1000.0),
+        }
+        for hydrometeors in ({}, {"QC": fields["qv"] * 0.1, "QI": fields["qv"] * 0.01}):
+            reconstruct_args = {
+                **fields,
+                "plan": plan,
+                "hydrometeors": hydrometeors,
+                "integrate_log_pressure": numba_log_pressure_integrator(),
+            }
+            baseline, diagnostics = reconstruct_column_state_with_plan(**reconstruct_args)
+            for reuse_pressure_terms, include_derived_fields in ((True, True), (False, False), (True, False)):
+                with self.subTest(
+                    hydrometeors=tuple(hydrometeors),
+                    reuse_pressure_terms=reuse_pressure_terms,
+                    include_derived_fields=include_derived_fields,
+                ):
+                    actual, actual_diagnostics = reconstruct_column_state_with_plan(
+                        **reconstruct_args,
+                        reuse_pressure_terms=reuse_pressure_terms,
+                        include_derived_fields=include_derived_fields,
+                    )
+                    expected_names = set(baseline)
+                    if not include_derived_fields:
+                        expected_names -= {"THETA", "RHO"}
+                    self.assertEqual(expected_names, set(actual))
+                    self.assertEqual(diagnostics, actual_diagnostics)
+                    for name in expected_names:
+                        np.testing.assert_array_equal(baseline[name], actual[name])
+
     def test_plan_matches_reference_for_all_terrain_cases(self) -> None:
         source_hhl = 500.0 + np.array([0.0, 200.0, 600.0, 1400.0, 3000.0, 6000.0])
         source_z = 0.5 * (source_hhl[:-1] + source_hhl[1:])

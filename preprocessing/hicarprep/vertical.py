@@ -252,16 +252,26 @@ def interpolate_interface_w_to_hfl(
     return w[:-1] + layer_fraction * (w[1:] - w[:-1])
 
 
-def saturation_specific_humidity(temperature_k: np.ndarray, pressure_pa: np.ndarray) -> np.ndarray:
-    """Liquid-water saturation specific humidity with safe pressure bounds."""
-    temperature_k = np.asarray(temperature_k, dtype=np.float64)
-    pressure_pa = np.asarray(pressure_pa, dtype=np.float64)
+def _saturation_vapor_pressure(temperature_k: np.ndarray) -> np.ndarray:
     tc = temperature_k - 273.15
-    vapor_pressure = 610.94 * np.exp(17.625 * tc / (tc + 243.04))
+    return 610.94 * np.exp(17.625 * tc / (tc + 243.04))
+
+
+def _specific_humidity_at_saturation(
+    vapor_pressure: np.ndarray, pressure_pa: np.ndarray
+) -> np.ndarray:
     vapor_pressure = np.minimum(vapor_pressure, 0.99 * pressure_pa)
     epsilon = 0.622
     return (
         epsilon * vapor_pressure / np.maximum(pressure_pa - (1.0 - epsilon) * vapor_pressure, 1.0)
+    )
+
+
+def saturation_specific_humidity(temperature_k: np.ndarray, pressure_pa: np.ndarray) -> np.ndarray:
+    """Liquid-water saturation specific humidity with safe pressure bounds."""
+    return _specific_humidity_at_saturation(
+        _saturation_vapor_pressure(np.asarray(temperature_k, dtype=np.float64)),
+        np.asarray(pressure_pa, dtype=np.float64),
     )
 
 
@@ -465,6 +475,7 @@ def reconstruct_column_state(
     v_ms: np.ndarray,
     hydrometeors: dict[str, np.ndarray] | None = None,
     target_hfl_m: np.ndarray | None = None,
+    include_derived_fields: bool = True,
 ) -> tuple[dict[str, np.ndarray], ColumnDiagnostics]:
     """Transform one horizontally remapped ICON column to final HICAR geometry."""
     source_hhl_m = np.asarray(source_hhl_m, dtype=np.float64)
@@ -594,11 +605,14 @@ def reconstruct_column_state(
     if has_qc:
         result["QC"] = target_qc
     result.update(target_other_hydrometeors)
-    result["THETA"] = target_t * np.power(100_000.0 / target_p, RD / 1004.5)
-    condensate = target_qc + sum(target_other_hydrometeors.values(), start=np.zeros_like(target_qv))
-    result["RHO"] = target_p / (
-        RD * target_t * (1.0 + RV_OVER_RD_MINUS_ONE * target_qv - condensate)
-    )
+    if include_derived_fields:
+        result["THETA"] = target_t * np.power(100_000.0 / target_p, RD / 1004.5)
+        condensate = target_qc + sum(
+            target_other_hydrometeors.values(), start=np.zeros_like(target_qv)
+        )
+        result["RHO"] = target_p / (
+            RD * target_t * (1.0 + RV_OVER_RD_MINUS_ONE * target_qv - condensate)
+        )
     diagnostics = ColumnDiagnostics(
         terrain_difference_m=delta,
         terrain_case=terrain_case,
@@ -620,6 +634,8 @@ def reconstruct_column_state_with_plan(
     hydrometeors: dict[str, np.ndarray] | None = None,
     validate_fields: bool = True,
     integrate_log_pressure: LogPressureIntegrator = _integrate_log_pressure,
+    reuse_pressure_terms: bool = False,
+    include_derived_fields: bool = True,
 ) -> tuple[dict[str, np.ndarray], ColumnDiagnostics]:
     """Reconstruct a column while reusing a geometry-only remapping plan.
 
@@ -678,11 +694,18 @@ def reconstruct_column_state_with_plan(
         for name, profile in source_hydrometeors.items()
         if name != "QC"
     }
-    target_qsat = saturation_specific_humidity(target_t, provisional_p)
-    target_qv = np.minimum(target_rh, 1.0) * target_qsat
-    target_qc = (
-        np.maximum(target_rh - 1.0, 0.0) * target_qsat if has_qc else np.zeros_like(target_qv)
-    )
+    if reuse_pressure_terms:
+        saturation_pressure = _saturation_vapor_pressure(target_t)
+        vapor_fraction = np.minimum(target_rh, 1.0)
+        cloud_fraction = np.maximum(target_rh - 1.0, 0.0) if has_qc else None
+        zero_profile = np.zeros_like(target_rh)
+        other_condensate = sum(target_other_hydrometeors.values(), start=zero_profile)
+    else:
+        target_qsat = saturation_specific_humidity(target_t, provisional_p)
+        target_qv = np.minimum(target_rh, 1.0) * target_qsat
+        target_qc = (
+            np.maximum(target_rh - 1.0, 0.0) * target_qsat if has_qc else np.zeros_like(target_qv)
+        )
 
     lower = plan.anchor_source_lower
     upper = plan.anchor_source_upper
@@ -692,14 +715,24 @@ def reconstruct_column_state_with_plan(
     anchor_p = float(np.exp(anchor_logp))
     target_p = provisional_p
     for _ in range(8):
-        target_qsat = saturation_specific_humidity(target_t, target_p)
-        updated_qv = np.minimum(target_rh, 1.0) * target_qsat
-        updated_qc = (
-            np.maximum(target_rh - 1.0, 0.0) * target_qsat if has_qc else np.zeros_like(updated_qv)
-        )
-        condensate = updated_qc + sum(
-            target_other_hydrometeors.values(), start=np.zeros_like(updated_qc)
-        )
+        if reuse_pressure_terms:
+            target_qsat = _specific_humidity_at_saturation(saturation_pressure, target_p)
+            updated_qv = vapor_fraction * target_qsat
+            updated_qc = (
+                zero_profile if cloud_fraction is None else cloud_fraction * target_qsat
+            )
+            condensate = updated_qc + other_condensate
+        else:
+            target_qsat = saturation_specific_humidity(target_t, target_p)
+            updated_qv = np.minimum(target_rh, 1.0) * target_qsat
+            updated_qc = (
+                np.maximum(target_rh - 1.0, 0.0) * target_qsat
+                if has_qc
+                else np.zeros_like(updated_qv)
+            )
+            condensate = updated_qc + sum(
+                target_other_hydrometeors.values(), start=np.zeros_like(updated_qc)
+            )
         updated_p = _hydrostatic_pressure_with_plan(
             plan,
             target_t,
@@ -717,11 +750,15 @@ def reconstruct_column_state_with_plan(
     if has_qc:
         result["QC"] = target_qc
     result.update(target_other_hydrometeors)
-    result["THETA"] = target_t * np.power(100_000.0 / target_p, RD / 1004.5)
-    condensate = target_qc + sum(target_other_hydrometeors.values(), start=np.zeros_like(target_qv))
-    result["RHO"] = target_p / (
-        RD * target_t * (1.0 + RV_OVER_RD_MINUS_ONE * target_qv - condensate)
-    )
+    if include_derived_fields:
+        result["THETA"] = target_t * np.power(100_000.0 / target_p, RD / 1004.5)
+        if not reuse_pressure_terms:
+            condensate = target_qc + sum(
+                target_other_hydrometeors.values(), start=np.zeros_like(target_qv)
+            )
+        result["RHO"] = target_p / (
+            RD * target_t * (1.0 + RV_OVER_RD_MINUS_ONE * target_qv - condensate)
+        )
     diagnostics = ColumnDiagnostics(
         terrain_difference_m=plan.target_surface_m - plan.source_surface_m,
         terrain_case=plan.terrain_case,
@@ -745,6 +782,8 @@ def reconstruct_column_state_fast(
     validate_fields: bool = True,
     target_hfl_m: np.ndarray | None = None,
     integrate_log_pressure: LogPressureIntegrator = _integrate_log_pressure,
+    reuse_pressure_terms: bool = False,
+    include_derived_fields: bool = True,
 ) -> tuple[dict[str, np.ndarray], ColumnDiagnostics]:
     """Use an ephemeral remap plan without retaining per-column Python objects.
 
@@ -768,4 +807,6 @@ def reconstruct_column_state_fast(
         hydrometeors=hydrometeors,
         validate_fields=validate_fields,
         integrate_log_pressure=integrate_log_pressure,
+        reuse_pressure_terms=reuse_pressure_terms,
+        include_derived_fields=include_derived_fields,
     )

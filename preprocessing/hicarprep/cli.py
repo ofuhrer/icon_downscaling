@@ -248,6 +248,8 @@ def _prepare_hicar_forcing(args: argparse.Namespace) -> int:
         column_workers=args.column_workers,
         rbf_backend=args.rbf_backend,
         pressure_backend=args.pressure_backend,
+        reuse_pressure_terms=args.reuse_pressure_terms,
+        include_derived_fields=not args.omit_derived_fields,
     )
     state = convert_water_to_hicar_mixing_ratios(state)
     lateral_relaxation_authority = (
@@ -560,6 +562,16 @@ def parser() -> argparse.ArgumentParser:
         choices=PRESSURE_INTEGRATION_BACKENDS,
         default="python",
         help="hydrostatic pressure integration implementation (numba requires --rbf-backend numba)",
+    )
+    forcing.add_argument(
+        "--reuse-pressure-terms",
+        action="store_true",
+        help="reuse invariant terms in the pressure–moisture iteration (requires --rbf-backend numba)",
+    )
+    forcing.add_argument(
+        "--omit-derived-fields",
+        action="store_true",
+        help="skip potential temperature and density, which are not stored in either forcing product",
     )
     forcing.add_argument("--manifest", type=Path, help="write a checksum receipt for publication")
     forcing.add_argument(
