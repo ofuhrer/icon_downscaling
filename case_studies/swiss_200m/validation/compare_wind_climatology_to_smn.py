@@ -25,7 +25,6 @@ from case_studies.swiss_200m.validation.compare_hicar_rea_l_to_smn import (  # n
     PairStatistics,
     Site,
     WIND_DIRECTION_OBSERVATION_THRESHOLD_M_S,
-    canonical_time,
     climatological_season,
     decoded_times,
     finite_float,

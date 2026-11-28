@@ -28,7 +28,6 @@ from .vertical import (
     _interpolate_ordered_height_profile,
     adjust_vertical_velocity,
     interpolate_interface_w_to_hfl,
-    interpolate_height_profile,
     reconstruct_column_state,
     reconstruct_column_state_fast,
 )
