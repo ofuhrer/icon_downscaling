@@ -1,0 +1,111 @@
+{
+  "schema_version": 1,
+  "case": "swiss_200m_gpu_rrtmgp_restart_reproducibility",
+  "status": "qualified_bitwise_reproducible",
+  "qualification_date": "2026-08-15",
+  "source": {
+    "repository": "git@github.com:ofuhrer/HICAR.git",
+    "qualification_branch": "codex/rrtmgp-v193-restart-repro",
+    "commit": "cd94b79b512b794d47d6946c993f5daffdf9fb5a",
+    "production_branch": "feature/icon_downscaling",
+    "production_merge_commit": "0b9b0cb682c261e5fe8224500c64ccf16a2b83c7",
+    "production_merge_tree": "cf707fdb869eff722637dea6c52c4be5fdf1b11c",
+    "qualification_tree": "cf707fdb869eff722637dea6c52c4be5fdf1b11c",
+    "effective_baseline": "62887d5daaec3c7b25316e4cf38b0c23321f85db",
+    "noah_energy_workspace_fix": "c4e0aa817da65b68c50a9e2f4fa8633b1a1e865c",
+    "rrtmgp_version": "v1.9.3",
+    "rrtmgp_nvcompiler_fix": "cd94b79b512b794d47d6946c993f5daffdf9fb5a",
+    "effective_delta_from_baseline": [
+      "reset Noah-MP's internal energy workspace before each call",
+      "select RRTMGP's sequential gas-optics minmaxloc helper for every NVHPC offload build",
+      "give the minmaxloc helper dummy arguments explicit intents"
+    ],
+    "source_bundle_sha256": "bfaad9b6604841372e189ec0adc2fa52911654c622e3ad7a241c2619bd10c18e"
+  },
+  "build": {
+    "job_id": 5109968,
+    "variant": "release_gpu_nccl",
+    "compiler": "NVHPC 24.5",
+    "mpi": "cray-mpich-nvhpc 8.1.30",
+    "cuda": "12.3.0",
+    "gpu_architecture": "cc80",
+    "executable": "/scratch/mch/olifu/icon_hicar/rd/performance/rrtmgp_restart_fix_v1/build/HICAR-rrtmgp-minmax-cd94b79b-gpu-nccl/HICAR_gpu",
+    "executable_sha256": "1f2eb75129c03cda74e0df9435fd9145b3c1a390ad988b7a6a961eebacebdd5e",
+    "compiler_report": "/users/olifu/hicar_build_5109968.err",
+    "compiler_acceptance": "compute_tau_absorption retains the outer OpenACC vector(128) column loops and contains neither the MINLOC/MAXLOC inner loops nor their scalar-live-out warnings"
+  },
+  "configuration": {
+    "domain": "full Swiss 200 m reference domain",
+    "nodes": 12,
+    "compute_ranks": 48,
+    "io_ranks": 12,
+    "gpus": 48,
+    "node_list": "nid[001069,001072-001073,001076-001077,001080-001081,001084-001085,001096-001097,001109]",
+    "period": "2020-10-01 09:00:00--2020-10-01 11:00:00 UTC",
+    "radiation": "rrtmgp",
+    "radiation_interval_seconds": 600,
+    "rrtmgp_block_n": 256,
+    "output_interval_seconds": 600,
+    "static_file": "/scratch/mch/olifu/icon_hicar/rd/reference_setup/input/runtime/domain_runtime_smn_20201001_0000_reference.nc",
+    "static_sha256": "6596db03767e8dc69d30271d92bdb0a193374273e20f722788a44a6ae9d024dc",
+    "forcing_list": "/scratch/mch/olifu/icon_hicar/rd/performance/rrtmgp_restart_fix_v1/runs/rrtmgp_output_4d3cc2bc_full12_aa_a/forcing.txt",
+    "forcing_list_sha256": "bd5e6b37971cd1b1c451652ecc909712a47095a46bdc8959cffb0a09a947886a"
+  },
+  "evidence": {
+    "one_node_restart": {
+      "run_job": 5109976,
+      "compare_job": 5109977,
+      "result": "/scratch/mch/olifu/icon_hicar/rd/performance/rrtmgp_restart_fix_v1/comparisons/rrtmgp_minmax_cd94b79b_crop495",
+      "output_states": 13,
+      "join_variables": 199,
+      "endpoint_variables": 199,
+      "bitwise_equal": true
+    },
+    "full_domain_independent_replicas": {
+      "run_jobs": [5109980, 5109981],
+      "compare_job": 5109982,
+      "runs": [
+        "/scratch/mch/olifu/icon_hicar/rd/performance/rrtmgp_restart_fix_v1/runs/rrtmgp_minmax_cd94b79b_full12_aa_a",
+        "/scratch/mch/olifu/icon_hicar/rd/performance/rrtmgp_restart_fix_v1/runs/rrtmgp_minmax_cd94b79b_full12_aa_b"
+      ],
+      "result": "/scratch/mch/olifu/icon_hicar/rd/performance/rrtmgp_restart_fix_v1/comparisons/rrtmgp_minmax_cd94b79b_full12_aa",
+      "output_states": 13,
+      "terminal_variables": 199,
+      "first_differing_output_index": null,
+      "bitwise_equal": true
+    },
+    "full_domain_restart": {
+      "run_job": 5109985,
+      "compare_job": 5109986,
+      "run": "/scratch/mch/olifu/icon_hicar/rd/performance/rrtmgp_restart_fix_v1/runs/rrtmgp_minmax_cd94b79b_full12_restart",
+      "result": "/scratch/mch/olifu/icon_hicar/rd/performance/rrtmgp_restart_fix_v1/comparisons/rrtmgp_minmax_cd94b79b_full12_restart",
+      "continuous_period": "09:00--11:00 UTC",
+      "split_periods": ["09:00--10:00 UTC", "10:00--11:00 UTC from fresh-process restart"],
+      "output_states": 13,
+      "join_variables": 199,
+      "endpoint_variables": 199,
+      "first_differing_output_index": null,
+      "bitwise_equal": true
+    }
+  },
+  "timings_seconds": {
+    "full_replica_a": {"total": 210.080, "radiation": 4.875},
+    "full_replica_b": {"total": 211.828, "radiation": 4.881},
+    "continuous": {"radiation": 4.898},
+    "split_first_hour": {"radiation": 2.448},
+    "split_restarted_hour": {"radiation": 2.514}
+  },
+  "performance_estimate": {
+    "original_12_hour_model_seconds": 4491.221,
+    "original_12_hour_radiation_seconds": 3413.264,
+    "original_wrapper_seconds": 216.8,
+    "estimated_gpu_model_seconds": 1107,
+    "estimated_gpu_wall_minutes": 22.1,
+    "estimated_model_speedup": 4.06,
+    "estimated_wall_speedup": 3.56,
+    "assumptions": "Amdahl-style duration scaling of the measured two-hour GPU radiation cost; non-radiation work, wrapper overhead, physics, and 600 s radiation cadence held fixed"
+  },
+  "artifact_scope": "/scratch/mch/olifu/icon_hicar/rd/performance/rrtmgp_restart_fix_v1",
+  "production_merge_reused_qualification_by_identical_git_tree": true,
+  "campaign_artifacts_modified": false
+}
