@@ -15,6 +15,12 @@ fresh release build for throughput and a separate debug build for diagnosis.
 After source changes, run HICAR tests and a small topology-matched pilot before
 scientific work. Reproduce normally before adding synchronization or GDB.
 
+Before a campaign, benchmark, or scientific comparison, commit and push the
+relevant coordinator and HICAR changes, then use clean checkouts at the pushed
+commit IDs. Small isolated development tests may use local changes. Record the
+base and exact diff if retaining those results. Integrate on `main` and pin
+each campaign to exact source and executable identities.
+
 ## Runtime
 
 GPU production uses NVHPC/OpenACC, Cray MPICH, four compute GPUs plus one

@@ -21,8 +21,8 @@ makes them material.
 
 - Coordinator: `/Users/fuhrer/Work/agentic/icon_hicar`; remote
   `git@github.com:ofuhrer/icon_downscaling.git`
-- HICAR: `HICAR`; production `feature/icon_downscaling` at `158d50c6`; remote
-  `git@github.com:ofuhrer/HICAR.git`
+- HICAR: `HICAR`; integration branch `main`, with the run version pinned by the
+  coordinator submodule commit; remote `git@github.com:ofuhrer/HICAR.git`
 - Balfrin scratch: `$SCRATCH/icon_hicar`
 - Durable root: `/store_new/mch/msopr/olifu/icon_downscaling`
 - Long-run controller: `orchestration/rd_campaign.py`
@@ -30,6 +30,19 @@ makes them material.
 Keep current evidence synthesis in `memory/project-assessment.md` and exact run
 details in concise case manifests. Do not create diaries, command transcripts,
 or general evidence ledgers; replace superseded text.
+
+## Source control and runs
+
+- Integrate on `main` in both repositories. Use short-lived branches only when
+  isolation is useful, and integrate qualified work back into `main`. Avoid
+  separate long-lived branches for campaigns and experiments.
+- Commit and push the relevant coordinator and HICAR changes before every run
+  outside the small-test exception below. Build and run from the exact pushed
+  commits and record both commit IDs with the run configuration. Keep an
+  existing campaign on its pinned sources unless deliberately migrating it.
+- Small, isolated development tests may use local changes. Record the base
+  commit and the exact diff if you retain the result. Commit and push before
+  expanding the test into a benchmark, scientific comparison, or campaign.
 
 ## Routing
 
