@@ -129,6 +129,24 @@
       "first_cleanup_payloads_retired": 27,
       "first_january_scored_model_job": 451673,
       "observed_concurrent_postproc_producers": 6
+    },
+    "postproc_throughput_sample": {
+      "period_utc": ["2026-11-28T14:16:38Z", "2026-11-28T15:53:38Z"],
+      "allocated_node_hours": 38.01,
+      "shared_gpu_partition_nodes": 44,
+      "minutes_by_concurrent_gpu_jobs": {"one": 22.7, "two": 38.4, "three": 36.0},
+      "first_node_gpu_samples": 4852,
+      "first_node_mean_gpu_utilization_percent": 54.3,
+      "first_node_zero_gpu_utilization_percent": 35.2,
+      "forcing_jobs_completed": 66,
+      "forcing_job_median_seconds": 454,
+      "forcing_jobs_completed_in_final_measured_hour": 42,
+      "maintenance_refill_gap_utc": ["2026-11-28T15:06:23Z", "2026-11-28T15:11:04Z"],
+      "idle_producer_slots_in_gap": 5,
+      "refill_commit": "f82799ed35f5694b0e981ed7955187ff758ae3c9",
+      "cleanup_deferral_commit": "e5dcd4f6530b300f18e6b85a73a33ef6a1f554ee",
+      "controller_after_changes": 451811,
+      "first_cleanup_payloads_retired": 39
     }
   }
 }

@@ -134,6 +134,17 @@ use the published configuration and runs maintenance at controller startup.
 Replacement `451665` completed that cleanup, resumed six producers, and
 started January's first scored segment.
 
+A 97-minute sample after that recovery measured 53% allocation of the shared
+GPU pool and 71% of the configured slots. The latest hour delivered 42
+forcing records. Five producer slots went idle for 4 minutes 41 seconds
+while the controller was in maintenance. The controller now replenishes
+forcing and submits ready model jobs between restart attestation and the
+station sampling and scratch cleanup pass. A completed February segment
+appeared between attestation and cleanup planning during the handoff. Its
+validation passed. The controller now defers cleanup when the safety checks
+refuse a plan and continues scheduling. Replacement `451811` backfilled the
+February receipt.
+
 The national wind archive retains the full hourly wind profile for Switzerland
 plus 5 km (1.224 million cells), packs winds in 0.01 m/s steps, and keeps the
 six surface diagnostics at six-hour cadence. On the warm winter segment,
