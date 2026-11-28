@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "date": "2026-11-27",
+  "cluster": "linard",
+  "coordinator_commit": "c775265d2a90208a4d7b30fc6c7a3f03116cd4b8",
+  "hicar_commit": "195b96bb0edc440c09b7a6607149af7886eee063",
+  "scratch_root": "/scratch/mch/olifu/icon_hicar/swiss-monthly-restart.A9kJP7",
+  "monthly_checkpoint_time": "00 UTC on the first of each calendar month",
+  "checkpoint": {
+    "job": 450045,
+    "partition": "pp-long",
+    "restart_time": "2020-01-14T06:00:00Z",
+    "input_bytes": 35547789628,
+    "input_sha256": "ec2890a5c31b46f1be568a9366f472500929f7711c098a1fa383723bb0c73e68",
+    "archive_bytes": 11529501744,
+    "archive_sha256": "ef23d6802806aabc0d13dcf78b3d05f519fc49d31a49ce61aa6983a1da75be9d",
+    "deflate": 1,
+    "shuffle": true,
+    "bitwise_equal_variables": 199,
+    "compression_seconds": 177.3887,
+    "verification_and_hashing_seconds": 183.4653,
+    "allocation_seconds": 370,
+    "max_rss_kib": 15626364
+  },
+  "continuation": {
+    "job": 450046,
+    "partition": "normal",
+    "nodes": 16,
+    "compute_gpus": 64,
+    "period_utc": ["2020-01-14T06:00:00Z", "2020-01-14T07:00:00Z"],
+    "openacc_synchronous": true,
+    "sx_enabled": false,
+    "raw_wall_seconds": 306.56,
+    "deflated_wall_seconds": 272.22,
+    "raw_model_initialization_seconds": 90.894,
+    "deflated_model_initialization_seconds": 73.062,
+    "comparison_job": 450047,
+    "bitwise_equal_output_variables": 18,
+    "bitwise_equal_terminal_restart_variables": 199,
+    "ignored_global_attributes": ["history", "output.output_folder", "restart.restart_folder"]
+  },
+  "monthly_scheduler_proof": {
+    "job": 450048,
+    "case": "Synthetic checkpoint at 2020-02-01T00:00:00Z",
+    "verified": "Controller submitted the archive job and reconciled its ready marker."
+  },
+  "scope": "One winter checkpoint and one paired continuation. Runtime and archive size can vary by regime and filesystem conditions."
+}

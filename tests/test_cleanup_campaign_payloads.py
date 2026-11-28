@@ -15,7 +15,9 @@ from orchestration.cleanup_campaign_payloads import (
     build_plan,
 )
 from orchestration.rd_campaign import Campaign, hours, segments, stamp
+from orchestration.monthly_checkpoints import monthly_destination
 from orchestration.segment_reports import completed_attempt
+from orchestration.wind_archive_receipts import file_sha256
 from scripts.restart_transition_provenance import (
     publish_receipt,
     receipt_path,
@@ -128,6 +130,82 @@ def complete_segment(campaign: Campaign, index: int) -> Path:
 def populate(campaign: Campaign) -> list[Path]:
     season = campaign.seasons[0]
     return [write_manifest(campaign, when) for when in hours(season.start, season.end)]
+
+
+def test_raw_wind_cleanup_checks_archive_bytes_before_unlink(tmp_path: Path) -> None:
+    campaign = configured_campaign(tmp_path)
+    attempt = complete_segment(campaign, 0)
+    report = attempt / "segment.json"
+    report.write_text(json.dumps(json.loads(report.read_text()) | {
+        "output_profile": "wind_climatology", "output_files": 1,
+    }))
+    raw = attempt / "output" / "wind.nc"
+    archived = attempt / "archive" / raw.name
+    raw.parent.mkdir()
+    archived.parent.mkdir()
+    raw.write_bytes(b"uncompressed")
+    archived.write_bytes(b"packed")
+    (archived.parent / "archive.json").write_text(json.dumps({
+        "schema_version": 1, "status": "validated",
+        "options": {"segment_report_sha256": file_sha256(report)},
+        "files": {raw.name: {
+            "source_bytes": raw.stat().st_size, "archive_bytes": archived.stat().st_size,
+            "source_sha256": file_sha256(raw), "archive_sha256": file_sha256(archived),
+        }},
+    }))
+    (archived.parent / "archive.ready").touch()
+    assert not build_plan(campaign, [])["targets"]
+    plan = build_plan(campaign, [], include_archived_wind_output=True)
+    assert [item["path"] for item in plan["targets"]] == [str(raw)]
+    archived.write_bytes(b"broken")
+    with pytest.raises(CleanupSafetyError, match="archive or original payload changed"):
+        apply_plan(campaign, plan, plan["plan_sha256"], [])
+    assert raw.is_file()
+    archived.write_bytes(b"packed")
+    apply_plan(campaign, plan, plan["plan_sha256"], [])
+    assert not raw.exists()
+    assert archived.read_bytes() == b"packed"
+
+
+def test_monthly_restart_stays_raw_until_archive_is_verified(tmp_path: Path) -> None:
+    configured = configured_campaign(tmp_path)
+    config = configured.config
+    config["seasons"][0].update(start="2019-12-31T23:00:00", end="2020-01-01T03:00:00")
+    config["monthly_restart_archive"] = {"root": str(tmp_path / "monthly"), "deflate": 1}
+    configured.config_path.write_text(json.dumps(config))
+    campaign = Campaign(configured.config_path)
+    first = complete_segment(campaign, 0)
+    successor = complete_segment(campaign, 1)
+    report_path = first / "segment.json"
+    report = json.loads(report_path.read_text())
+    source = Path(report["restart"])
+    waiting = build_plan(campaign, [])
+    assert waiting["targets"] == []
+    assert any(item["reason"] == "awaiting_monthly_checkpoint_archive"
+               for item in waiting["retained_restarts"])
+
+    root = monthly_destination(tmp_path / "monthly", "winter", datetime(2020, 1, 1))
+    root.mkdir(parents=True)
+    archived = root / source.name
+    archived.write_bytes(b"packed")
+    (root / "checkpoint.json").write_text(json.dumps({
+        "schema_version": 1, "status": "validated", "filename": source.name,
+        "segment_report_sha256": file_sha256(report_path), "restart_time": report["end"],
+        "archive_bytes": archived.stat().st_size, "archive_sha256": file_sha256(archived),
+        "source_sha256": file_sha256(source),
+    }))
+    (root / "checkpoint.ready").touch()
+    plan = build_plan(campaign, [])
+    assert [item["path"] for item in plan["targets"]] == [str(source)]
+    archived.write_bytes(b"broken")
+    with pytest.raises(CleanupSafetyError, match="monthly checkpoint archive changed"):
+        apply_plan(campaign, plan, plan["plan_sha256"], [])
+    assert source.is_file()
+    archived.write_bytes(b"packed")
+    apply_plan(campaign, plan, plan["plan_sha256"], [])
+    assert not source.exists()
+    assert archived.read_bytes() == b"packed"
+    assert receipt_path(successor).is_file()
 
 
 def test_plan_prunes_only_strictly_before_first_incomplete_start(tmp_path: Path) -> None:

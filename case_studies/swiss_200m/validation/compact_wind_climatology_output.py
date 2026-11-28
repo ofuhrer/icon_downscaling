@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 import shutil
 import subprocess
+from time import perf_counter
 from tempfile import NamedTemporaryFile
 
 import netCDF4
@@ -99,15 +100,19 @@ def main() -> int:
     if temporary.exists():
         raise SystemExit(f"refusing stale partial output: {temporary}")
     try:
+        started = perf_counter()
         subprocess.run(
             [nccopy, "-4", "-s", "-d", str(args.deflate_level), str(args.input), str(temporary)],
             check=True,
         )
+        compression_seconds = perf_counter() - started
+        started = perf_counter()
         output_validation, _ = validate_file(temporary)
         failures = list(output_validation["failures"])
         failures.extend(variables_equal(args.input, temporary))
         if failures:
             raise RuntimeError("compressed copy validation failed: " + "; ".join(failures))
+        verification_seconds = perf_counter() - started
         temporary.replace(args.output)
     finally:
         temporary.unlink(missing_ok=True)
@@ -125,6 +130,9 @@ def main() -> int:
         "input_bytes": input_size,
         "output_bytes": output_size,
         "compression_ratio": input_size / output_size,
+        "compression_seconds": compression_seconds,
+        "verification_seconds": verification_seconds,
+        "input_mib_per_second": input_size / (1024**2 * compression_seconds),
         "input_sha256": sha256(args.input),
         "output_sha256": sha256(args.output),
     }

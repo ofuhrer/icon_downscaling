@@ -22,6 +22,27 @@ above 0.02 m/s as warnings and hold only the affected month for gaps above
 campaign. The source and revalidation details are in
 `meta/wind-validation-amendment.json` under the durable run directory.
 
+The national wind archive retains the full hourly wind profile for Switzerland
+plus 5 km (1.224 million cells), packs winds in 0.01 m/s steps, and keeps the
+six surface diagnostics at six-hour cadence. On the warm winter segment,
+the 3.00 GB original became 843 MB with value-exact masking, thinning and
+deflate, and 322 MB with wind packing. Maximum decoded vector direction
+error was 0.161° at reference speeds of at least 2.5 m/s. Linard jobs
+`449993`, `450020` and `450021` verified conversion, controller publication,
+checksum-gated removal of the proof copy, and reader fallback. The original
+pilot is retained. See
+`case_studies/swiss_200m/validation/swiss_200m_linard_wind_archive_20261127.json`.
+
+The controller archives full-state checkpoints at 00 UTC on the first of
+each calendar month with lossless shuffle and deflate level 1. Linard job
+`450045` reduced a 35.55 GB Swiss checkpoint to 11.53 GB and verified all
+199 variables bit for bit. Jobs `450046` and `450047` resumed one hour
+from both copies on the same 16-node allocation and confirmed bitwise
+equality of the hourly output and terminal restart. At this sample size,
+240 monthly checkpoints would occupy 2.8 TB. Cleanup keeps a month-boundary
+scratch restart until the matching durable archive is verified.
+See `case_studies/swiss_200m/validation/swiss_200m_linard_monthly_restart_20261127.json`.
+
 ## Four-event campaign result
 
 The locked 147-station, four-season comparison produced:

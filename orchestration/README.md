@@ -90,6 +90,27 @@ seasonal campaign. Acceptance is based on finite fields, timing continuity and
 perturbation magnitude relative to uninterrupted evolution; bit identity is
 not required.
 
+An optional `wind_archive` config publishes each validated hourly wind segment
+in `attempt-N/archive/` through one CPU job at a time on `pp-long`. The mask
+path and its SHA-256 identify the archive grid coverage. The national profile
+keeps Switzerland plus a 5 km buffer, packs hourly wind to CF int16 at
+0.01 m/s, retains surface diagnostics at 00, 06, 12 and 18 UTC, and uses
+shuffle plus level-1 deflate. Set `wind_step_ms` to zero for a value-exact
+archive within the same spatial and temporal coverage.
+
+The worker checks decoded values, masks, timestamps and wind precision
+before publishing `archive.json` and `archive.ready`. A campaign with
+archiving enabled reports both completed and archived segments.
+
+Set `monthly_restart_archive.root` to the campaign's durable checkpoint
+directory to retain the model state at **00 UTC on the first of each
+calendar month**. The controller requires every intervening month boundary
+to be a segment endpoint and includes due monthly products in campaign
+completion. One CPU worker creates a shuffle+deflate NetCDF copy, checks the
+metadata and raw bytes of every variable, and publishes the copy and receipt
+under `<root>/<season>/<YYYY-MM-DDTHHMMZ>/`. The default deflate level is 1.
+Each compressed checkpoint contains the full restart state.
+
 ## Rolling payload cleanup
 
 Completed segment outputs and compact hicarprep manifests are sufficient for
@@ -101,7 +122,9 @@ record referenced by a live model or input job and retains each publication
 manifest. An intermediate restart becomes eligible only after the completed
 successor has a valid transition receipt. The latest completed checkpoint of
 every season is always retained, including the final checkpoint of a finished
-season.
+season. If monthly retention is configured, cleanup keeps a month-boundary
+restart until its durable archive is published. Apply checks the archive's
+checksum before removing the scratch checkpoint.
 
 Run the tool as a module on an authorized CPU node. Dry-run is the default:
 
@@ -117,6 +140,11 @@ its printed digest:
 python -m orchestration.cleanup_campaign_payloads campaign.json \
   --plan-file cleanup-plan.json --apply PLAN_SHA256
 ```
+
+Add `--include-archived-wind-output` to the dry run to include original
+hourly output backed by a published archive. Apply verifies both payload
+checksums before deleting any planned files. The hourly wind evaluator
+automatically reads the archive once the original output is retired.
 
 Apply mode authenticates the saved plan, obtains a campaign-local cleanup
 lock, and recomputes configuration, filesystem, segment-frontier, receipt, and

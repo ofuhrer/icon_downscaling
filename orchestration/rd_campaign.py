@@ -19,8 +19,10 @@ import time
 from typing import Iterator
 
 if __package__:
+    from .monthly_checkpoints import monthly_destination, monthly_segments
     from .segment_reports import completed_attempt
 else:
+    from monthly_checkpoints import monthly_destination, monthly_segments
     from segment_reports import completed_attempt
 
 
@@ -330,6 +332,32 @@ class Campaign:
         self.gpu_metrics_interval_seconds = int(self.config.get("gpu_metrics_interval_seconds", 0))
         self.output_profile = str(self.config.get("output_profile", "evaluation"))
         self.output_interval = int(self.config.get("output_interval", 600))
+        monthly = self.config.get("monthly_restart_archive")
+        self.monthly_archive_root = None
+        if monthly is not None:
+            if (not isinstance(monthly, dict) or not isinstance(monthly.get("root"), str)
+                    or not Path(monthly["root"]).is_absolute() or Path(monthly["root"]) == Path("/")):
+                raise ValueError("monthly_restart_archive requires an absolute archive root")
+            self.monthly_archive_root = Path(monthly["root"])
+            self.monthly_archive_deflate = monthly.get("deflate", 1)
+            if type(self.monthly_archive_deflate) is not int or self.monthly_archive_deflate not in range(1, 10):
+                raise ValueError("monthly_restart_archive deflate must be an integer from 1 to 9")
+        archive = self.config.get("wind_archive")
+        self.wind_archive = archive
+        if archive is not None:
+            if (self.output_profile != "wind_climatology" or not isinstance(archive, dict)
+                    or not isinstance(archive.get("mask"), str)
+                    or not Path(archive["mask"]).is_absolute()):
+                raise ValueError("wind_archive requires wind_climatology and an absolute mask path")
+            self.archive_step_ms = float(archive.get("wind_step_ms", 0.01))
+            self.archive_diagnostic_hours = archive.get("diagnostic_hours", 6)
+            self.archive_deflate = archive.get("deflate", 1)
+            self.archive_mask_sha256 = archive.get("mask_sha256")
+            if (not math.isfinite(self.archive_step_ms) or self.archive_step_ms < 0
+                    or type(self.archive_diagnostic_hours) is not int
+                    or self.archive_diagnostic_hours not in (1, 2, 3, 4, 6, 8, 12, 24)
+                    or type(self.archive_deflate) is not int or self.archive_deflate not in range(1, 10)):
+                raise ValueError("invalid wind archive precision, diagnostic cadence or deflate level")
         max_wind_speed = self.config.get("max_wind_speed_ms")
         self.max_wind_speed_ms = None if max_wind_speed is None else float(max_wind_speed)
         max_sustained_wind_speed = self.config.get("max_sustained_wind_speed_ms")
@@ -429,8 +457,20 @@ class Campaign:
             and not 0 < self.model_max_partition_fraction <= 1
         ):
             raise ValueError("model_max_partition_fraction must be in (0, 1]")
+        self.monthly_windows = {
+            season.name: tuple(monthly_segments(season.start, season.end, self.segment_hours))
+            for season in self.seasons
+        } if self.monthly_archive_root is not None else {}
 
     def initialize(self) -> None:
+        if self.wind_archive:
+            mask = Path(self.wind_archive["mask"])
+            if not mask.is_file():
+                raise RuntimeError("wind archive grid mask is missing")
+            if self.archive_mask_sha256 is not None:
+                with mask.open("rb") as stream:
+                    if hashlib.file_digest(stream, "sha256").hexdigest() != self.archive_mask_sha256:
+                        raise RuntimeError("wind archive grid mask differs from the campaign configuration")
         self.root.mkdir(parents=True, exist_ok=True)
         self.forcing.mkdir(parents=True, exist_ok=True)
         validate_hicar_runtime_assets(self.config)
@@ -748,10 +788,93 @@ class Campaign:
                 break
         return submitted
 
+    def submit_wind_archive(self) -> bool:
+        """Keep at most one CPU archive job in flight for this campaign."""
+        if self.wind_archive is None:
+            return False
+        live = active_slurm_jobs()
+        if any(record.read_text().strip() in live
+               for record in self.root.glob("*/*/attempt-*/archive_jobs/attempt-*.job")):
+            return False
+        for season in self.seasons:
+            for index, (start, end) in enumerate(segments(season.start, season.end, self.segment_hours)):
+                segment_root = self.root / season.name / f"{index:03d}_{stamp(start)}_{stamp(end)}"
+                attempt = completed_attempt(segment_root)
+                if attempt is None or (attempt / "archive" / "archive.ready").is_file():
+                    continue
+                jobs = attempt / "archive_jobs"
+                jobs.mkdir(exist_ok=True)
+                previous = submitted_attempt(jobs, self.max_attempts)
+                if previous and previous[1] in ACTIVE_SLURM_STATES:
+                    return False
+                number = 1 if previous is None else previous[0] + 1
+                if number > self.max_attempts:
+                    raise RuntimeError(f"wind archiving failed {self.max_attempts} times: {attempt}")
+                job = submit(
+                    self.repo / "case_studies/swiss_200m/scripts/archive_wind_segment_balfrin.sbatch",
+                    {
+                        "REPO_ROOT": str(self.repo), "HICAR_PYTHON": self.config["python"],
+                        "WIND_ARCHIVE_ATTEMPT": str(attempt), "WIND_ARCHIVE_MASK": self.wind_archive["mask"],
+                        "WIND_ARCHIVE_STEP_MS": str(self.archive_step_ms),
+                        "WIND_ARCHIVE_DIAGNOSTIC_HOURS": str(self.archive_diagnostic_hours),
+                        "WIND_ARCHIVE_DEFLATE": str(self.archive_deflate),
+                    },
+                    f"wa-{season.name[:3]}-{index:03d}-a{number}",
+                    partition="pp-long",
+                    sbatch_options=(
+                        f"--chdir={jobs}", f"--output={jobs}/slurm-%j.out",
+                        f"--error={jobs}/slurm-%j.err", "--no-requeue",
+                    ),
+                )
+                atomic_write_text(jobs / f"attempt-{number}.job", job + "\n")
+                return True
+        return False
+
+    def submit_monthly_checkpoint(self) -> bool:
+        if self.monthly_archive_root is None or not any(self.monthly_windows.values()):
+            return False
+        live = active_slurm_jobs()
+        if any(record.read_text().strip() in live
+               for record in self.root.glob("*/*/attempt-*/monthly_restart_jobs/attempt-*.job")):
+            return False
+        for season in self.seasons:
+            for index, start, end in self.monthly_windows[season.name]:
+                target = monthly_destination(self.monthly_archive_root, season.name, end)
+                segment_root = self.root / season.name / f"{index:03d}_{stamp(start)}_{stamp(end)}"
+                attempt = completed_attempt(segment_root)
+                if attempt is None or (target / "checkpoint.ready").is_file():
+                    continue
+                jobs = attempt / "monthly_restart_jobs"
+                jobs.mkdir(exist_ok=True)
+                previous = submitted_attempt(jobs, self.max_attempts)
+                if previous and previous[1] in ACTIVE_SLURM_STATES:
+                    return False
+                number = 1 if previous is None else previous[0] + 1
+                if number > self.max_attempts:
+                    raise RuntimeError(f"monthly checkpoint archiving failed {self.max_attempts} times: {attempt}")
+                job = submit(
+                    self.repo / "case_studies/swiss_200m/scripts/archive_monthly_restart_balfrin.sbatch",
+                    {
+                        "REPO_ROOT": str(self.repo), "HICAR_PYTHON": self.config["python"],
+                        "MONTHLY_RESTART_ATTEMPT": str(attempt),
+                        "MONTHLY_RESTART_DESTINATION": str(target),
+                        "MONTHLY_RESTART_DEFLATE": str(self.monthly_archive_deflate),
+                    },
+                    f"mr-{season.name[:3]}-{end:%Y%m}-a{number}",
+                    partition="pp-long",
+                    sbatch_options=(
+                        f"--chdir={jobs}", f"--output={jobs}/slurm-%j.out",
+                        f"--error={jobs}/slurm-%j.err", "--no-requeue",
+                    ),
+                )
+                atomic_write_text(jobs / f"attempt-{number}.job", job + "\n")
+                return True
+        return False
+
     def status(self) -> dict:
         result = {}
         for season in self.seasons:
-            total = complete = 0
+            total = complete = archived = 0
             blocked = None
             for index, (start, end) in enumerate(
                 segments(season.start, season.end, self.segment_hours)
@@ -762,14 +885,31 @@ class Campaign:
                 complete += attempt is not None
                 if attempt is None and blocked is None:
                     blocked = segment_validation_failure(root)
+                if self.wind_archive is not None and attempt:
+                    archived += (attempt / "archive" / "archive.ready").is_file()
             result[season.name] = {"complete_segments": complete, "total_segments": total}
             if blocked is not None:
                 result[season.name]["validation_blocker"] = str(blocked)
+            if self.wind_archive is not None:
+                result[season.name]["archived_segments"] = archived
+            if self.monthly_archive_root is not None:
+                windows = self.monthly_windows[season.name]
+                result[season.name].update(
+                    expected_monthly_checkpoints=len(windows),
+                    archived_monthly_checkpoints=sum(
+                        (monthly_destination(self.monthly_archive_root, season.name, end)
+                         / "checkpoint.ready").is_file()
+                        for _, _, end in windows
+                    ),
+                )
         return result
 
     def complete(self) -> bool:
+        completed_key = "complete_segments" if self.wind_archive is None else "archived_segments"
         return all(
-            item["complete_segments"] == item["total_segments"] for item in self.status().values()
+            item[completed_key] == item["total_segments"]
+            and item.get("archived_monthly_checkpoints") == item.get("expected_monthly_checkpoints")
+            for item in self.status().values()
         )
 
 
@@ -796,6 +936,8 @@ def main() -> int:
             # segments and would otherwise stall forever in inputs-only mode.
             campaign.prepare_inputs(bounded=not args.inputs_only)
             if not args.inputs_only:
+                campaign.submit_wind_archive()
+                campaign.submit_monthly_checkpoint()
                 campaign.submit_segments()
             print(json.dumps(campaign.status(), indent=2, sort_keys=True), flush=True)
             done = campaign.inputs_complete() if args.inputs_only else campaign.complete()

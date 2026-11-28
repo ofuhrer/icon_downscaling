@@ -17,6 +17,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from orchestration.segment_reports import completed_attempt  # noqa: E402
+from orchestration.wind_archive_receipts import wind_archive_inventory  # noqa: E402
 from scripts.restart_transition_provenance import (  # noqa: E402
     campaign_coordinator_commit,
     receipt_path,
@@ -149,6 +150,11 @@ def validate_segment(
     if require_restart and not restart.is_file():
         raise ValueError(f"{report_path}: final seasonal restart is absent")
     outputs = sorted((attempt / "output").glob("*.nc"))
+    if (report.get("output_profile") == "wind_climatology"
+            and len(outputs) < report.get("output_files", 1)
+            and (attempt / "archive" / "archive.ready").is_file()):
+        receipt, inventory = wind_archive_inventory(attempt)
+        outputs = [receipt.parent / filename for filename in sorted(inventory)]
     if not outputs:
         raise ValueError(f"{attempt}: completed segment has no NetCDF output")
     seen: dict[datetime, Path] = {}
@@ -254,11 +260,16 @@ def command_plan(
     output_interval = int(config.get("output_interval", 3600))
     if output_interval <= 0:
         raise ValueError("campaign output_interval must be positive")
+    hourly_wind = config.get("output_profile") == "wind_climatology"
+    if hourly_wind and output_interval != 3600:
+        raise ValueError("wind_climatology requires a 3600-second output interval")
     scripts = {
         "evaluator": repo_root / "case_studies/swiss_200m/validation/compare_hicar_rea_l_to_smn.py",
         "postprocessor": repo_root / "scripts/national_campaign_postprocess.py",
         "footprint": repo_root / "scripts/diagnose_station_wind_footprints.py",
     }
+    if hourly_wind:
+        scripts = {"evaluator": repo_root / "case_studies/swiss_200m/validation/compare_wind_climatology_to_smn.py"}
     missing_scripts = [str(path) for path in scripts.values() if not path.is_file()]
     if missing_scripts:
         raise ValueError("evaluation scripts are absent: " + ", ".join(missing_scripts))
@@ -290,7 +301,8 @@ def command_plan(
         static = Path(item["static"])
         observation = data_root / "observations" / f"{item['name']}.csv"
         reference = data_root / "reference" / f"{item['name']}.csv"
-        missing = [str(path) for path in (static, observation, reference) if not path.is_file()]
+        required_inputs = (static, observation) if hourly_wind else (static, observation, reference)
+        missing = [str(path) for path in required_inputs if not path.is_file()]
         if missing:
             raise ValueError(f"{item['name']}: required inputs are absent: {missing}")
 
@@ -354,7 +366,8 @@ def command_plan(
             for segment in segments
             for valid, path in segment["time_files"].items()
         }
-        outputs = list(dict.fromkeys(time_files[valid] for valid in evaluation_times))
+        selected_times = evaluation_times[1:] if hourly_wind else evaluation_times
+        outputs = list(dict.fromkeys(time_files[valid] for valid in selected_times))
         season_dir = output_root / label
         seasons[label] = {
             "name": item["name"],
@@ -381,57 +394,58 @@ def command_plan(
         command = [
             python,
             str(scripts["evaluator"]),
-            "--event-name",
-            f"national-{label}",
-            "--static-file",
-            str(item["static"]),
-            "--native-reference-csv",
-            str(item["reference"]),
-            "--observations",
-            str(item["observation"]),
-            "--report",
-            str(item["evaluator_report"]),
-            "--overlap-policy",
-            "error",
-            "--simulation-start",
-            item["start"].isoformat(),
-            "--evaluation-start",
-            item["evaluation_start"].isoformat(),
-            "--evaluation-end",
-            item["evaluation_end"].isoformat(),
+            "--static-file", str(item["static"]),
+            "--observations", str(item["observation"]),
+            "--report", str(item["evaluator_report"]),
+            "--overlap-policy", "error",
+            "--evaluation-start", item["evaluation_start"].isoformat(),
+            "--evaluation-end", item["evaluation_end"].isoformat(),
         ]
+        if not hourly_wind:
+            command.extend([
+                "--event-name", f"national-{label}",
+                "--native-reference-csv", str(item["reference"]),
+                "--simulation-start", item["start"].isoformat(),
+            ])
         for path in item["outputs"]:
             command.extend(["--output-file", str(path)])
         commands.append(command)
-    national_summary = output_root / "national_summary.json"
-    station_csv = output_root / "station_season_metrics.csv"
-    postprocess = [python, str(scripts["postprocessor"])]
-    for label in ("DJF", "MAM", "JJA", "SON"):
-        postprocess.extend(["--report", f"{label}={seasons[label]['evaluator_report']}"])
-    for metric in METRICS + DIAGNOSTIC_METRICS:
-        postprocess.extend(["--metric", metric])
-    postprocess.extend(
-        ["--output-csv", str(station_csv), "--output-summary", str(national_summary)]
-    )
-    commands.append(postprocess)
-    for label in ("DJF", "MAM", "JJA", "SON"):
-        item = seasons[label]
-        command = [
-            python,
-            str(scripts["footprint"]),
-            "--evaluator-report",
-            str(item["evaluator_report"]),
-            "--static-file",
-            str(item["static"]),
-            "--observations",
-            str(item["observation"]),
-            "--report",
-            str(item["footprint_report"]),
-        ]
-        for path in item["outputs"]:
-            command.extend(["--output-file", str(path)])
-        commands.append(command)
+    outputs = {"evaluators": {label: str(item["evaluator_report"]) for label, item in seasons.items()}}
+    if not hourly_wind:
+        national_summary = output_root / "national_summary.json"
+        station_csv = output_root / "station_season_metrics.csv"
+        postprocess = [python, str(scripts["postprocessor"])]
+        for label in ("DJF", "MAM", "JJA", "SON"):
+            postprocess.extend(["--report", f"{label}={seasons[label]['evaluator_report']}"])
+        for metric in METRICS + DIAGNOSTIC_METRICS:
+            postprocess.extend(["--metric", metric])
+        postprocess.extend(
+            ["--output-csv", str(station_csv), "--output-summary", str(national_summary)]
+        )
+        commands.append(postprocess)
+        for label in ("DJF", "MAM", "JJA", "SON"):
+            item = seasons[label]
+            command = [
+                python,
+                str(scripts["footprint"]),
+                "--evaluator-report",
+                str(item["evaluator_report"]),
+                "--static-file",
+                str(item["static"]),
+                "--observations",
+                str(item["observation"]),
+                "--report",
+                str(item["footprint_report"]),
+            ]
+            for path in item["outputs"]:
+                command.extend(["--output-file", str(path)])
+            commands.append(command)
 
+        outputs.update({
+            "national_summary": str(national_summary),
+            "station_csv": str(station_csv),
+            "footprints": {label: str(item["footprint_report"]) for label, item in seasons.items()},
+        })
     inputs = {}
     for label, item in seasons.items():
         inputs[label] = {
@@ -445,7 +459,7 @@ def command_plan(
             ],
             "static": file_record(item["static"]),
             "observations": file_record(item["observation"], hashed=True),
-            "rea_l_native": file_record(item["reference"], hashed=True),
+            **({} if hourly_wind else {"rea_l_native": file_record(item["reference"], hashed=True)}),
             "segments": [
                 {
                     "attempt": str(segment["attempt"].resolve()),
@@ -479,12 +493,8 @@ def command_plan(
                 "the normalized time must still match an exact campaign cadence slot."
             ),
         },
-        "outputs": {
-            "national_summary": str(national_summary),
-            "station_csv": str(station_csv),
-            "footprints": {label: str(item["footprint_report"]) for label, item in seasons.items()},
-            "evaluators": {label: str(item["evaluator_report"]) for label, item in seasons.items()},
-        },
+        "output_profile": config.get("output_profile", "evaluation"),
+        "outputs": outputs,
     }
 
 

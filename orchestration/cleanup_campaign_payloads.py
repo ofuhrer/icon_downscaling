@@ -25,7 +25,9 @@ import sys
 from typing import Any, Iterable
 
 from orchestration.rd_campaign import Campaign, hours, segments, stamp
+from orchestration.monthly_checkpoints import checkpoint_archive_receipt, month_boundary, monthly_destination
 from orchestration.segment_reports import completed_attempt
+from orchestration.wind_archive_receipts import file_sha256, wind_archive_inventory
 from scripts.restart_transition_provenance import (
     campaign_coordinator_commit,
     receipt_path,
@@ -34,7 +36,7 @@ from scripts.restart_transition_provenance import (
 
 
 PLAN_SCHEMA = "hicar-campaign-payload-cleanup-plan-v1"
-CAMPAIGN_JOB_NAME = re.compile(r"(?:hc|hp)-[A-Za-z0-9_-]+")
+CAMPAIGN_JOB_NAME = re.compile(r"(?:hc|hp|wa|mr)-[A-Za-z0-9_-]+")
 JOB_ID = re.compile(r"[0-9]+")
 SHA256 = re.compile(r"[0-9a-f]{64}")
 
@@ -195,6 +197,10 @@ def _active_references(
             if campaign.use_sparse_lbc:
                 producer_targets.add(boundary)
             kind = "input"
+        elif len(parts) == 5 and parts[3] == "archive_jobs" and parts[0] in seasons:
+            kind = "archive"
+        elif len(parts) == 5 and parts[3] == "monthly_restart_jobs" and parts[0] in seasons:
+            kind = "monthly_restart"
         elif len(parts) == 3:
             season = seasons.get(parts[0])
             if season is None:
@@ -383,6 +389,7 @@ def _restart_cleanup_targets(
     campaign: Campaign,
     completed_attempts: dict[str, list[Path]],
     model_restarts: set[Path],
+    live_monthly_archives: set[Path],
 ) -> tuple[list[dict[str, Any]], list[dict[str, str]], list[dict[str, Any]]]:
     """Validate transition receipts and select only non-latest checkpoints."""
     campaign_commit = campaign_coordinator_commit(campaign.root)
@@ -441,6 +448,30 @@ def _restart_cleanup_targets(
                 raise CleanupSafetyError(
                     f"successor restart input is not a symlink: {input_link}"
                 )
+            monthly_proof = {}
+            valid_time = datetime.fromisoformat(evidence["transition"]["checkpoint_time"])
+            if campaign.monthly_archive_root is not None and month_boundary(valid_time):
+                directory = monthly_destination(campaign.monthly_archive_root, season.name, valid_time)
+                if predecessor in live_monthly_archives or not (directory / "checkpoint.ready").is_file():
+                    if terminal_stat is None:
+                        raise CleanupSafetyError(f"monthly restart has no raw or published archive: {terminal}")
+                    retained.append({
+                        "bytes": terminal_stat.st_size, "path": str(terminal),
+                        "reason": "awaiting_monthly_checkpoint_archive", "season": season.name,
+                    })
+                    continue
+                try:
+                    monthly = checkpoint_archive_receipt(
+                        directory, predecessor / "segment.json",
+                        source_sha256=terminal_record["sha256"],
+                    )
+                except ValueError as error:
+                    raise CleanupSafetyError(f"cannot validate monthly checkpoint archive: {error}") from error
+                monthly_proof = {
+                    "monthly_archive": str(directory / monthly["filename"]),
+                    "monthly_archive_sha256": monthly["archive_sha256"],
+                    "monthly_archive_receipt_sha256": _sha256_small(directory / "checkpoint.json"),
+                }
             if terminal_stat is None:
                 if input_stat is not None:
                     raise CleanupSafetyError(
@@ -478,12 +509,15 @@ def _restart_cleanup_targets(
                     "season": season.name,
                     "successor_attempt": str(successor),
                     "successor_index": predecessor_index + 1,
+                    **monthly_proof,
                 }
             )
     return targets, blockers, retained
 
 
-def build_plan(campaign: Campaign, active_jobs: Iterable[ActiveJob]) -> dict[str, Any]:
+def build_plan(
+    campaign: Campaign, active_jobs: Iterable[ActiveJob], *, include_archived_wind_output: bool = False
+) -> dict[str, Any]:
     """Build a conservative cleanup plan without modifying the filesystem."""
     if campaign.full_season_input_lists:
         raise CleanupSafetyError("rolling cleanup requires exact segment-local forcing lists")
@@ -554,11 +588,45 @@ def build_plan(campaign: Campaign, active_jobs: Iterable[ActiveJob]) -> dict[str
                 }
             )
 
+    live_monthly_archives = {
+        Path(job["record"]).parent.parent for job in mapped_jobs if job["kind"] == "monthly_restart"
+    }
     restart_targets, restart_blockers, retained_restarts = _restart_cleanup_targets(
-        campaign, completed_attempts, model_restarts
+        campaign, completed_attempts, model_restarts, live_monthly_archives
     )
     targets.extend(restart_targets)
     blockers.extend(restart_blockers)
+    if include_archived_wind_output:
+        live_archives = {
+            Path(job["record"]).parent.parent for job in mapped_jobs if job["kind"] == "archive"
+        }
+        for attempts in completed_attempts.values():
+            for attempt in attempts:
+                if attempt in live_archives or not (attempt / "archive" / "archive.ready").is_file():
+                    continue
+                outputs = attempt / "output"
+                if not outputs.is_dir() or outputs.is_symlink():
+                    raise CleanupSafetyError(f"invalid archive source directory: {outputs}")
+                try:
+                    receipt, inventory = wind_archive_inventory(attempt)
+                    receipt_sha256 = _sha256_small(receipt)
+                    for name, info in inventory.items():
+                        path = outputs / name
+                        stat = _regular_file_stat(path)
+                        if stat is None:
+                            continue
+                        if stat.st_size != info["source_bytes"]:
+                            raise ValueError(f"archive source size changed: {path}")
+                        targets.append({
+                            "kind": "archived_wind_output", "path": str(path),
+                            "bytes": stat.st_size, "device": stat.st_dev, "inode": stat.st_ino,
+                            "mtime_ns": stat.st_mtime_ns, "archive": str(receipt.parent / name),
+                            "archive_sha256": info["archive_sha256"],
+                            "source_sha256": info["source_sha256"],
+                            "receipt_sha256": receipt_sha256,
+                        })
+                except (OSError, ValueError, KeyError, TypeError) as error:
+                    raise CleanupSafetyError(f"cannot validate wind archive: {error}") from error
 
     config_digest = _sha256_small(campaign.config_path)
     plan: dict[str, Any] = {
@@ -579,6 +647,8 @@ def build_plan(campaign: Campaign, active_jobs: Iterable[ActiveJob]) -> dict[str
         },
         "targets": sorted(targets, key=lambda item: item["path"]),
     }
+    if include_archived_wind_output:
+        plan["include_archived_wind_output"] = True
     plan["plan_sha256"] = plan_sha256(plan)
     return plan
 
@@ -615,7 +685,10 @@ def apply_plan(
         if planned.get("blockers"):
             raise CleanupSafetyError("refusing to apply a plan that recorded blockers")
 
-        current = build_plan(campaign, active_jobs)
+        current = build_plan(
+            campaign, active_jobs,
+            include_archived_wind_output=planned.get("include_archived_wind_output") is True,
+        )
         if current.get("blockers"):
             raise CleanupSafetyError("live cleanup recheck found blockers")
         current_by_key = {_target_key(item): item for item in current["targets"]}
@@ -636,6 +709,13 @@ def apply_plan(
                 raise CleanupSafetyError(
                     f"planned target changed ({', '.join(changed)}): {key[1]}"
                 )
+            if target["kind"] == "archived_wind_output":
+                if (file_sha256(Path(target["path"])) != target["source_sha256"]
+                        or file_sha256(Path(target["archive"])) != target["archive_sha256"]):
+                    raise CleanupSafetyError(f"wind archive or original payload changed: {target['path']}")
+            if "monthly_archive" in target:
+                if file_sha256(Path(target["monthly_archive"])) != target["monthly_archive_sha256"]:
+                    raise CleanupSafetyError(f"monthly checkpoint archive changed: {target['monthly_archive']}")
 
         deleted = []
         marker_only_repairs = []
@@ -671,6 +751,10 @@ def apply_plan(
                 path.unlink()
                 deleted.append(str(path))
                 deleted_bytes += int(target["bytes"])
+            elif target["kind"] == "archived_wind_output":
+                path.unlink()
+                deleted.append(str(path))
+                deleted_bytes += int(target["bytes"])
             else:
                 raise CleanupSafetyError(f"unsupported cleanup target kind: {target['kind']}")
             _fsync_directory(path.parent)
@@ -703,6 +787,10 @@ def main() -> int:
         "--plan-file", type=Path, help="dry-run plan to authenticate and apply"
     )
     parser.add_argument(
+        "--include-archived-wind-output", action="store_true",
+        help="include raw hourly output backed by verified compact archives in the dry-run plan",
+    )
+    parser.add_argument(
         "--apply",
         metavar="PLAN_SHA256",
         help="apply --plan-file after live revalidation; omitted means dry-run",
@@ -715,15 +803,15 @@ def main() -> int:
         if args.apply is None:
             if args.plan_file is not None:
                 parser.error("--plan-file is only valid with --apply")
-            plan = build_plan(campaign, jobs)
+            plan = build_plan(campaign, jobs, include_archived_wind_output=args.include_archived_wind_output)
             if args.plan_output is not None:
                 _atomic_json(args.plan_output, plan)
             print(json.dumps(plan, indent=2, sort_keys=True))
             return 0
         if args.plan_file is None:
             parser.error("--apply requires --plan-file")
-        if args.plan_output is not None:
-            parser.error("--plan-output cannot be combined with --apply")
+        if args.plan_output is not None or args.include_archived_wind_output:
+            parser.error("dry-run options cannot be combined with --apply")
         planned = json.loads(args.plan_file.read_text(encoding="utf-8"))
         result = apply_plan(campaign, planned, args.apply, jobs)
         print(json.dumps(result, indent=2, sort_keys=True))

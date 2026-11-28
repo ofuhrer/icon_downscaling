@@ -6,7 +6,7 @@ from __future__ import annotations
 import argparse
 from collections import Counter
 import csv
-from datetime import datetime
+from datetime import datetime, timedelta
 import json
 import math
 from pathlib import Path
@@ -263,12 +263,29 @@ def main() -> int:
     parser.add_argument("--output-file", type=Path, action="append", required=True)
     parser.add_argument("--observations", type=Path, required=True)
     parser.add_argument("--report", type=Path, required=True)
+    parser.add_argument("--evaluation-start", help="exclusive UTC baseline endpoint")
+    parser.add_argument("--evaluation-end", help="inclusive UTC ending hour")
     parser.add_argument("--minimum-pairs", type=int, default=1)
     parser.add_argument("--maximum-land-cell-displacement-km", type=float, default=1.0)
     parser.add_argument(
         "--overlap-policy", choices=("error", "last"), default="error"
     )
     args = parser.parse_args()
+
+    if bool(args.evaluation_start) != bool(args.evaluation_end):
+        parser.error("--evaluation-start and --evaluation-end must be supplied together")
+    evaluation_hours = None
+    if args.evaluation_start:
+        start = parse_time(args.evaluation_start)
+        end = parse_time(args.evaluation_end)
+        if end <= start or any(
+            value.minute or value.second or value.microsecond for value in (start, end)
+        ):
+            parser.error("evaluation bounds must be ordered whole UTC hours")
+        evaluation_hours = [
+            start + timedelta(hours=index)
+            for index in range(1, int((end - start).total_seconds() // 3600) + 1)
+        ]
 
     sites_by_key, observations, observation_inventory = read_wind_observations(
         args.observations
@@ -332,7 +349,11 @@ def main() -> int:
         by_site = {site.key: new_statistics() for site in sites}
         accounting = Counter()
         matched_times: set[datetime] = set()
-        for valid in sorted(records):
+        if evaluation_hours is not None:
+            missing = [value for value in evaluation_hours if value not in records]
+            if missing:
+                raise ValueError(f"missing required hourly wind output from {missing[0].isoformat()}")
+        for valid in evaluation_hours if evaluation_hours is not None else sorted(records):
             dataset, index, _ = records[valid]
             grid_u = sample_time_y_x(
                 dataset, "u10m_mean_1h", index, mapping.y_indices, mapping.x_indices
@@ -360,6 +381,8 @@ def main() -> int:
                 & np.isfinite(scalar_speed)
                 & np.isfinite(maximum_speed)
             ):
+                if evaluation_hours is not None:
+                    raise ValueError(f"required hourly wind record has no finite pairs at {valid}")
                 accounting["cold_start_or_partial_hour_record_count"] += 1
                 continue
             earth_u, earth_v = grid_to_earth_wind(
@@ -455,6 +478,7 @@ def main() -> int:
         },
         "station_mapping": {
             "site_count": len(sites),
+            "excluded_outside_domain_site_count": len(excluded_sites),
             "excluded_outside_domain_sites": excluded_sites,
             "maximum_domain_distance_km": maximum_distance_km,
             "maximum_land_cell_displacement_km": args.maximum_land_cell_displacement_km,

@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "date": "2026-11-27",
+  "cluster": "linard",
+  "partition": "pp-long",
+  "coordinator_commit": "886504d9ab944adc22d2885bf877e589c0eb0fe0",
+  "source_hicar_commit": "195b96bb0edc440c09b7a6607149af7886eee063",
+  "scratch_root": "/scratch/mch/olifu/icon_hicar/swiss-wind-archive.i2iP2D",
+  "source_pilot": "swiss_200m_linard_12h_pilot_20261126.json",
+  "boundary": {
+    "product": "swisstopo swissBOUNDARIES3D January 2020",
+    "layer": "tlm_landesgebiet",
+    "selection": "ICC=CH",
+    "asset": "https://data.geo.admin.ch/ch.swisstopo.swissboundaries3d/swissboundaries3d_2020-01/swissboundaries3d_2020-01_2056_5728.gpkg.zip",
+    "buffer_m": 5000,
+    "grid_cells": 2949291,
+    "retained_cells": 1223535,
+    "mask_sha256": "f86a35b7a6154169ae2ceade4a4af2e2037c4c71064cf184015bde99bf6c6a07"
+  },
+  "settings": {
+    "wind_step_ms": 0.01,
+    "diagnostic_cadence_hours": 6,
+    "lossless_filter": "shuffle + deflate level 1"
+  },
+  "benchmark_job": 449993,
+  "cold_segment": {
+    "source_bytes": 3493148855,
+    "archive_bytes": 338717515,
+    "seconds": 23.5600
+  },
+  "warm_segment": {
+    "source_bytes": 2997513623,
+    "full_domain_lossless_bytes": 2198341650,
+    "masked_and_thinned_lossless_bytes": 842939195,
+    "archive_bytes": 322442398,
+    "archive_sha256": "87e15003b7e693fd153c7cc7db44a177c19785475c322a288adf1cc506d3aa05",
+    "seconds": 20.4704,
+    "measured_max_abs_wind_error_ms": 0.005000000000000782,
+    "max_vector_direction_error_degrees_at_or_above_2p5_ms": 0.1609971
+  },
+  "controller_archive_job": 450020,
+  "cleanup_and_readback_job": 450021,
+  "validation": [
+    "All four seasonal grids matched the mask.",
+    "The controller published the warm archive and reported the segment as archived.",
+    "The explicit cleanup plan removed only the duplicate proof input after checksum verification.",
+    "The evaluator read all six hourly records from the published archive after cleanup."
+  ],
+  "scope": "Storage ratios are from one winter case and can vary by season."
+}

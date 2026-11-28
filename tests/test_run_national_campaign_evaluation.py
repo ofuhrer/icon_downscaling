@@ -46,7 +46,7 @@ def test_decode_times_normalizes_only_the_known_subsecond_serializer_offset(tmp_
         MODULE.decode_times(rejected)
 
 
-def build_campaign(tmp_path, campaign_hours=48, evaluation_spinup_hours=24):
+def build_campaign(tmp_path, campaign_hours=48, evaluation_spinup_hours=24, output_interval=600):
     campaign_root = tmp_path / "campaign"
     data_root = tmp_path / "data"
     output_root = tmp_path / "evaluation"
@@ -83,7 +83,7 @@ def build_campaign(tmp_path, campaign_hours=48, evaluation_spinup_hours=24):
             (attempt / "restart").mkdir()
             output = attempt / "output" / f"segment-{index}.nc"
             output.write_bytes(b"not-netcdf")
-            times = MODULE.expected_times(segment_start, segment_end, 600)
+            times = MODULE.expected_times(segment_start, segment_end, output_interval)
             if index:
                 times = times[1:]
             output_times[output] = [(value, 0.432) for value in times]
@@ -119,7 +119,7 @@ def build_campaign(tmp_path, campaign_hours=48, evaluation_spinup_hours=24):
             {
                 "root": str(campaign_root),
                 "segment_hours": 12,
-                "output_interval": 600,
+                "output_interval": output_interval,
                 "seasons": config_seasons,
             }
         )
@@ -472,3 +472,19 @@ def test_backfill_is_atomic_and_idempotently_validates_existing_receipts(
     assert len(created) == 12
     assert repeated == []
     assert all(path.name == "restart_transition.json" for path in created)
+
+
+def test_hourly_wind_plan_uses_hourly_reader_and_observations_only(tmp_path, monkeypatch):
+    config, data_root, output_root, output_times = build_campaign(tmp_path, output_interval=3600)
+    payload = json.loads(config.read_text())
+    payload["output_profile"] = "wind_climatology"
+    config.write_text(json.dumps(payload))
+    for reference in (data_root / "reference").glob("*.csv"):
+        reference.unlink()
+    monkeypatch.setattr(MODULE, "decode_times", output_times.__getitem__)
+    plan = MODULE.command_plan(config, ROOT, data_root, output_root, "python3")
+    assert set(plan["outputs"]) == {"evaluators"}
+    assert len(plan["commands"]) == 4
+    assert all(Path(command[1]).name == "compare_wind_climatology_to_smn.py"
+               for command in plan["commands"])
+    assert all("--native-reference-csv" not in command for command in plan["commands"])
