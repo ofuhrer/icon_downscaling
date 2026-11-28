@@ -145,6 +145,13 @@ validation passed. The controller now defers cleanup when the safety checks
 refuse a plan and continues scheduling. Replacement `451811` backfilled the
 February receipt.
 
+A national forcing trial increased column workers from eight to twelve on
+one exclusive CPU node. For the same March record, publication took 380 s
+versus 443 s, and column reconstruction took 170 s versus 233 s. The trial
+passed full forcing validation and matched all 18 stored variables exactly.
+Peak Slurm RSS was 304,676,020 KiB. The annual configuration uses twelve
+workers within the existing cap of six exclusive producer jobs.
+
 The national wind archive retains the full hourly wind profile for Switzerland
 plus 5 km (1.224 million cells), packs winds in 0.01 m/s steps, and keeps the
 six surface diagnostics at six-hour cadence. On the warm winter segment,

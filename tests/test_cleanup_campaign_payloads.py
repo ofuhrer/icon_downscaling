@@ -408,7 +408,10 @@ def test_apply_rejects_config_change_after_dry_run(tmp_path: Path) -> None:
 
 def test_annual_cleanup_uses_published_config_after_handoff(tmp_path, monkeypatch) -> None:
     previous = configured_campaign(tmp_path)
-    updated = {**previous.config, "input_partitions": ["postproc"], "max_active_inputs": 6}
+    updated = {
+        **previous.config, "input_partitions": ["postproc"], "max_active_inputs": 6,
+        "input_cpus": 12, "input_column_workers": 12, "input_memory": "384G",
+    }
     monkeypatch.setattr(annual, "WORK", tmp_path)
     monkeypatch.setattr(annual, "CONFIG", previous.config_path)
     monkeypatch.setattr(annual, "validate_partition", lambda partition: None)

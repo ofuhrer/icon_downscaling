@@ -90,9 +90,9 @@ def create_config():
         'rbf_weights': str(SHARED / 'input/weights/rea_l_to_swiss_200m.nc'),
         'segment_hours': 12, 'max_attempts': 3, 'use_sparse_lbc': False,
         'full_season_input_lists': False, 'input_lookahead_segments': 1, 'input_lookahead_chains': 3,
-        'input_partitions': ['postproc'], 'max_active_inputs': 6, 'input_cpus': 8,
-        'input_column_workers': 8, 'input_rbf_backend': 'numba', 'input_rbf_threads': 1,
-        'input_exclusive': True, 'input_memory': '256G', 'input_time': '01:00:00',
+        'input_partitions': ['postproc'], 'max_active_inputs': 6, 'input_cpus': 12,
+        'input_column_workers': 12, 'input_rbf_backend': 'numba', 'input_rbf_threads': 1,
+        'input_exclusive': True, 'input_memory': '384G', 'input_time': '01:00:00',
         'model_partition': 'normal', 'model_nodes': 11, 'model_gpu_min_memory_mib': 81920,
         'model_time': '02:00:00', 'max_active_models': 2, 'model_max_partition_fraction': 0.5,
         'preemptible_overflow': True, 'streaming_start_records': 8, 'rrtmgp_block_n': 160,
@@ -285,7 +285,10 @@ def rollover():
 def initialize_campaign(config):
     if CONFIG.exists():
         previous_config = json.loads(CONFIG.read_text())
-        allowed = {'repo_root', 'input_partitions', 'max_active_inputs'}
+        allowed = {
+            'repo_root', 'input_partitions', 'max_active_inputs',
+            'input_cpus', 'input_column_workers', 'input_memory',
+        }
         changes = sorted(
             key for key in previous_config.keys() | config.keys()
             if key not in allowed and previous_config.get(key) != config.get(key)

@@ -147,6 +147,18 @@
       "cleanup_deferral_commit": "e5dcd4f6530b300f18e6b85a73a33ef6a1f554ee",
       "controller_after_changes": 451811,
       "first_cleanup_payloads_retired": 39
+    },
+    "column_worker_trial": {
+      "forcing_valid_time_utc": "2020-03-01T14:00:00Z",
+      "baseline_job": 451807,
+      "trial_job": 451829,
+      "workers": {"baseline": 8, "trial": 12},
+      "baseline_allocation_seconds": 443,
+      "trial_publication_seconds": 380,
+      "column_reconstruction_seconds": {"baseline": 233.26, "trial": 170.15},
+      "trial_peak_rss_kib": 304676020,
+      "full_validation": "pass",
+      "exact_forcing_variables": 18
     }
   }
 }

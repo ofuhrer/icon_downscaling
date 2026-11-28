@@ -929,6 +929,7 @@ def test_campaign_binds_executable_and_rejects_resume_drift(tmp_path, monkeypatc
     configured.config["repo_root"] = str(new_repo)
     with pytest.raises(RuntimeError, match="configuration differs.*repo_root"):
         configured.initialize()
+    configured.config.update(input_cpus=12, input_column_workers=12, input_memory="384G")
     configured.initialize(allow_repo_relocation=True)
     configured.config["output_interval"] = 3600
     with pytest.raises(RuntimeError, match="configuration differs.*output_interval"):

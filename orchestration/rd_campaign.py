@@ -569,6 +569,7 @@ class Campaign:
             previous_config = previous.get("config", {})
             operational_keys = {
                 "max_attempts", "input_partitions", "max_active_inputs", "input_memory",
+                "input_cpus", "input_column_workers",
                 "input_time", "input_exclusive", "model_partition", "model_time",
                 "max_active_models", "model_max_partition_fraction",
                 "gpu_metrics_interval_seconds", "input_lookahead_segments",
