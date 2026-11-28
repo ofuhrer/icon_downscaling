@@ -120,6 +120,15 @@ producers completed 32 records in the latest measured hour, with a median of
 chains and one overflow chain together can consume about 45 forcing records
 per hour. The producer limit constrains sustained GPU occupancy.
 
+The campaign moved hourly forcing preparation to Linard's `postproc` queue
+and now allows six exclusive producers. A repeat of a published March record
+passed full validation and matched all 18 stored variables exactly. The
+controller handoff from `451293` to `451628` preserved the two running
+normal jobs and the HICAR executable. Controller `451628` resumed the March
+overflow chain. The first two production `postproc` jobs published valid
+records in 7 minutes 37 seconds and 7 minutes 31 seconds, and the queue
+subsequently ran all six producer slots.
+
 The national wind archive retains the full hourly wind profile for Switzerland
 plus 5 km (1.224 million cells), packs winds in 0.01 m/s steps, and keeps the
 six surface diagnostics at six-hour cadence. On the warm winter segment,

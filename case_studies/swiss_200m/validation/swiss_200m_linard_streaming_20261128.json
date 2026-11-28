@@ -101,6 +101,25 @@
         "preemptible": [4405]
       },
       "post_model_validation_seconds": [34, 36, 29, 29, 46, 35]
+    },
+    "forcing_partition_change": {
+      "coordinator_commit": "b394e3db37ad9b8273f5abd955f00d707764578f",
+      "controller_before": 451293,
+      "controller_after": 451628,
+      "producer_partition": "postproc",
+      "max_active_exclusive_producers": 6,
+      "test_record_utc": "2020-02-29T02:00:00Z",
+      "test_producer_job": 451621,
+      "test_publication_seconds": 444,
+      "full_validation_and_comparison_job": 451622,
+      "exact_forcing_variables": 18,
+      "preserved_model_jobs": [451608, 451597],
+      "first_overflow_job_after_handoff": 451630,
+      "first_published_production_jobs": {
+        "451631": {"valid_time_utc": "2020-02-29T12:00:00Z", "allocation_seconds": 457},
+        "451632": {"valid_time_utc": "2020-01-01T01:00:00Z", "allocation_seconds": 451}
+      },
+      "observed_concurrent_postproc_producers": 6
     }
   }
 }
