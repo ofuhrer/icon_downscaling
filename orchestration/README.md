@@ -67,6 +67,11 @@ explicit in campaign provenance. Compiled RBF kernels reuse the campaign-local
 may override it with `input_numba_cache_dir`. `input_rbf_threads` defaults to
 one because the full Swiss domain is memory-bandwidth limited; smaller-domain
 campaigns may opt into measured threaded RBF scaling.
+`input_pressure_backend` selects `python`, `numba`, or `numba-batched`.
+Both Numba pressure backends require `input_rbf_backend=numba`. The batched
+backend also requires `input_reuse_pressure_terms=true`.
+`input_omit_derived_fields=true` skips computing potential temperature and
+density for forcing output. These settings apply to newly submitted input jobs.
 `radiation_scheme` selects `rrtmgp` or `rrtmg` and is passed through to both
 namelist rendering and restart validation. `defer_uploads` defaults to false;
 when enabled it opts the NVHPC OpenACC runtime into deferred data uploads with

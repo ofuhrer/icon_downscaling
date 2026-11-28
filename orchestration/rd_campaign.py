@@ -333,6 +333,11 @@ class Season:
     static_sha256: str | None = None
 
 
+FORCING_OPTIMIZATION_KEYS = (
+    "input_pressure_backend", "input_reuse_pressure_terms", "input_omit_derived_fields",
+)
+
+
 class Campaign:
     def __init__(self, config_path: Path):
         self.config_path = config_path.resolve()
@@ -350,6 +355,21 @@ class Campaign:
         if self.input_rbf_backend not in {"numpy", "numba"}:
             raise ValueError("input_rbf_backend must be numpy or numba")
         self.input_rbf_threads = int(self.config.get("input_rbf_threads", 1))
+        self.input_pressure_backend = self.config.get("input_pressure_backend", "python")
+        self.input_reuse_pressure_terms = self.config.get("input_reuse_pressure_terms", False)
+        self.input_omit_derived_fields = self.config.get("input_omit_derived_fields", False)
+        if self.input_pressure_backend not in ("python", "numba", "numba-batched"):
+            raise ValueError("input_pressure_backend must be python, numba or numba-batched")
+        if type(self.input_reuse_pressure_terms) is not bool:
+            raise ValueError("input_reuse_pressure_terms must be a boolean")
+        if type(self.input_omit_derived_fields) is not bool:
+            raise ValueError("input_omit_derived_fields must be a boolean")
+        if self.input_rbf_backend != "numba" and (
+            self.input_pressure_backend != "python" or self.input_reuse_pressure_terms
+        ):
+            raise ValueError("Numba pressure integration and pressure-term reuse require input_rbf_backend=numba")
+        if self.input_pressure_backend == "numba-batched" and not self.input_reuse_pressure_terms:
+            raise ValueError("input_pressure_backend=numba-batched requires input_reuse_pressure_terms")
         self.input_memory = str(self.config.get("input_memory", "64G"))
         self.input_time = str(self.config.get("input_time", "01:00:00"))
         self.input_exclusive = bool(self.config.get("input_exclusive", False))
@@ -575,6 +595,7 @@ class Campaign:
                 "gpu_metrics_interval_seconds", "input_lookahead_segments",
                 "input_lookahead_chains", "preemptible_overflow",
                 "streaming_start_records",
+                *FORCING_OPTIMIZATION_KEYS,
             }
             if allow_repo_relocation:
                 operational_keys.add("repo_root")
@@ -733,6 +754,9 @@ class Campaign:
                     "HICARPREP_COLUMN_WORKERS": str(self.input_column_workers),
                     "HICARPREP_RBF_BACKEND": self.input_rbf_backend,
                     "HICARPREP_RBF_THREADS": str(self.input_rbf_threads),
+                    "HICARPREP_PRESSURE_BACKEND": self.input_pressure_backend,
+                    "HICARPREP_REUSE_PRESSURE_TERMS": "1" if self.input_reuse_pressure_terms else "0",
+                    "HICARPREP_OMIT_DERIVED_FIELDS": "1" if self.input_omit_derived_fields else "0",
                     "NUMBA_CACHE_DIR": str(self.input_numba_cache),
                     "HICARPREP_WRITE_LBC": "1" if self.use_sparse_lbc else "0",
                     "HICAR_PYTHON": self.config["python"],

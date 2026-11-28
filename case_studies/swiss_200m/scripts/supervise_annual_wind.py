@@ -18,7 +18,9 @@ WORK = Path.cwd().resolve()
 SOURCE = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(SOURCE))
 from orchestration.cleanup_campaign_payloads import CleanupSafetyError, apply_plan, build_plan, query_active_jobs  # noqa: E402
-from orchestration.rd_campaign import Campaign, WatchControllerLock, source_identity, validate_partition  # noqa: E402
+from orchestration.rd_campaign import (  # noqa: E402
+    FORCING_OPTIMIZATION_KEYS, Campaign, WatchControllerLock, source_identity, validate_partition,
+)
 from orchestration.wind_archive_receipts import file_sha256, wind_archive_inventory  # noqa: E402
 from scripts.evaluate_interpolation_only_wind_control import (  # noqa: E402
     prepared_wind_geometry, sample_prepared_wind_10m,
@@ -92,6 +94,8 @@ def create_config():
         'full_season_input_lists': False, 'input_lookahead_segments': 1, 'input_lookahead_chains': 3,
         'input_partitions': ['postproc'], 'max_active_inputs': 6, 'input_cpus': 12,
         'input_column_workers': 12, 'input_rbf_backend': 'numba', 'input_rbf_threads': 1,
+        'input_pressure_backend': 'numba-batched', 'input_reuse_pressure_terms': True,
+        'input_omit_derived_fields': True,
         'input_exclusive': True, 'input_memory': '384G', 'input_time': '01:00:00',
         'model_partition': 'normal', 'model_nodes': 11, 'model_gpu_min_memory_mib': 81920,
         'model_time': '02:00:00', 'max_active_models': 2, 'model_max_partition_fraction': 0.5,
@@ -288,6 +292,7 @@ def initialize_campaign(config):
         allowed = {
             'repo_root', 'input_partitions', 'max_active_inputs',
             'input_cpus', 'input_column_workers', 'input_memory',
+            *FORCING_OPTIMIZATION_KEYS,
         }
         changes = sorted(
             key for key in previous_config.keys() | config.keys()
@@ -323,6 +328,7 @@ def main():
             'coordinator_source': source_identity(SOURCE),
             'input_partitions': config['input_partitions'],
             'max_active_inputs': config['max_active_inputs'],
+            **{key: config[key] for key in FORCING_OPTIMIZATION_KEYS},
         })
         last_maintenance = None
         previous = None

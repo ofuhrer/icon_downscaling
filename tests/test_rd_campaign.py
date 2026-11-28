@@ -172,6 +172,9 @@ def campaign(
     input_cpus=4,
     input_column_workers=1,
     input_rbf_backend="numpy",
+    input_pressure_backend="python",
+    input_reuse_pressure_terms=False,
+    input_omit_derived_fields=False,
     input_exclusive=False,
     use_sparse_lbc=True,
     radiation_scheme="rrtmgp",
@@ -202,6 +205,9 @@ def campaign(
         "input_cpus": input_cpus,
         "input_column_workers": input_column_workers,
         "input_rbf_backend": input_rbf_backend,
+        "input_pressure_backend": input_pressure_backend,
+        "input_reuse_pressure_terms": input_reuse_pressure_terms,
+        "input_omit_derived_fields": input_omit_derived_fields,
         "input_exclusive": input_exclusive,
         "use_sparse_lbc": use_sparse_lbc,
         "radiation_update_interval": 600,
@@ -330,6 +336,10 @@ def test_bounded_input_horizon_shares_endpoints_and_applies_backpressure(
         segment_hours=1,
         max_active_inputs=10,
         input_column_workers=2,
+        input_rbf_backend="numba",
+        input_pressure_backend="numba-batched",
+        input_reuse_pressure_terms=True,
+        input_omit_derived_fields=True,
         seasons=[
             {
                 "name": "autumn",
@@ -353,6 +363,10 @@ def test_bounded_input_horizon_shares_endpoints_and_applies_backpressure(
         "2020-10-02T02:00:00",
     ]
     assert {item["HICARPREP_COLUMN_WORKERS"] for item in submitted} == {"2"}
+    assert {item["HICARPREP_RBF_BACKEND"] for item in submitted} == {"numba"}
+    assert {item["HICARPREP_PRESSURE_BACKEND"] for item in submitted} == {"numba-batched"}
+    assert {item["HICARPREP_REUSE_PRESSURE_TERMS"] for item in submitted} == {"1"}
+    assert {item["HICARPREP_OMIT_DERIVED_FIELDS"] for item in submitted} == {"1"}
 
     for when in hours(datetime(2020, 10, 2, 0), datetime(2020, 10, 2, 2)):
         forcing, boundary = configured.paths(configured.seasons[0], when)
@@ -929,7 +943,11 @@ def test_campaign_binds_executable_and_rejects_resume_drift(tmp_path, monkeypatc
     configured.config["repo_root"] = str(new_repo)
     with pytest.raises(RuntimeError, match="configuration differs.*repo_root"):
         configured.initialize()
-    configured.config.update(input_cpus=12, input_column_workers=12, input_memory="384G")
+    configured.config.update(
+        input_cpus=12, input_column_workers=12, input_memory="384G",
+        input_pressure_backend="numba-batched", input_reuse_pressure_terms=True,
+        input_omit_derived_fields=True,
+    )
     configured.initialize(allow_repo_relocation=True)
     configured.config["output_interval"] = 3600
     with pytest.raises(RuntimeError, match="configuration differs.*output_interval"):
