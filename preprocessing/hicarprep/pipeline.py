@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 import datetime as dt
@@ -26,10 +27,14 @@ from .remap import (
 from .rotation import hicar_grid_rotation
 from .sst import SST_POLICY_VERSION, SST_REMAP_POLICY, load_target_sst
 from .vertical import (
+    ColumnDiagnostics,
     LogPressureIntegrator,
     _integrate_log_pressure,
     _interpolate_ordered_height_profile,
+    _planned_column_diagnostics,
+    _prepare_column_state,
     adjust_vertical_velocity,
+    build_column_remap_plan,
     interpolate_interface_w_to_hfl,
     reconstruct_column_state,
     reconstruct_column_state_fast,
@@ -43,7 +48,8 @@ FORCING_COMPRESSION_LEVEL = 1
 BOUNDARY_COMPRESSION_LEVEL = 1
 BOUNDARY_POINT_CHUNK_SIZE = 4_096
 BOUNDARY_STORAGE_DTYPE = "f4"
-PRESSURE_INTEGRATION_BACKENDS = ("python", "numba")
+PRESSURE_INTEGRATION_BACKENDS = ("python", "numba", "numba-batched")
+PRESSURE_BATCH_COLUMNS = 512
 
 
 def forcing_geometry_for_serialization(
@@ -84,6 +90,7 @@ class _ColumnWork:
     integrate_log_pressure: LogPressureIntegrator
     reuse_pressure_terms: bool
     include_derived_fields: bool
+    batch_pressure: bool
 
 
 _FORK_COLUMN_WORK: _ColumnWork | None = None
@@ -750,6 +757,51 @@ def _column_ranges(column_count: int, worker_count: int) -> list[tuple[int, int]
     return ranges
 
 
+def _column_fields(work: _ColumnWork, row: int, col: int) -> dict:
+    return {
+        "temperature_k": work.remapped["T"][:, row, col],
+        "pressure_pa": work.remapped["P"][:, row, col],
+        "qv": work.remapped["QV"][:, row, col],
+        "u_ms": work.remapped["U"][:, row, col],
+        "v_ms": work.remapped["V"][:, row, col],
+        "hydrometeors": {name: value[:, row, col] for name, value in work.hydro.items()},
+    }
+
+
+def _batched_column_states(
+    work: _ColumnWork, bounds: tuple[int, int]
+) -> Iterator[tuple[dict[str, np.ndarray], ColumnDiagnostics]]:
+    from .vertical_accelerated import BatchedPressureSolver
+
+    start, stop = bounds
+    nx = work.terrain_differences.shape[1]
+    batch = BatchedPressureSolver(PRESSURE_BATCH_COLUMNS, work.target_hhl.shape[0] - 1)
+    for first in range(start, stop, PRESSURE_BATCH_COLUMNS):
+        columns = []
+        for index, linear_index in enumerate(range(first, min(first + PRESSURE_BATCH_COLUMNS, stop))):
+            row, col = divmod(linear_index, nx)
+            plan = build_column_remap_plan(
+                source_hhl_m=work.source_hhl[:, row, col],
+                target_hhl_m=work.target_hhl[:, row, col],
+                target_hfl_m=None if work.target_hfl is None else work.target_hfl[:, row, col],
+            )
+            prepared = _prepare_column_state(
+                plan=plan, validate_fields=False, **_column_fields(work, row, col)
+            )
+            batch.load(index, plan, prepared)
+            columns.append((prepared, _planned_column_diagnostics(plan)))
+
+        batch.solve(len(columns))
+        for index, (prepared, diagnostics) in enumerate(columns):
+            condensate = batch.other_condensate[index]
+            if work.include_derived_fields:
+                condensate = batch.cloud[index] + condensate
+            yield prepared.state(
+                batch.pressure[index], batch.vapor[index], batch.cloud[index], condensate,
+                include_derived_fields=work.include_derived_fields,
+            ), diagnostics
+
+
 def _column_chunk(work: _ColumnWork, bounds: tuple[int, int]) -> tuple[int, int, dict[str, int]]:
     """Reconstruct one disjoint range without changing per-column arithmetic."""
     start, stop = bounds
@@ -768,19 +820,18 @@ def _column_chunk(work: _ColumnWork, bounds: tuple[int, int]) -> tuple[int, int,
         )
     elif not work.include_derived_fields:
         reconstruct = partial(reconstruct_column_state, include_derived_fields=False)
+    batched = _batched_column_states(work, bounds) if work.batch_pressure else None
     for linear_index in range(start, stop):
         row, col = divmod(linear_index, nx)
-        column, diagnostics = reconstruct(
-            source_hhl_m=work.source_hhl[:, row, col],
-            target_hhl_m=work.target_hhl[:, row, col],
-            target_hfl_m=None if work.target_hfl is None else work.target_hfl[:, row, col],
-            temperature_k=work.remapped["T"][:, row, col],
-            pressure_pa=work.remapped["P"][:, row, col],
-            qv=work.remapped["QV"][:, row, col],
-            u_ms=work.remapped["U"][:, row, col],
-            v_ms=work.remapped["V"][:, row, col],
-            hydrometeors={name: value[:, row, col] for name, value in work.hydro.items()},
-        )
+        if batched is None:
+            column, diagnostics = reconstruct(
+                source_hhl_m=work.source_hhl[:, row, col],
+                target_hhl_m=work.target_hhl[:, row, col],
+                target_hfl_m=None if work.target_hfl is None else work.target_hfl[:, row, col],
+                **_column_fields(work, row, col),
+            )
+        else:
+            column, diagnostics = next(batched)
         for name in work.state:
             work.state[name][:, row, col] = column[name]
         work.target_w[:, row, col] = _interpolate_ordered_height_profile(
@@ -843,6 +894,10 @@ def _reconstruct_target_columns(
         from .vertical_accelerated import numba_log_pressure_integrator
 
         integrate_log_pressure = numba_log_pressure_integrator()
+    elif pressure_backend == "numba-batched":
+        from .vertical_accelerated import warm_batched_pressure_solver
+
+        warm_batched_pressure_solver()
 
     if fast_columns:
         atmospheric = (remapped["T"], remapped["P"], remapped["QV"], remapped["U"], remapped["V"])
@@ -880,6 +935,7 @@ def _reconstruct_target_columns(
             integrate_log_pressure=integrate_log_pressure,
             reuse_pressure_terms=reuse_pressure_terms,
             include_derived_fields=include_derived_fields,
+            batch_pressure=pressure_backend == "numba-batched",
         )
         summaries = [_column_chunk(work, ranges[0])]
     else:
@@ -905,6 +961,7 @@ def _reconstruct_target_columns(
             integrate_log_pressure=integrate_log_pressure,
             reuse_pressure_terms=reuse_pressure_terms,
             include_derived_fields=include_derived_fields,
+            batch_pressure=pressure_backend == "numba-batched",
         )
         global _FORK_COLUMN_WORK
         _FORK_COLUMN_WORK = work
@@ -946,12 +1003,14 @@ def transform_icon_state(
     _validate_column_workers(column_workers)
     if pressure_backend not in PRESSURE_INTEGRATION_BACKENDS:
         raise ValueError(f"unsupported pressure integration backend: {pressure_backend}")
-    if pressure_backend == "numba" and rbf_backend != "numba":
+    if pressure_backend != "python" and rbf_backend != "numba":
         raise ValueError(
             "the Numba pressure backend requires the planned column path (--rbf-backend numba)"
         )
     if reuse_pressure_terms and rbf_backend != "numba":
         raise ValueError("reusing pressure terms requires the planned column path (--rbf-backend numba)")
+    if pressure_backend == "numba-batched" and not reuse_pressure_terms:
+        raise ValueError("the batched pressure backend requires --reuse-pressure-terms")
     total_started = time.perf_counter()
     static_started = time.perf_counter()
     with netCDF4.Dataset(static_path) as static:
@@ -1166,6 +1225,7 @@ def transform_icon_state(
             "ephemeral_geometry_plan" if rbf_backend == "numba" else "reference"
         ),
         "pressure_integration_backend": pressure_backend,
+        "pressure_batch_columns": PRESSURE_BATCH_COLUMNS if pressure_backend == "numba-batched" else 0,
         "pressure_terms_reused": int(reuse_pressure_terms),
         "derived_fields_included": int(include_derived_fields),
         "vertical_w_backend": "reference",

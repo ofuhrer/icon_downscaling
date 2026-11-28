@@ -7,7 +7,13 @@ from functools import cache
 import numba
 import numpy as np
 
-from .vertical import LogPressureIntegrator, _integrate_log_pressure
+from .vertical import (
+    RV_OVER_RD_MINUS_ONE,
+    ColumnRemapPlan,
+    LogPressureIntegrator,
+    _integrate_log_pressure,
+    _PreparedColumn,
+)
 
 
 @cache
@@ -19,6 +25,117 @@ def numba_log_pressure_integrator() -> LogPressureIntegrator:
     return numba.njit(signature, cache=True, fastmath=False, error_model="numpy")(
         _integrate_log_pressure
     )
+
+
+_integrate_batch_column = numba.njit(inline="always", fastmath=False)(_integrate_log_pressure)
+
+
+@numba.njit(cache=True, fastmath=False, error_model="numpy")
+def _batch_log_pressure(
+    heights, temperature, pressure, saturation_pressure, vapor_fraction, cloud_fraction,
+    other_condensate, anchor_levels, anchor_log_pressure, active, vapor, cloud,
+    virtual_temperature, log_pressure,
+):
+    for col in range(pressure.shape[0]):
+        if not active[col]:
+            continue
+        for level in range(pressure.shape[1]):
+            p = pressure[col, level]
+            e = min(saturation_pressure[col, level], 0.99 * p)
+            qsat = 0.622 * e / max(p - (1.0 - 0.622) * e, 1.0)
+            qv = vapor_fraction[col, level] * qsat
+            qc = cloud_fraction[col, level] * qsat
+            vapor[col, level] = qv
+            cloud[col, level] = qc
+            condensate = qc + other_condensate[col, level]
+            virtual_temperature[level] = temperature[col, level] * (
+                1.0 + RV_OVER_RD_MINUS_ONE * qv - condensate
+            )
+        _integrate_batch_column(
+            heights[col], virtual_temperature, anchor_levels[col], anchor_log_pressure[col],
+            log_pressure[col],
+        )
+
+
+@numba.njit(cache=True, fastmath=False)
+def _advance_batch_pressure(pressure, updated_pressure, active):
+    any_active = False
+    for col in range(pressure.shape[0]):
+        if not active[col]:
+            continue
+        converged = True
+        for level in range(pressure.shape[1]):
+            old = pressure[col, level]
+            updated = updated_pressure[col, level]
+            if not abs(updated - old) <= 1.0e-5 + 1.0e-10 * abs(old):
+                converged = False
+            pressure[col, level] = updated
+        active[col] = not converged
+        any_active |= active[col]
+    return any_active
+
+
+class BatchedPressureSolver:
+    """Private worker workspace with contiguous vertical profiles."""
+
+    def __init__(self, columns: int, levels: int):
+        shape = (columns, levels)
+        self.heights = np.empty(shape)
+        self.temperature = np.empty(shape)
+        self.pressure = np.empty(shape)
+        self.saturation_pressure = np.empty(shape)
+        self.vapor_fraction = np.empty(shape)
+        self.cloud_fraction = np.empty(shape)
+        self.other_condensate = np.empty(shape)
+        self.anchor_levels = np.empty(columns, dtype=np.int64)
+        self.anchor_log_pressure = np.empty(columns)
+        self.active = np.empty(columns, dtype=np.bool_)
+        self.vapor = np.empty(shape)
+        self.cloud = np.empty(shape)
+        self.virtual_temperature = np.empty(levels)
+        self.log_pressure = np.empty(shape)
+        self.updated_pressure = np.empty(shape)
+
+    def load(self, index: int, plan: ColumnRemapPlan, column: _PreparedColumn) -> None:
+        self.heights[index] = plan.target_z_m
+        self.temperature[index] = column.temperature
+        self.pressure[index] = column.provisional_pressure
+        (
+            self.saturation_pressure[index], self.vapor_fraction[index], self.cloud_fraction[index],
+            self.other_condensate[index],
+        ) = column.pressure_terms()
+        self.anchor_levels[index] = plan.anchor_target_index
+        self.anchor_log_pressure[index] = np.log(column.anchor_pressure)
+
+    def solve(self, count: int) -> None:
+        pressure = self.pressure[:count]
+        active = self.active[:count]
+        log_pressure = self.log_pressure[:count]
+        updated_pressure = self.updated_pressure[:count]
+        active.fill(True)
+        for _ in range(8):
+            _batch_log_pressure(
+                self.heights[:count], self.temperature[:count], pressure,
+                self.saturation_pressure[:count], self.vapor_fraction[:count],
+                self.cloud_fraction[:count], self.other_condensate[:count],
+                self.anchor_levels[:count], self.anchor_log_pressure[:count], active,
+                self.vapor[:count], self.cloud[:count], self.virtual_temperature, log_pressure,
+            )
+            np.exp(log_pressure, out=updated_pressure)
+            if not _advance_batch_pressure(pressure, updated_pressure, active):
+                break
+
+
+@cache
+def warm_batched_pressure_solver() -> None:
+    """Compile the contiguous kernel signatures before starting fork workers."""
+    matrix = numba.float64[:, ::1]
+    vector = numba.float64[::1]
+    flags = numba.boolean[::1]
+    _batch_log_pressure.compile(
+        (matrix,) * 7 + (numba.int64[::1], vector, flags, matrix, matrix, vector, matrix)
+    )
+    _advance_batch_pressure.compile((matrix, matrix, flags))
 
 
 def _gradient_stencil(coordinate: np.ndarray, edge_order: int) -> tuple[np.ndarray, np.ndarray]:

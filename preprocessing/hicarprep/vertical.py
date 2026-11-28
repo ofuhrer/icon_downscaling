@@ -623,7 +623,58 @@ def reconstruct_column_state(
     return result, diagnostics
 
 
-def reconstruct_column_state_with_plan(
+@dataclass
+class _PreparedColumn:
+    temperature: np.ndarray
+    provisional_pressure: np.ndarray
+    u: np.ndarray
+    v: np.ndarray
+    relative_humidity: np.ndarray
+    other_hydrometeors: dict[str, np.ndarray]
+    has_qc: bool
+    anchor_pressure: float
+
+    def pressure_terms(self) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        zero = np.zeros_like(self.relative_humidity)
+        return (
+            _saturation_vapor_pressure(self.temperature),
+            np.minimum(self.relative_humidity, 1.0),
+            np.maximum(self.relative_humidity - 1.0, 0.0) if self.has_qc else zero,
+            sum(self.other_hydrometeors.values(), start=zero),
+        )
+
+    def state(
+        self,
+        pressure: np.ndarray,
+        vapor: np.ndarray,
+        cloud: np.ndarray,
+        condensate: np.ndarray,
+        *,
+        include_derived_fields: bool,
+    ) -> dict[str, np.ndarray]:
+        result = {"T": self.temperature, "P": pressure, "QV": vapor, "U": self.u, "V": self.v}
+        if self.has_qc:
+            result["QC"] = cloud
+        result.update(self.other_hydrometeors)
+        if include_derived_fields:
+            result["THETA"] = self.temperature * np.power(100_000.0 / pressure, RD / 1004.5)
+            result["RHO"] = pressure / (
+                RD * self.temperature * (1.0 + RV_OVER_RD_MINUS_ONE * vapor - condensate)
+            )
+        return result
+
+
+def _planned_column_diagnostics(plan: ColumnRemapPlan) -> ColumnDiagnostics:
+    return ColumnDiagnostics(
+        terrain_difference_m=plan.target_surface_m - plan.source_surface_m,
+        terrain_case=plan.terrain_case,
+        anchor_height_m=float(plan.target_z_m[plan.anchor_target_index]),
+        below_source_level_count=plan.below_source_level_count,
+        buried_source_level_count=plan.buried_source_level_count,
+    )
+
+
+def _prepare_column_state(
     *,
     plan: ColumnRemapPlan,
     temperature_k: np.ndarray,
@@ -633,17 +684,8 @@ def reconstruct_column_state_with_plan(
     v_ms: np.ndarray,
     hydrometeors: dict[str, np.ndarray] | None = None,
     validate_fields: bool = True,
-    integrate_log_pressure: LogPressureIntegrator = _integrate_log_pressure,
-    reuse_pressure_terms: bool = False,
-    include_derived_fields: bool = True,
-) -> tuple[dict[str, np.ndarray], ColumnDiagnostics]:
-    """Reconstruct a column while reusing a geometry-only remapping plan.
-
-    ``validate_fields=False`` is intended only for callers that have already
-    performed equivalent bulk shape, finiteness, and physical-domain checks.
-    Geometry is always validated when :func:`build_column_remap_plan` creates
-    the plan.
-    """
+) -> _PreparedColumn:
+    """Interpolate profiles and choose the pressure anchor before solving."""
     temperature = np.asarray(temperature_k, dtype=np.float64)
     pressure = np.asarray(pressure_pa, dtype=np.float64)
     vapor = np.asarray(qv, dtype=np.float64)
@@ -694,33 +736,50 @@ def reconstruct_column_state_with_plan(
         for name, profile in source_hydrometeors.items()
         if name != "QC"
     }
-    if reuse_pressure_terms:
-        saturation_pressure = _saturation_vapor_pressure(target_t)
-        vapor_fraction = np.minimum(target_rh, 1.0)
-        cloud_fraction = np.maximum(target_rh - 1.0, 0.0) if has_qc else None
-        zero_profile = np.zeros_like(target_rh)
-        other_condensate = sum(target_other_hydrometeors.values(), start=zero_profile)
-    else:
-        target_qsat = saturation_specific_humidity(target_t, provisional_p)
-        target_qv = np.minimum(target_rh, 1.0) * target_qsat
-        target_qc = (
-            np.maximum(target_rh - 1.0, 0.0) * target_qsat if has_qc else np.zeros_like(target_qv)
-        )
-
     lower = plan.anchor_source_lower
     upper = plan.anchor_source_upper
     anchor_logp = log_pressure[lower] + plan.anchor_source_fraction * (
         log_pressure[upper] - log_pressure[lower]
     )
-    anchor_p = float(np.exp(anchor_logp))
-    target_p = provisional_p
+    return _PreparedColumn(
+        target_t, provisional_p, target_u, target_v, target_rh, target_other_hydrometeors,
+        has_qc, float(np.exp(anchor_logp)),
+    )
+
+
+def reconstruct_column_state_with_plan(
+    *,
+    plan: ColumnRemapPlan,
+    temperature_k: np.ndarray,
+    pressure_pa: np.ndarray,
+    qv: np.ndarray,
+    u_ms: np.ndarray,
+    v_ms: np.ndarray,
+    hydrometeors: dict[str, np.ndarray] | None = None,
+    validate_fields: bool = True,
+    integrate_log_pressure: LogPressureIntegrator = _integrate_log_pressure,
+    reuse_pressure_terms: bool = False,
+    include_derived_fields: bool = True,
+) -> tuple[dict[str, np.ndarray], ColumnDiagnostics]:
+    """Solve the planned column after validation, unless fields were bulk validated."""
+    prepared = _prepare_column_state(
+        plan=plan, temperature_k=temperature_k, pressure_pa=pressure_pa, qv=qv,
+        u_ms=u_ms, v_ms=v_ms, hydrometeors=hydrometeors, validate_fields=validate_fields,
+    )
+    target_t = prepared.temperature
+    target_rh = prepared.relative_humidity
+    has_qc = prepared.has_qc
+    target_p = prepared.provisional_pressure
+    if reuse_pressure_terms:
+        saturation_pressure, vapor_fraction, cloud_fraction, other_condensate = (
+            prepared.pressure_terms()
+        )
+
     for _ in range(8):
         if reuse_pressure_terms:
             target_qsat = _specific_humidity_at_saturation(saturation_pressure, target_p)
             updated_qv = vapor_fraction * target_qsat
-            updated_qc = (
-                zero_profile if cloud_fraction is None else cloud_fraction * target_qsat
-            )
+            updated_qc = cloud_fraction * target_qsat if has_qc else cloud_fraction
             condensate = updated_qc + other_condensate
         else:
             target_qsat = saturation_specific_humidity(target_t, target_p)
@@ -731,13 +790,13 @@ def reconstruct_column_state_with_plan(
                 else np.zeros_like(updated_qv)
             )
             condensate = updated_qc + sum(
-                target_other_hydrometeors.values(), start=np.zeros_like(updated_qc)
+                prepared.other_hydrometeors.values(), start=np.zeros_like(updated_qc)
             )
         updated_p = _hydrostatic_pressure_with_plan(
             plan,
             target_t,
             updated_qv,
-            anchor_pressure_pa=anchor_p,
+            anchor_pressure_pa=prepared.anchor_pressure,
             condensate=condensate,
             integrate_log_pressure=integrate_log_pressure,
         )
@@ -746,27 +805,10 @@ def reconstruct_column_state_with_plan(
         if converged:
             break
 
-    result = {"T": target_t, "P": target_p, "QV": target_qv, "U": target_u, "V": target_v}
-    if has_qc:
-        result["QC"] = target_qc
-    result.update(target_other_hydrometeors)
-    if include_derived_fields:
-        result["THETA"] = target_t * np.power(100_000.0 / target_p, RD / 1004.5)
-        if not reuse_pressure_terms:
-            condensate = target_qc + sum(
-                target_other_hydrometeors.values(), start=np.zeros_like(target_qv)
-            )
-        result["RHO"] = target_p / (
-            RD * target_t * (1.0 + RV_OVER_RD_MINUS_ONE * target_qv - condensate)
-        )
-    diagnostics = ColumnDiagnostics(
-        terrain_difference_m=plan.target_surface_m - plan.source_surface_m,
-        terrain_case=plan.terrain_case,
-        anchor_height_m=float(plan.target_z_m[plan.anchor_target_index]),
-        below_source_level_count=plan.below_source_level_count,
-        buried_source_level_count=plan.buried_source_level_count,
+    result = prepared.state(
+        target_p, target_qv, target_qc, condensate, include_derived_fields=include_derived_fields,
     )
-    return result, diagnostics
+    return result, _planned_column_diagnostics(plan)
 
 
 def reconstruct_column_state_fast(

@@ -45,16 +45,24 @@ if [[ "$rbf_backend" != numpy && "$rbf_backend" != numba ]]; then
   echo "HICARPREP_RBF_BACKEND must be numpy or numba" >&2
   exit 2
 fi
-if [[ "$pressure_backend" != python && "$pressure_backend:$rbf_backend" != numba:numba ]]; then
-  echo "HICARPREP_PRESSURE_BACKEND must be python or numba with HICARPREP_RBF_BACKEND=numba" >&2
-  exit 2
-fi
+case "$pressure_backend:$rbf_backend" in
+  python:*|numba:numba|numba-batched:numba) ;;
+  *)
+    echo "HICARPREP_PRESSURE_BACKEND must be python, numba or numba-batched" >&2
+    echo "Numba pressure backends require HICARPREP_RBF_BACKEND=numba" >&2
+    exit 2
+    ;;
+esac
 if [[ "$reuse_pressure_terms" != 0 && "$reuse_pressure_terms:$rbf_backend" != 1:numba ]]; then
   echo "HICARPREP_REUSE_PRESSURE_TERMS must be 0 or 1 with HICARPREP_RBF_BACKEND=numba" >&2
   exit 2
 fi
 if [[ "$omit_derived_fields" != 0 && "$omit_derived_fields" != 1 ]]; then
   echo "HICARPREP_OMIT_DERIVED_FIELDS must be 0 or 1" >&2
+  exit 2
+fi
+if [[ "$pressure_backend" = numba-batched && "$reuse_pressure_terms" != 1 ]]; then
+  echo "The batched pressure backend requires HICARPREP_REUSE_PRESSURE_TERMS=1" >&2
   exit 2
 fi
 column_args=()

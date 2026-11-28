@@ -1166,6 +1166,19 @@ class ProductPipelineTests(unittest.TestCase):
             )
             self.assertEqual(numba_diagnostics["vertical_w_backend"], "reference")
             np.testing.assert_array_equal(numba_state["W"], state["W"])
+            column_options = {"rbf_backend": "numba", "reuse_pressure_terms": True}
+            per_column, _ = transform_icon_state(
+                source_path, static_path, weights, pressure_backend="numba", **column_options
+            )
+            batched, batched_diagnostics = transform_icon_state(
+                source_path, static_path, weights, pressure_backend="numba-batched",
+                column_workers=2 if "fork" in mp.get_all_start_methods() else 1,
+                **column_options,
+            )
+            self.assertGreater(batched_diagnostics["pressure_batch_columns"], 0)
+            self.assertEqual(per_column.keys(), batched.keys())
+            for name in per_column:
+                np.testing.assert_array_equal(per_column[name], batched[name], err_msg=name)
             for name in (
                 "timing_static_read_seconds",
                 "timing_horizontal_remap_seconds",

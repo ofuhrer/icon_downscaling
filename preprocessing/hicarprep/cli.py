@@ -561,7 +561,10 @@ def parser() -> argparse.ArgumentParser:
         "--pressure-backend",
         choices=PRESSURE_INTEGRATION_BACKENDS,
         default="python",
-        help="hydrostatic pressure integration implementation (numba requires --rbf-backend numba)",
+        help=(
+            "hydrostatic pressure backend (Numba backends require --rbf-backend numba, "
+            "and numba-batched also requires --reuse-pressure-terms)"
+        ),
     )
     forcing.add_argument(
         "--reuse-pressure-terms",
