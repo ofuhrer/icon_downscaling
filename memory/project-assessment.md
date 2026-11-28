@@ -162,6 +162,15 @@ the earlier 12-worker trial. The campaign continues using Python pressure
 integration. See `hicarprep_numba_pressure_linard_20261128.json` in the
 Swiss validation directory.
 
+A second same-node Linard trial used Numba pressure integration in all three
+arms. Reusing fixed terms in the pressure–moisture iteration cut column
+reconstruction from 226.59 to 204.79 s and publication from 414 to 396 s
+at effectively the same peak RSS. Omitting potential temperature and
+density kept the serialized fields bitwise identical and saved 7.14 GiB
+of peak RSS. Its transform was 9.8 s faster, and its publication took
+420 s in this single run. The two options were measured independently.
+See `hicarprep_column_optimizations_linard_20261128.json`.
+
 The national wind archive retains the full hourly wind profile for Switzerland
 plus 5 km (1.224 million cells), packs winds in 0.01 m/s steps, and keeps the
 six surface diagnostics at six-hour cadence. On the warm winter segment,

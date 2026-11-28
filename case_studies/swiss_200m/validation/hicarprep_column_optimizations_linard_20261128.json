@@ -1,0 +1,82 @@
+{
+  "case": "Swiss 200 m regular forcing, independent column optimizations against the Numba pressure backend",
+  "forcing_valid_time_utc": "2020-03-01T14:00:00Z",
+  "coordinator_commit": "13d7329d300d33c0e2e7bf495c804f4ffff08f78",
+  "hicar_pin": "0294a983bcd7077d8f5ca605cce19d2755deed83",
+  "slurm": {
+    "cluster": "linard",
+    "job": 452119,
+    "partition": "postproc",
+    "node": "nid002260",
+    "exclusive": true,
+    "requested_memory_gib": 384,
+    "cpus_per_step": 12,
+    "cpu_binding": "cores",
+    "requested_task_accounting_interval_seconds": 1,
+    "completed_utc": "2026-11-28T19:24:15Z"
+  },
+  "runtime": {
+    "python": "3.11.7",
+    "numpy": "2.4.6",
+    "numba": "0.67.0",
+    "netcdf4": "1.7.4",
+    "column_workers": 12,
+    "rbf_backend": "numba",
+    "rbf_threads": 1,
+    "pressure_backend": "numba",
+    "numba_cache_prewarmed": true,
+    "sparse_lbc": false,
+    "publication_clock": "Producer start through the forcing ready marker, before benchmark validation"
+  },
+  "input_sha256": {
+    "native_state": "cdea8726398b4bb4bdf54c1f40d519d7027f70a60b8031a8361d2cdc7b4efff9",
+    "static_domain": "d868757640fce63c77a736370c698afa92325beec6e4ab06f145dbc29f5e8218",
+    "horizontal_weights": "70171a9a869791ab188324d96e49cb50da5a50ed493d1e09629d994b5ceedfb0"
+  },
+  "ordered_steps": [
+    {
+      "slurm_step": "452119.0",
+      "variant": "reuse_pressure_terms",
+      "reuse_pressure_terms": true,
+      "include_derived_fields": true,
+      "publication_seconds": 396,
+      "column_reconstruction_seconds": 204.79,
+      "transform_seconds": 266.74,
+      "slurm_max_rss_kib": 306286164,
+      "full_forcing_validation": "PASS"
+    },
+    {
+      "slurm_step": "452119.1",
+      "variant": "baseline",
+      "reuse_pressure_terms": false,
+      "include_derived_fields": true,
+      "publication_seconds": 414,
+      "column_reconstruction_seconds": 226.59,
+      "transform_seconds": 289.57,
+      "slurm_max_rss_kib": 306270912,
+      "full_forcing_validation": "PASS"
+    },
+    {
+      "slurm_step": "452119.2",
+      "variant": "omit_derived_fields",
+      "reuse_pressure_terms": false,
+      "include_derived_fields": false,
+      "publication_seconds": 420,
+      "column_reconstruction_seconds": 218.94,
+      "transform_seconds": 279.79,
+      "slurm_max_rss_kib": 298785160,
+      "full_forcing_validation": "PASS"
+    }
+  ],
+  "comparison": {
+    "encoding": "stored NetCDF values with auto-mask and auto-scale disabled",
+    "stored_variables_including_coordinates": 18,
+    "excluded_variables": 0,
+    "reuse_pressure_terms_differing_variables": 0,
+    "omit_derived_fields_differing_variables": 0,
+    "prior_numba_reference_slurm_step": "451977.1",
+    "baseline_vs_prior_numba_differing_variables": 0
+  },
+  "scratch_relative_to_SCRATCH": "icon_hicar/forcing-transforms.YQXup3",
+  "benchmark_script_sha256": "2974ca4ac41dcabb008b4d471b2787bf80958c078d30d50cee7b2278d6dec3bf"
+}
