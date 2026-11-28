@@ -7,9 +7,10 @@ module use "${USER_ENV_ROOT:-/mch-environment/v8}/modules"
 [[ $(scontrol show config | awk -F= '/^ClusterName/ {gsub(/ /,"",$2); print $2}') == linard ]]
 work=${SLURM_SUBMIT_DIR:?}
 cd "$work"
-bash "$work/source/scripts/check_slurm_partition.sh" "${SLURM_JOB_PARTITION:?}" >/dev/null
+source_root=${HICAR_ANNUAL_SOURCE:-$work/source}
+bash "$source_root/scripts/check_slurm_partition.sh" "${SLURM_JOB_PARTITION:?}" >/dev/null
 export REA_FDB_IMAGE_OVERRIDE=fdb/5.21:v2
 export SBATCH_CHDIR="$work"
 export SBATCH_OUTPUT="$work/logs/%x-%j.out" SBATCH_ERROR="$work/logs/%x-%j.err" SBATCH_PROPAGATE=CORE
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
-exec "$SCRATCH/icon_hicar/seasonal_8day_alpha1_sxoff_rrtmgp_v1/venv/bin/python" -u "$work/source/case_studies/swiss_200m/scripts/supervise_annual_wind.py"
+exec "$SCRATCH/icon_hicar/seasonal_8day_alpha1_sxoff_rrtmgp_v1/venv/bin/python" -u "$source_root/case_studies/swiss_200m/scripts/supervise_annual_wind.py"

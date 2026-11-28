@@ -518,7 +518,7 @@ class Campaign:
             for season in self.seasons
         } if self.monthly_archive_root is not None else {}
 
-    def initialize(self) -> None:
+    def initialize(self, *, allow_repo_relocation: bool = False) -> None:
         if self.wind_archive:
             mask = Path(self.wind_archive["mask"])
             if not mask.is_file():
@@ -575,6 +575,8 @@ class Campaign:
                 "input_lookahead_chains", "preemptible_overflow",
                 "streaming_start_records",
             }
+            if allow_repo_relocation:
+                operational_keys.add("repo_root")
             changes = sorted(
                 key for key in previous_config.keys() | self.config.keys()
                 if key not in operational_keys and previous_config.get(key) != self.config.get(key)

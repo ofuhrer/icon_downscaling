@@ -431,6 +431,7 @@ def test_bounded_input_cap_counts_active_jobs_outside_current_horizon(
     old_job = configured.root / "input_jobs" / "autumn" / "20201002_0000" / "attempt-1.job"
     old_job.parent.mkdir(parents=True)
     old_job.write_text("9876\n")
+    configured.input_partitions = ["postproc"]
 
     monkeypatch.setattr(
         rd_campaign,
@@ -923,10 +924,16 @@ def test_campaign_binds_executable_and_rejects_resume_drift(tmp_path, monkeypatc
     monkeypatch.setattr(rd_campaign, "validate_hicar_runtime_assets", lambda config: None)
     monkeypatch.setattr(rd_campaign, "source_identity", lambda path: {"commit": commit, "dirty": False})
     configured.initialize()
+    new_repo = tmp_path / "new-source"
+    configured.repo = new_repo
+    configured.config["repo_root"] = str(new_repo)
+    with pytest.raises(RuntimeError, match="configuration differs.*repo_root"):
+        configured.initialize()
+    configured.initialize(allow_repo_relocation=True)
     configured.config["output_interval"] = 3600
     with pytest.raises(RuntimeError, match="configuration differs.*output_interval"):
-        configured.initialize()
+        configured.initialize(allow_repo_relocation=True)
     configured.config["output_interval"] = 600
     executable.write_bytes(b"different binary")
     with pytest.raises(RuntimeError, match="executable SHA-256"):
-        configured.initialize()
+        configured.initialize(allow_repo_relocation=True)

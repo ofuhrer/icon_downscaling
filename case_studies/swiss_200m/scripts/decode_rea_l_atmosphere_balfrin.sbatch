@@ -32,7 +32,7 @@ repo_root=${REPO_ROOT:?Set REPO_ROOT to the immutable coordinator checkout}
 module use "${USER_ENV_ROOT:-/mch-environment/v8}/modules"
 
 partition=${SLURM_JOB_PARTITION:?This decoder must run under Slurm}
-case "$partition" in pp-short|pp-long) ;; *) echo "unsupported partition: $partition" >&2; exit 2 ;; esac
+case "$partition" in pp-short|pp-long|postproc) ;; *) echo "unsupported partition: $partition" >&2; exit 2 ;; esac
 bash "$repo_root/scripts/check_slurm_partition.sh" "$partition" >/dev/null
 
 output=${ICON_ATMOSPHERE_OUTPUT:?Set ICON_ATMOSPHERE_OUTPUT}
