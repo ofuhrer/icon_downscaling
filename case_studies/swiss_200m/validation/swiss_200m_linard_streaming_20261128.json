@@ -120,6 +120,15 @@
         "451632": {"valid_time_utc": "2020-01-01T01:00:00Z", "allocation_seconds": 451}
       },
       "observed_concurrent_postproc_producers": 6
+    },
+    "controller_cleanup_recovery": {
+      "failed_controller": 451628,
+      "coordinator_commit": "3c1a76e122aad66a885c87a4ca6048be911b0d48",
+      "replacement_controller": 451665,
+      "first_cleanup_plan_utc": "2026-11-28T14:17:27Z",
+      "first_cleanup_payloads_retired": 27,
+      "first_january_scored_model_job": 451673,
+      "observed_concurrent_postproc_producers": 6
     }
   }
 }

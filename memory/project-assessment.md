@@ -128,6 +128,11 @@ normal jobs and the HICAR executable. Controller `451628` resumed the March
 overflow chain. The first two production `postproc` jobs published valid
 records in 7 minutes 37 seconds and 7 minutes 31 seconds, and the queue
 subsequently ran all six producer slots.
+The first scheduled cleanup in controller `451628` exited because it still
+referenced the staged configuration path. Commit `3c1a76e` makes cleanup
+use the published configuration and runs maintenance at controller startup.
+Replacement `451665` completed that cleanup, resumed six producers, and
+started January's first scored segment.
 
 The national wind archive retains the full hourly wind profile for Switzerland
 plus 5 km (1.224 million cells), packs winds in 0.01 m/s steps, and keeps the
