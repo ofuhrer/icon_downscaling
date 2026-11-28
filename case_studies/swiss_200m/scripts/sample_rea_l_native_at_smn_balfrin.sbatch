@@ -57,7 +57,11 @@ cat >"$work/precipitation.mars" <<EOF
 retrieve,class=rd,stream=reanl,expver=r001,model=icon-rea-l-ch1,type=cf,
 date=$start_date,time=0000,levtype=sfc,param=500041,step=0/to/24/by/1
 EOF
-for name in current_start current_end precipitation; do
+cat >"$work/radiation.mars" <<EOF
+retrieve,class=rd,stream=reanl,expver=r001,model=icon-rea-l-ch1,type=cf,
+date=$start_date,time=0000,levtype=sfc,param=500480/500481,step=0/to/24/by/1
+EOF
+for name in current_start current_end precipitation radiation; do
   uenv run --view=rea-l-ch1 "$image" -- \
     fdb-read --statistics "$work/$name.mars" "$work/$name.grib"
 done
@@ -66,5 +70,6 @@ uenv run --view=rea-l-ch1 "$image" -- python "$sampler" \
   --current-grib "$work/current_start.grib" \
   --current-grib "$work/current_end.grib" \
   --precipitation-grib "$work/precipitation.grib" \
+  --radiation-grib "$work/radiation.grib" \
   --icon-extpar "$icon_extpar" --observations "$observations" \
   --start "$start" --end "$end" --output "$output"

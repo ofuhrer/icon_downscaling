@@ -9,12 +9,26 @@ from datetime import datetime, timedelta, timezone
 import math
 import os
 from pathlib import Path
+import sys
 
 import netCDF4
 import numpy as np
 
 
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+from preprocessing.hicarprep.icon_atmosphere import (  # noqa: E402
+    field_grid_uuid,
+    grib_time,
+    normalized_uuid,
+    running_average_end_step,
+)
+
+
 CURRENT_FIELDS = ("PS", "T_2M", "TD_2M", "U_10M", "V_10M", "H_SNOW", "W_SNOW")
+RADIATION_FIELDS = ("ASWDIR_S", "ASWDIFD_S")
 
 
 def metadata(field, key: str):
@@ -33,7 +47,7 @@ def valid_time(field) -> datetime:
 
 
 def field_values(field) -> np.ndarray:
-    return np.asarray(field.to_numpy(flatten=True), dtype=np.float64)
+    return np.ma.asarray(field.to_numpy(flatten=True), dtype=np.float64).filled(np.nan)
 
 
 def read_fields(paths: list[Path]) -> list:
@@ -108,10 +122,36 @@ def specific_humidity(dewpoint_k: np.ndarray, pressure_pa: np.ndarray) -> np.nda
     return 0.622 * vapor_pressure / (pressure_pa - 0.378 * vapor_pressure)
 
 
+def ending_hour_means_from_running_means(
+    running_means: dict[datetime, np.ndarray], expected_times: list[datetime]
+) -> dict[datetime, np.ndarray]:
+    """Recover ending-hour means from averages accumulated since cycle start."""
+    if set(running_means) != set(expected_times):
+        absent = sorted(set(expected_times) - set(running_means))
+        extra = sorted(set(running_means) - set(expected_times))
+        raise ValueError(
+            "radiation running means do not match expected endpoints: "
+            f"missing={[value.isoformat() for value in absent]} "
+            f"extra={[value.isoformat() for value in extra]}"
+        )
+    result = {expected_times[0]: np.zeros_like(running_means[expected_times[0]])}
+    for hour, valid in enumerate(expected_times[1:], start=1):
+        previous = expected_times[hour - 1]
+        interval = hour * running_means[valid] - (hour - 1) * running_means[previous]
+        minimum = float(np.nanmin(interval))
+        if minimum < -1.0:
+            raise ValueError(
+                f"derived ending-hour shortwave is {minimum:g} W m-2 at {valid}"
+            )
+        result[valid] = np.maximum(interval, 0.0)
+    return result
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--current-grib", type=Path, action="append", required=True)
     parser.add_argument("--precipitation-grib", type=Path, required=True)
+    parser.add_argument("--radiation-grib", type=Path, required=True)
     parser.add_argument("--icon-extpar", type=Path, required=True)
     parser.add_argument("--observations", type=Path, required=True)
     parser.add_argument("--start", required=True)
@@ -129,11 +169,32 @@ def main() -> int:
         expected_times.append(value)
         value += timedelta(hours=1)
 
+    sites = read_sites(args.observations)
+    with netCDF4.Dataset(args.icon_extpar) as extpar:
+        latitude = np.degrees(extpar_cell(extpar, "clat"))
+        longitude = np.degrees(extpar_cell(extpar, "clon"))
+        terrain = extpar_cell(extpar, "topography_c")
+        source_uuid = normalized_uuid(getattr(extpar, "uuidOfHGrid", ""))
+    cell_count = latitude.size
+    if not source_uuid or terrain.size != cell_count or longitude.size != cell_count:
+        raise ValueError("EXTPAR lacks a grid UUID or has incompatible cell coordinates")
+
+    def store_field(records, time, field, label):
+        if time in records:
+            raise ValueError(f"duplicate REA-L field {label} for {time}")
+        if field_grid_uuid(field) != source_uuid:
+            raise ValueError(f"REA-L field {label} does not belong to the EXTPAR grid")
+        values = field_values(field)
+        if values.shape != (cell_count,) or not np.isfinite(values).all():
+            raise ValueError(f"REA-L field {label} has invalid native cell values")
+        records[time] = values
+
     current: dict[datetime, dict[str, np.ndarray]] = {}
     for field in read_fields(args.current_grib):
         name = str(metadata(field, "shortName") or "").upper()
         if name in CURRENT_FIELDS:
-            current.setdefault(valid_time(field), {})[name] = field_values(field)
+            time = valid_time(field)
+            store_field(current.setdefault(time, {}), name, field, f"{name} at {time.isoformat()}")
     missing = {
         time.isoformat(): sorted(set(CURRENT_FIELDS) - set(current.get(time, {})))
         for time in expected_times
@@ -145,21 +206,32 @@ def main() -> int:
     accumulated: dict[datetime, np.ndarray] = {}
     for field in read_fields([args.precipitation_grib]):
         if str(metadata(field, "shortName") or "").upper() == "TOT_PREC":
-            accumulated[valid_time(field)] = field_values(field)
+            store_field(accumulated, valid_time(field), field, "TOT_PREC")
     if any(time not in accumulated for time in expected_times):
         absent = [time.isoformat() for time in expected_times if time not in accumulated]
         raise ValueError(f"missing REA-L cumulative precipitation endpoints: {absent}")
 
-    sites = read_sites(args.observations)
-    with netCDF4.Dataset(args.icon_extpar) as extpar:
-        latitude = np.degrees(extpar_cell(extpar, "clat"))
-        longitude = np.degrees(extpar_cell(extpar, "clon"))
-        terrain = extpar_cell(extpar, "topography_c")
-    cell_count = latitude.size
-    if terrain.size != cell_count or any(
-        values.size != cell_count for fields in current.values() for values in fields.values()
-    ):
-        raise ValueError("REA-L surface fields and EXTPAR have different cell counts")
+    radiation_running_means: dict[str, dict[datetime, np.ndarray]] = {
+        name: {} for name in RADIATION_FIELDS
+    }
+    for field in read_fields([args.radiation_grib]):
+        name = str(metadata(field, "shortName") or "").upper()
+        if name in radiation_running_means:
+            reference = datetime.fromisoformat(grib_time(field, "dataDate", "dataTime"))
+            running_average_end_step(field)
+            if reference != start:
+                raise ValueError(f"REA-L radiation has the wrong reference cycle: {reference}")
+            store_field(radiation_running_means[name], valid_time(field), field, name)
+    radiation_intervals = {
+        name: ending_hour_means_from_running_means(values, expected_times)
+        for name, values in radiation_running_means.items()
+    }
+    global_shortwave = {
+        valid: radiation_intervals["ASWDIR_S"][valid]
+        + radiation_intervals["ASWDIFD_S"][valid]
+        for valid in expected_times
+    }
+
     indices, distances_km = nearest_cells(latitude, longitude, sites)
     if float(np.max(distances_km)) > 2.0:
         raise ValueError(f"maximum station-to-REA-L-cell distance is {np.max(distances_km):.3f} km")
@@ -170,6 +242,7 @@ def main() -> int:
         "valid_time", "station_key", "source_cell", "source_distance_km",
         "source_terrain_m", "ta2m_ref", "psfc_ref", "hus2m_ref", "u10m_ref",
         "v10m_ref", "snow_height_ref", "precipitation_interval_ref",
+        "global_shortwave_ref_w_m2", "source_grid_uuid",
     )
     try:
         with partial.open("w", encoding="utf-8", newline="") as stream:
@@ -196,6 +269,7 @@ def main() -> int:
                         "valid_time": time.isoformat().replace("+00:00", "Z"),
                         "station_key": site["station_key"],
                         "source_cell": int(cell),
+                        "source_grid_uuid": source_uuid,
                         "source_distance_km": float(distances_km[site_index]),
                         "source_terrain_m": float(terrain[cell]),
                         "ta2m_ref": float(fields["T_2M"][cell]),
@@ -205,6 +279,7 @@ def main() -> int:
                         "v10m_ref": float(fields["V_10M"][cell]),
                         "snow_height_ref": float(fields["H_SNOW"][cell]),
                         "precipitation_interval_ref": float(interval[cell]),
+                        "global_shortwave_ref_w_m2": float(global_shortwave[time][cell]),
                     })
         os.replace(partial, args.output)
         Path(f"{args.output}.ready").touch()

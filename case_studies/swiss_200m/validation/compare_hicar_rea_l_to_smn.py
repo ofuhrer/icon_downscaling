@@ -303,7 +303,12 @@ def sample_hicar(
     y_indices: np.ndarray,
     x_indices: np.ndarray,
 ) -> np.ndarray:
-    return read_2d(dataset, name, index)[y_indices, x_indices]
+    values = read_2d(dataset, name, index)[y_indices, x_indices]
+    if name == "hus2m" and str(getattr(dataset, "physics.sfc", "")).strip().lower() == "revmm5":
+        # SwissMetNet matchup cells are land. RevMM5 writes a dry-air
+        # mixing ratio there despite the legacy hus2m metadata.
+        return values / (1.0 + values)
+    return values
 
 
 def sample_hicar_hourly(
@@ -414,6 +419,7 @@ def read_native_reference(
             "valid_time", "station_key", "source_terrain_m", "ta2m_ref",
             "psfc_ref", "hus2m_ref", "u10m_ref", "v10m_ref",
             "snow_height_ref", "precipitation_interval_ref",
+            "global_shortwave_ref_w_m2",
         }
         missing = sorted(required - set(reader.fieldnames or ()))
         if missing:
@@ -1060,7 +1066,8 @@ def main() -> int:
         site.key: create_accumulators(single_site_classes) for site in sites
     }
     common_triplet_accounting: dict[str, Counter] = {}
-    daylight_shortwave = PairStatistics()
+    daylight_hicar_shortwave = PairStatistics()
+    daylight_rea_l_shortwave = PairStatistics()
 
     model_records: dict[datetime, tuple[netCDF4.Dataset, int]] = {}
     overlap_times: list[datetime] = []
@@ -1309,6 +1316,7 @@ def main() -> int:
                     read_2d(reference_dataset, "precipitation_interval_ref", 0),
                     reference_setup,
                 )
+                reference_shortwave = None
             else:
                 rows = native_reference[valid]
                 absent_sites = [site.key for site in sites if site.key not in rows]
@@ -1329,6 +1337,7 @@ def main() -> int:
                 reference_v = native_values("v10m_ref")
                 reference_snow = native_values("snow_height_ref")
                 reference_precipitation = native_values("precipitation_interval_ref")
+                reference_shortwave = native_values("global_shortwave_ref_w_m2")
                 reference_terrain = native_values("source_terrain_m")
             current_reference_state = {
                 "temperature": reference_temperature,
@@ -1426,6 +1435,10 @@ def main() -> int:
                         reference_mean_u, reference_mean_v
                     ),
                 })
+                if reference_shortwave is not None:
+                    reference_fields["global_shortwave_radiation_w_m2"] = (
+                        reference_shortwave
+                    )
 
             if previous_model_precipitation is not None:
                 hicar_fields["precipitation_interval_kg_m2"] = (
@@ -1492,15 +1505,16 @@ def main() -> int:
                     0,
                     common,
                 )
-                if previous_reference_state is not None:
-                    observed_shortwave = observed.get(
-                        "global_shortwave_radiation_w_m2", math.nan
-                    )
-                    hicar_shortwave_value = float(hicar_shortwave[site_index])
-                    if observed_shortwave > 0.0:
-                        daylight_shortwave.add(
-                            hicar_shortwave_value, observed_shortwave
-                        )
+                shortwave_triplet = common["pairs"].get("global_shortwave_radiation_w_m2")
+                if shortwave_triplet is not None:
+                    (hicar_flux,), (reference_flux,), (observed_flux,) = shortwave_triplet
+                    if observed_flux > 0.0:
+                        daylight_hicar_shortwave.add(hicar_flux, observed_flux)
+                        daylight_rea_l_shortwave.add(reference_flux, observed_flux)
+                elif reference_shortwave is None and previous_reference_state is not None:
+                    observed_flux = observed.get("global_shortwave_radiation_w_m2", math.nan)
+                    if observed_flux > 0.0:
+                        daylight_hicar_shortwave.add(float(hicar_shortwave[site_index]), observed_flux)
             previous_model_precipitation = hicar_precipitation
             previous_model_time = valid
             previous_reference_state = current_reference_state
@@ -1595,15 +1609,18 @@ def main() -> int:
                 common_triplet_accounting
             ),
         },
-        "hicar_observation_shortwave_daylight_only": {
+        "shortwave_observation_daylight_only": {
             "interpretation": (
-                "HICAR six-sample ending-hour mean versus SwissMetNet gre000h0, "
-                "restricted to finite pairs with observed radiation > 0 W m-2. "
-                "This diagnostic is excluded from HICAR-versus-REA-L added-value "
-                "ranking because the staged native REA-L reference has no "
-                "shortwave-radiation field."
+                "HICAR six-sample ending-hour mean and native REA-L ending-hour "
+                "ASWDIR_S + ASWDIFD_S versus SwissMetNet gre000h0, restricted "
+                "to exact finite common triplets with observed radiation > 0 W m-2."
+                if args.native_reference_csv is not None else
+                "HICAR six-sample ending-hour mean versus SwissMetNet gre000h0 "
+                "for finite pairs with observed radiation > 0 W m-2. "
+                "The regular REA-L reference lacks a shortwave field."
             ),
-            "statistics": daylight_shortwave.result(),
+            "hicar_statistics": daylight_hicar_shortwave.result(),
+            "rea_l_statistics": daylight_rea_l_shortwave.result(),
         },
         "observation_file": str(args.observations.resolve()),
         "rea_l_reference": str(

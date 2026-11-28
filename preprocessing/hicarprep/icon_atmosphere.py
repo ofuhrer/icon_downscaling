@@ -98,6 +98,21 @@ def grib_step_hours(value: object) -> int:
     return int(rounded)
 
 
+def running_average_end_step(field) -> int:
+    """Require an average over the entire interval since the reference time."""
+    if str(metadata(field, "stepType") or "").lower() != "avg":
+        raise ValueError("GRIB field is not an average")
+    if grib_step_hours(metadata(field, "startStep")) != 0:
+        raise ValueError("GRIB running average must start at step 0")
+    end = metadata(field, "endStep")
+    step = grib_step_hours(metadata(field, "step") if end is None else end)
+    reference = dt.datetime.fromisoformat(grib_time(field, "dataDate", "dataTime"))
+    valid = dt.datetime.fromisoformat(grib_time(field, "validityDate", "validityTime"))
+    if valid - reference != dt.timedelta(hours=step):
+        raise ValueError("GRIB average end step does not match its validity time")
+    return step
+
+
 def field_grid_uuid(field) -> str:
     direct = normalized_uuid(metadata(field, "uuidOfHGrid"))
     if direct:

@@ -864,7 +864,7 @@ def validate_wind_source_reports(
 def shortwave_observation_diagnostics(
     reports: dict[str, tuple[Path, dict]],
 ) -> dict[str, dict]:
-    """Retain the finite daylight HICAR-versus-observation diagnostic by season."""
+    """Retain finite daylight HICAR and REA-L diagnostics by season."""
     required = (
         "model_mean",
         "observation_mean",
@@ -885,44 +885,56 @@ def shortwave_observation_diagnostics(
     output = {}
     for season in SEASONS:
         path, report = reports[season]
-        diagnostic = report.get("hicar_observation_shortwave_daylight_only")
+        diagnostic = report.get("shortwave_observation_daylight_only")
         if not isinstance(diagnostic, dict):
             raise ValueError(f"{path}: daylight shortwave diagnostic is missing")
-        statistics = diagnostic.get("statistics")
-        if not isinstance(statistics, dict):
-            raise ValueError(f"{path}: daylight shortwave statistics are missing")
-        count = nonnegative_count(
-            statistics.get("count"), f"{path}: daylight shortwave count"
-        )
-        if count < 1:
-            raise ValueError(f"{path}: daylight shortwave diagnostic has no finite pairs")
-        retained = {"count": count}
-        for field in required:
-            try:
-                value = float(statistics[field])
-            except (KeyError, TypeError, ValueError) as error:
+        retained_models = {}
+        for model in ("hicar", "rea_l"):
+            statistics = diagnostic.get(f"{model}_statistics")
+            if not isinstance(statistics, dict):
                 raise ValueError(
-                    f"{path}: daylight shortwave {field} is missing or invalid"
-                ) from error
-            if not math.isfinite(value) or (field in nonnegative and value < 0.0):
-                raise ValueError(f"{path}: daylight shortwave {field} is not finite/valid")
-            retained[field] = value
-        correlation = statistics.get("correlation")
-        if correlation is not None:
-            try:
-                correlation = float(correlation)
-            except (TypeError, ValueError) as error:
-                raise ValueError(
-                    f"{path}: daylight shortwave correlation is invalid"
-                ) from error
-            if not math.isfinite(correlation) or not -1.0 <= correlation <= 1.0:
-                raise ValueError(
-                    f"{path}: daylight shortwave correlation is outside [-1, 1]"
+                    f"{path}: daylight shortwave {model} statistics are missing"
                 )
-        retained["correlation"] = correlation
+            count = nonnegative_count(
+                statistics.get("count"), f"{path}: daylight shortwave {model} count"
+            )
+            if count < 1:
+                raise ValueError(
+                    f"{path}: daylight shortwave {model} diagnostic has no finite pairs"
+                )
+            retained = {"count": count}
+            for field in required:
+                try:
+                    value = float(statistics[field])
+                except (KeyError, TypeError, ValueError) as error:
+                    raise ValueError(
+                        f"{path}: daylight shortwave {model} {field} is missing or invalid"
+                    ) from error
+                if not math.isfinite(value) or (field in nonnegative and value < 0.0):
+                    raise ValueError(
+                        f"{path}: daylight shortwave {model} {field} is not finite/valid"
+                    )
+                retained[field] = value
+            correlation = statistics.get("correlation")
+            if correlation is not None:
+                try:
+                    correlation = float(correlation)
+                except (TypeError, ValueError) as error:
+                    raise ValueError(
+                        f"{path}: daylight shortwave {model} correlation is invalid"
+                    ) from error
+                if not math.isfinite(correlation) or not -1.0 <= correlation <= 1.0:
+                    raise ValueError(
+                        f"{path}: daylight shortwave {model} correlation is outside [-1, 1]"
+                    )
+            retained["correlation"] = correlation
+            retained_models[model] = retained
+        if retained_models["hicar"]["count"] != retained_models["rea_l"]["count"]:
+            raise ValueError(f"{path}: daylight shortwave pair counts differ by model")
         output[season] = {
             "interpretation": diagnostic.get("interpretation", ""),
-            "statistics": retained,
+            "hicar_statistics": retained_models["hicar"],
+            "rea_l_statistics": retained_models["rea_l"],
         }
     return output
 
@@ -1647,11 +1659,10 @@ def run(args: argparse.Namespace) -> dict:
         "station_season_row_count": len(rows),
         "metrics": sorted({row["metric"] for row in rows}),
         "wind_decision_readout": wind_decision,
-        "hicar_observation_shortwave_daylight_only": {
+        "shortwave_observation_daylight_only": {
             "interpretation": (
-                "HICAR ending-hour daylight shortwave versus SwissMetNet. Native "
-                "REA-L has no matching staged shortwave field, so this diagnostic "
-                "is excluded from HICAR-versus-REA-L added-value ranking."
+                "HICAR and native REA-L ending-hour global shortwave versus "
+                "SwissMetNet on exact finite common daylight triplets."
             ),
             "events": shortwave_diagnostics,
         },

@@ -15,6 +15,12 @@ REQUIRED_COLUMNS = {
     "valid_time",
     "station_key",
     "precipitation_interval_ref",
+    "global_shortwave_ref_w_m2",
+}
+
+INTERVAL_COLUMNS = {
+    "precipitation_interval_ref",
+    "global_shortwave_ref_w_m2",
 }
 
 
@@ -98,7 +104,7 @@ def merge_days(
                 merged[key] = row
                 continue
             for column in header:
-                if column == "precipitation_interval_ref":
+                if column in INTERVAL_COLUMNS:
                     continue
                 if existing[column] != row[column]:
                     raise ValueError(
@@ -110,6 +116,11 @@ def merge_days(
                     f"{path}: next-day baseline precipitation is not zero for {key}"
                 )
             # Retain the prior day's ending-hour interval at the shared midnight.
+            right_shortwave = float(row["global_shortwave_ref_w_m2"])
+            if not math.isfinite(right_shortwave) or abs(right_shortwave) > 1.0e-12:
+                raise ValueError(
+                    f"{path}: next-day baseline shortwave is not zero for {key}"
+                )
         previous_end = day_end
 
     if previous_end != end or header is None or expected_stations is None:

@@ -615,9 +615,12 @@ def test_full_station_comparison_reports_exact_synthetic_match(tmp_path):
         ]["count"]
         == 2
     )
-    assert payload["hicar_observation_shortwave_daylight_only"]["statistics"][
+    assert payload["shortwave_observation_daylight_only"]["hicar_statistics"][
         "count"
     ] == 2
+    assert payload["shortwave_observation_daylight_only"]["rea_l_statistics"][
+        "count"
+    ] == 0
     assert (
         payload["seasonal_metrics"]["DJF"]["hicar"]["all_sites"][
             "temperature_2m_height_adjusted_k"
@@ -653,3 +656,16 @@ def test_full_station_comparison_reports_exact_synthetic_match(tmp_path):
         "excluded_station_time_count": 0,
         "exclusions": {},
     }
+
+
+def test_revised_mm5_station_humidity_is_converted_from_mixing_ratio(tmp_path):
+    from case_studies.swiss_200m.validation.compare_hicar_rea_l_to_smn import sample_hicar
+
+    path = tmp_path / "humidity.nc"
+    with netCDF4.Dataset(path, "w") as output:
+        for name, size in (("time", 1), ("y", 2), ("x", 2)):
+            output.createDimension(name, size)
+        output.setncattr("physics.sfc", "RevMM5")
+        output.createVariable("hus2m", "f8", ("time", "y", "x"))[:] = 0.02
+        value = sample_hicar(output, "hus2m", 0, np.array([0]), np.array([0]))
+    np.testing.assert_allclose(value, [0.02 / 1.02])

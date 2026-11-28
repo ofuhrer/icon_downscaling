@@ -20,6 +20,7 @@ FIELDS = [
     "source_cell",
     "ta2m_ref",
     "precipitation_interval_ref",
+    "global_shortwave_ref_w_m2",
 ]
 
 
@@ -41,6 +42,9 @@ def write_day(path, start, *, changed_join=False, nonzero_baseline=False):
                         "ta2m_ref": temperature,
                         "precipitation_interval_ref": (
                             1.0 if hour > 0 or nonzero_baseline else 0.0
+                        ),
+                        "global_shortwave_ref_w_m2": (
+                            "0" if hour == 0 else str(float(hour))
                         ),
                     }
                 )
@@ -66,6 +70,7 @@ def test_merge_preserves_prior_day_midnight_precipitation(tmp_path):
         if row["valid_time"] == "2020-01-02T00:00:00Z"
     ]
     assert {float(row["precipitation_interval_ref"]) for row in join} == {1.0}
+    assert {float(row["global_shortwave_ref_w_m2"]) for row in join} == {24.0}
 
 
 def test_merge_rejects_changed_join_state(tmp_path):
