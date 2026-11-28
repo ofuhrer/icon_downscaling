@@ -425,6 +425,7 @@ def test_annual_cleanup_uses_published_config_after_handoff(tmp_path, monkeypatc
 def test_annual_maintenance_schedules_jobs_before_cleanup(tmp_path, monkeypatch) -> None:
     campaign = configured_campaign(tmp_path)
     stages = []
+    monkeypatch.setattr(annual, "WORK", tmp_path)
     monkeypatch.setattr(annual, "backfill_campaign", lambda *args: stages.append("receipts"))
     monkeypatch.setattr(campaign, "prepare_inputs", lambda: stages.append("forcing"))
     monkeypatch.setattr(campaign, "submit_segments", lambda: stages.append("models"))
@@ -438,6 +439,23 @@ def test_annual_maintenance_schedules_jobs_before_cleanup(tmp_path, monkeypatch)
 
     assert annual.maintain(campaign, None, status)
     assert stages == ["receipts", "forcing", "models", "cleanup audit"]
+
+
+def test_annual_maintenance_defers_cleanup_when_receipt_is_missing(tmp_path, monkeypatch) -> None:
+    campaign = configured_campaign(tmp_path)
+    monkeypatch.setattr(annual, "WORK", tmp_path)
+    monkeypatch.setattr(annual, "backfill_campaign", lambda *args: None)
+    monkeypatch.setattr(campaign, "prepare_inputs", lambda: None)
+    monkeypatch.setattr(campaign, "submit_segments", lambda: None)
+    monkeypatch.setattr(annual, "query_active_jobs", lambda: [])
+
+    def unattested_transition(*args, **kwargs):
+        raise CleanupSafetyError("restart transition is not durably attested")
+
+    monkeypatch.setattr(annual, "build_plan", unattested_transition)
+    assert not annual.maintain(campaign, None, {})
+    report = json.loads((tmp_path / "cleanup-blocked.json").read_text())
+    assert report["error"] == "restart transition is not durably attested"
 
 
 def test_full_season_input_lists_are_not_cleanup_eligible(tmp_path: Path) -> None:

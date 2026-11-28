@@ -17,7 +17,7 @@ import numpy as np
 WORK = Path.cwd().resolve()
 SOURCE = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(SOURCE))
-from orchestration.cleanup_campaign_payloads import apply_plan, build_plan, query_active_jobs  # noqa: E402
+from orchestration.cleanup_campaign_payloads import CleanupSafetyError, apply_plan, build_plan, query_active_jobs  # noqa: E402
 from orchestration.rd_campaign import Campaign, WatchControllerLock, source_identity, validate_partition  # noqa: E402
 from orchestration.wind_archive_receipts import file_sha256, wind_archive_inventory  # noqa: E402
 from scripts.evaluate_interpolation_only_wind_control import (  # noqa: E402
@@ -199,6 +199,21 @@ def maintain(campaign, control, status):
     # producer. Refill slots before the station sampling and cleanup pass.
     campaign.prepare_inputs()
     campaign.submit_segments()
+    try:
+        cleaned = cleanup_validated_payloads(campaign, control, status)
+    except CleanupSafetyError as error:
+        atomic_json(WORK / 'cleanup-blocked.json', {
+            'error': str(error),
+            'observed_at': datetime.now(timezone.utc).isoformat(),
+        })
+        print(f'Deferred scratch cleanup ({error})', flush=True)
+        return False
+    if cleaned:
+        (WORK / 'cleanup-blocked.json').unlink(missing_ok=True)
+    return cleaned
+
+
+def cleanup_validated_payloads(campaign, control, status):
     plan = build_plan(campaign, query_active_jobs(), include_archived_wind_output=True)
     if plan['blockers']:
         atomic_json(WORK / 'cleanup-blocked.json', {'blockers': plan['blockers'], 'observed_at': plan['observed_at']})
