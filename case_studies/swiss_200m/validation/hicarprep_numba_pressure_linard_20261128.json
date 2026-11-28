@@ -1,0 +1,67 @@
+{
+  "case": "Swiss 200 m regular forcing, paired hydrostatic pressure benchmark",
+  "forcing_valid_time_utc": "2020-03-01T14:00:00Z",
+  "coordinator_commit": "76c45beb0802b917c58cb0776c55fdd30f279b51",
+  "hicar_pin": "0294a983bcd7077d8f5ca605cce19d2755deed83",
+  "slurm": {
+    "cluster": "linard",
+    "job": 451977,
+    "partition": "postproc",
+    "node": "nid002250",
+    "exclusive": true,
+    "requested_memory_gib": 384,
+    "cpus_per_step": 12,
+    "cpu_binding": "cores",
+    "requested_task_accounting_interval_seconds": 1,
+    "completed_utc": "2026-11-28T18:21:26Z"
+  },
+  "runtime": {
+    "python": "3.11.7",
+    "numpy": "2.4.6",
+    "numba": "0.67.0",
+    "netcdf4": "1.7.4",
+    "column_workers": 12,
+    "rbf_backend": "numba",
+    "rbf_threads": 1,
+    "rbf_cache_prewarmed": true,
+    "pressure_cache_prewarmed": false,
+    "sparse_lbc": false,
+    "publication_clock": "Producer start through the forcing ready marker, before benchmark validation"
+  },
+  "input_sha256": {
+    "native_state": "cdea8726398b4bb4bdf54c1f40d519d7027f70a60b8031a8361d2cdc7b4efff9",
+    "static_domain": "d868757640fce63c77a736370c698afa92325beec6e4ab06f145dbc29f5e8218",
+    "horizontal_weights": "70171a9a869791ab188324d96e49cb50da5a50ed493d1e09629d994b5ceedfb0"
+  },
+  "ordered_steps": [
+    {
+      "slurm_step": "451977.0",
+      "pressure_backend": "python",
+      "publication_seconds": 479,
+      "column_reconstruction_seconds": 286.73,
+      "transform_seconds": 349.21,
+      "slurm_max_rss_kib": 306275844,
+      "full_forcing_validation": "PASS"
+    },
+    {
+      "slurm_step": "451977.1",
+      "pressure_backend": "numba",
+      "publication_seconds": 409,
+      "column_reconstruction_seconds": 222.43,
+      "transform_seconds": 286.41,
+      "slurm_max_rss_kib": 306303260,
+      "full_forcing_validation": "PASS"
+    }
+  ],
+  "comparison": {
+    "encoding": "stored NetCDF values with auto-mask and auto-scale disabled",
+    "stored_variables_including_coordinates": 18,
+    "excluded_variables": 0,
+    "paired_differing_variables": 0,
+    "prior_twelve_worker_job": 451829,
+    "python_vs_prior_differing_variables": 0
+  },
+  "scratch_relative_to_SCRATCH": "icon_hicar/pressure-numba.bA6NFF",
+  "benchmark_script_sha256": "4d30be8266837d53adda0c56600db65a65b43397dc35f695f7b8c50801ed5976",
+  "campaign_pressure_backend": "python"
+}

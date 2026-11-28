@@ -152,6 +152,16 @@ passed full forcing validation and matched all 18 stored variables exactly.
 Peak Slurm RSS was 304,676,020 KiB. The annual configuration uses twelve
 workers within the existing cap of six exclusive producer jobs.
 
+A paired Linard trial on the same March forcing hour compared Python and
+Numba pressure integration with 12 workers on one exclusive CPU node. The
+Numba loop reduced column reconstruction from 286.73 to 222.43 s (22.4%)
+and time to publication from 479 to 409 s (14.6%). Peak Slurm RSS was
+292.09 and 292.11 GiB, respectively. Both arms passed full forcing
+validation and matched all 18 stored variables bitwise, including against
+the earlier 12-worker trial. The campaign continues using Python pressure
+integration. See `hicarprep_numba_pressure_linard_20261128.json` in the
+Swiss validation directory.
+
 The national wind archive retains the full hourly wind profile for Switzerland
 plus 5 km (1.224 million cells), packs winds in 0.01 m/s steps, and keeps the
 six surface diagnostics at six-hour cadence. On the warm winter segment,
