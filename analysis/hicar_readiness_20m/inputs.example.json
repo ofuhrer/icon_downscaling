@@ -12,6 +12,12 @@
       "MAM": "results/footprint_MAM.json",
       "JJA": "results/footprint_JJA.json",
       "SON": "results/footprint_SON.json"
+    },
+    "evaluator_reports": {
+      "DJF": "results/evaluators/DJF.json",
+      "MAM": "results/evaluators/MAM.json",
+      "JJA": "results/evaluators/JJA.json",
+      "SON": "results/evaluators/SON.json"
     }
   }
 }

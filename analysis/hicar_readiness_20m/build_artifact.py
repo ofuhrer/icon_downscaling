@@ -11,6 +11,7 @@ import math
 import os
 from pathlib import Path
 import sqlite3
+import statistics
 from tempfile import NamedTemporaryFile
 
 
@@ -20,24 +21,54 @@ METRICS = {
     "relative_humidity_2m_percent": ("2 m relative humidity", "%"),
     "surface_pressure_height_adjusted_pa": ("Surface pressure, elevation adjusted", "Pa"),
     "precipitation_interval_kg_m2": ("Interval precipitation", "kg m^-2"),
+    "global_shortwave_radiation_w_m2": ("Global shortwave radiation", "W m^-2"),
     "wind_speed_10m_m_s": ("10 m wind speed", "m s^-1"),
     "wind_vector": ("10 m wind vector", "m s^-1"),
+}
+EXTENDED_METRICS = {
+    "snow_height_m": ("Snow height", "m"),
+    "wind_direction": ("10 m wind direction", "degrees"),
+}
+REPORT_METRICS = {**METRICS, **EXTENDED_METRICS}
+SEASON_LABELS = {
+    "DJF": "Winter",
+    "MAM": "Spring",
+    "JJA": "Summer",
+    "SON": "Fall",
 }
 SCALAR_STATS = {
     "temperature_2m_height_adjusted_k",
     "relative_humidity_2m_percent",
     "surface_pressure_height_adjusted_pa",
     "precipitation_interval_kg_m2",
+    "global_shortwave_radiation_w_m2",
 }
 ERROR_ANATOMY_METRICS = SCALAR_STATS | {"wind_speed_10m_m_s"}
+ERROR_ANATOMY_PANELS = (
+    ("temperature", "temperature_2m_height_adjusted_k", "2 m temperature"),
+    ("humidity", "relative_humidity_2m_percent", "2 m relative humidity"),
+    ("pressure", "surface_pressure_height_adjusted_pa", "Surface pressure"),
+    ("precipitation", "precipitation_interval_kg_m2", "Hourly precipitation"),
+    ("shortwave", "global_shortwave_radiation_w_m2", "Global shortwave radiation"),
+    ("snow", "snow_height_m", "Snow height"),
+    ("wind_speed", "wind_speed_10m_m_s", "10 m wind speed"),
+)
 WIND_METRICS = {"wind_speed_10m_m_s", "wind_vector"}
+TERRAIN_CLASS_LABELS = {
+    "valley": "Valley (<−150 m)",
+    "neutral": "Neutral (±150 m)",
+    "ridge": "Ridge (>+150 m)",
+    "terrain_valley_relative_lt_minus_150m": "Valley (<−150 m)",
+    "terrain_neutral_relative_pm_150m": "Neutral (±150 m)",
+    "terrain_ridge_relative_gt_150m": "Ridge (>+150 m)",
+}
 RIDGE_LEAD_STRATA = {
     "terrain_ridge_relative_gt_150m": "Terrain ridge (>150 m relative)",
     "station_elevation_ge_2000m": "Station elevation >=2000 m",
 }
 FINDINGS = ("seasonal_skill", "shortwave", "lead_time", "elevation_wind",
             "footprint_sensitivity", "inputs_and_grid", "restart")
-TITLE = "HICAR 200 m national four-season verification"
+TITLE = "Meteorological quality assessment of 200 m HICAR downscaling"
 SEASON_ORDER = "CASE season WHEN 'DJF' THEN 1 WHEN 'MAM' THEN 2 WHEN 'JJA' THEN 3 ELSE 4 END"
 QUERIES = {
     "seasonal_metrics": f"SELECT * FROM seasonal ORDER BY {SEASON_ORDER}, metric_order",
@@ -91,18 +122,30 @@ def load_evidence(inputs_path):
         relative["footprint_reports"][season], paths["footprint_reports"][season] = resolve(
             files["footprint_reports"][season]
         )
-    required = [path for name, path in paths.items() if name != "footprint_reports"]
+    if set(files["evaluator_reports"]) != set(SEASONS):
+        raise ValueError("evaluator reports must cover DJF, MAM, JJA, and SON")
+    relative["evaluator_reports"], paths["evaluator_reports"] = {}, {}
+    for season in SEASONS:
+        relative["evaluator_reports"][season], paths["evaluator_reports"][season] = resolve(
+            files["evaluator_reports"][season]
+        )
+    required = [path for name, path in paths.items()
+                if name not in {"footprint_reports", "evaluator_reports"}]
     required += list(paths["footprint_reports"].values())
+    required += list(paths["evaluator_reports"].values())
     missing = [str(path) for path in required if not path.is_file()]
     if missing:
         raise ValueError("required real result files are absent:\n- " + "\n- ".join(missing))
 
     evidence = {
         name: read_json(path) for name, path in paths.items()
-        if name not in {"station_season_csv", "footprint_reports"}
+        if name not in {"station_season_csv", "footprint_reports", "evaluator_reports"}
     }
     evidence["footprint_reports"] = {
         season: read_json(paths["footprint_reports"][season]) for season in SEASONS
+    }
+    evidence["evaluator_reports"] = {
+        season: read_json(paths["evaluator_reports"][season]) for season in SEASONS
     }
     with paths["station_season_csv"].open(encoding="utf-8", newline="") as stream:
         evidence["station_rows"] = list(csv.DictReader(stream))
@@ -140,6 +183,9 @@ def load_evidence(inputs_path):
             or not report["sites"]
         ):
             raise ValueError(f"{season} footprint evidence is incomplete or time-mismatched")
+    for season, report in evidence["evaluator_reports"].items():
+        if report.get("event_name") is None or not report.get("site_metrics"):
+            raise ValueError(f"{season} evaluator evidence is incomplete")
     assessment = evidence["reviewed_assessment"]
     if set(assessment["findings"]) != set(FINDINGS):
         raise ValueError("reviewed assessment must contain all report findings")
@@ -233,6 +279,83 @@ def scalar_stats(row, label, prefix):
     }
 
 
+def finite_values(rows, model, field):
+    values = [row[model].get(field) for row in rows]
+    return [float(value) for value in values
+            if isinstance(value, (int, float)) and math.isfinite(value)]
+
+
+def rms(values):
+    return math.sqrt(sum(value * value for value in values) / len(values))
+
+
+def aggregate_evaluator_metric(report, metric):
+    """Create an equal-station seasonal aggregate from evaluator site metrics."""
+    rows = []
+    for site in report["site_metrics"].values():
+        hicar = site.get("hicar", {}).get(metric, {})
+        rea_l = site.get("rea_l", {}).get(metric, {})
+        count = hicar.get("count")
+        if count == rea_l.get("count") and isinstance(count, int) and count >= 20:
+            rows.append({"hicar": hicar, "rea_l": rea_l})
+    if not rows:
+        raise ValueError(f"evaluator metric {metric} has no eligible equal-count stations")
+
+    if metric == "wind_direction":
+        rmse_field = "root_mean_squared_circular_error_degrees"
+        mae_field = "mean_absolute_circular_error_degrees"
+        bias_field = "circular_bias_degrees"
+        centered_field = None
+    else:
+        rmse_field = "root_mean_squared_error"
+        mae_field = "mean_absolute_error"
+        bias_field = "bias"
+        centered_field = "centered_root_mean_squared_error"
+
+    result = {
+        "paired_station_count": len(rows),
+        "pair_count_total": sum(int(row["hicar"]["count"]) for row in rows),
+        "unit": EXTENDED_METRICS[metric][1],
+    }
+    for model in ("hicar", "rea_l"):
+        rmse_values = finite_values(rows, model, rmse_field)
+        mae_values = finite_values(rows, model, mae_field)
+        bias_values = finite_values(rows, model, bias_field)
+        if len(rmse_values) != len(rows) or len(mae_values) != len(rows):
+            raise ValueError(f"{metric}/{model} lacks complete RMSE or MAE evidence")
+        result[f"{model}_rmse"] = rms(rmse_values)
+        result[f"{model}_mae"] = sum(mae_values) / len(mae_values)
+        result[f"{model}_bias"] = sum(bias_values) / len(bias_values)
+        result[f"{model}_rms_station_bias"] = rms(bias_values)
+        if centered_field:
+            centered_values = finite_values(rows, model, centered_field)
+            result[f"{model}_centered_rmse"] = rms(centered_values)
+            correlations = finite_values(rows, model, "correlation")
+            result[f"{model}_correlation"] = (
+                statistics.median(correlations) if correlations else None
+            )
+            ratios = []
+            for row in rows:
+                item = row[model]
+                observation_sd = item.get("observation_standard_deviation")
+                model_sd = item.get("model_standard_deviation")
+                if (
+                    isinstance(observation_sd, (int, float))
+                    and observation_sd > 0.0
+                    and isinstance(model_sd, (int, float))
+                    and math.isfinite(model_sd)
+                ):
+                    ratios.append(float(model_sd) / float(observation_sd))
+            result[f"{model}_standard_deviation_ratio"] = (
+                statistics.median(ratios) if ratios else None
+            )
+        else:
+            result[f"{model}_centered_rmse"] = None
+            result[f"{model}_correlation"] = None
+            result[f"{model}_standard_deviation_ratio"] = None
+    return result
+
+
 def derive_datasets(evidence):
     national = evidence["national_summary"]
     event_pair_count = evaluation_pair_count(national)
@@ -286,7 +409,11 @@ def derive_datasets(evidence):
                 "network_pooled_hicar_rmse": pooled_hicar,
                 "network_pooled_rea_l_rmse": pooled_rea_l,
                 "network_pooled_rmse_delta": pooled_hicar - pooled_rea_l,
-                "network_pooled_normalized_rmse_difference": normalized_difference(pooled_hicar, pooled_rea_l)}
+                "network_pooled_normalized_rmse_difference": normalized_difference(pooled_hicar, pooled_rea_l),
+                "hicar_correlation": row.get("median_station_hicar_correlation"),
+                "rea_l_correlation": row.get("median_station_rea_l_correlation"),
+                "hicar_standard_deviation_ratio": row.get("median_station_hicar_standard_deviation_ratio"),
+                "rea_l_standard_deviation_ratio": row.get("median_station_rea_l_standard_deviation_ratio")}
         if metric in ERROR_ANATOMY_METRICS:
             item.update(scalar_stats(row, f"seasonal {row['season']}/{metric}", "equal_station_mean_"))
         seasonal_sensitivity.append(item)
@@ -300,6 +427,33 @@ def derive_datasets(evidence):
         (season, metric, population) for season in SEASONS for metric in METRICS for population in (0, 1)
     }:
         raise ValueError("seasonal population sensitivity requires national and four-season-intersection summaries")
+
+    extended_seasonal = []
+    for season in SEASONS:
+        for metric in EXTENDED_METRICS:
+            aggregate = aggregate_evaluator_metric(
+                evidence["evaluator_reports"][season], metric
+            )
+            hicar, rea_l = aggregate["hicar_rmse"], aggregate["rea_l_rmse"]
+            extended_seasonal.append({
+                "season": season,
+                "season_label": SEASON_LABELS[season],
+                "metric": metric,
+                "metric_label": EXTENDED_METRICS[metric][0],
+                "unit": EXTENDED_METRICS[metric][1],
+                "metric_order": len(METRICS) + list(EXTENDED_METRICS).index(metric),
+                "paired_station_count": aggregate["paired_station_count"],
+                "pair_count_total": aggregate["pair_count_total"],
+                "hicar_rmse": hicar,
+                "rea_l_rmse": rea_l,
+                "rmse_delta": hicar - rea_l,
+                "normalized_rmse_difference": normalized_difference(hicar, rea_l),
+                **{key: value for key, value in aggregate.items()
+                   if key not in {"paired_station_count", "pair_count_total", "unit"}},
+            })
+
+    for row in seasonal:
+        row["season_label"] = SEASON_LABELS[row["season"]]
 
     lead = []
     for season in SEASONS:
@@ -323,6 +477,7 @@ def derive_datasets(evidence):
             expected = expected_lead_hours
             if len(hours) != len(expected) or set(hours) != expected:
                 raise ValueError(f"{season}/{metric} lead hours must be exactly {sorted(expected)}; got {sorted(hours)}")
+    full_lead = list(lead)
     # Keep the complete-hour validation above, but bound the portable snapshot.
     # Three points per 12-hour segment retain the first post-restart hour,
     # segment midpoint, and endpoint while keeping browser rendering bounded.
@@ -407,13 +562,13 @@ def derive_datasets(evidence):
     for row in station:
         terrain_key = (
             row["season"], row["metric"], "terrain", row["terrain_class"],
-            row["terrain_class"].replace("_", " "),
+            TERRAIN_CLASS_LABELS[row["terrain_class"]],
         )
         groups.setdefault(terrain_key, []).append(row)
         if row["station_elevation_m"] >= 2000.0:
             high_key = (
                 row["season"], row["metric"], "elevation",
-                "station_elevation_ge_2000m", "Station elevation >=2000 m",
+                "station_elevation_ge_2000m", "High elevation (≥2000 m)",
             )
             groups.setdefault(high_key, []).append(row)
     elevation = []
@@ -466,62 +621,434 @@ def derive_datasets(evidence):
     shortwave_summary = []
     shortwave_scores = []
     try:
-        shortwave_events = national["hicar_observation_shortwave_daylight_only"]["events"]
+        shortwave_events = national["shortwave_observation_daylight_only"]["events"]
     except (KeyError, TypeError) as error:
         raise ValueError("national summary lacks daylight shortwave diagnostics") from error
     if set(shortwave_events) != set(SEASONS):
         raise ValueError("daylight shortwave diagnostics must cover all four seasons")
     for season in SEASONS:
-        statistics = shortwave_events[season]["statistics"]
-        observation_sd = float(statistics["observation_standard_deviation"])
-        model_sd = float(statistics["model_standard_deviation"])
+        event = shortwave_events[season]
+        hicar_statistics = event["hicar_statistics"]
+        rea_l_statistics = event["rea_l_statistics"]
+        if int(hicar_statistics["count"]) != int(rea_l_statistics["count"]):
+            raise ValueError(f"{season} daylight shortwave pair counts differ")
+        observation_sd = float(hicar_statistics["observation_standard_deviation"])
         item = {
-            "season": season,
-            "pair_count": int(statistics["count"]),
-            "hicar_mean_w_m2": float(statistics["model_mean"]),
-            "observation_mean_w_m2": float(statistics["observation_mean"]),
-            "bias_w_m2": float(statistics["bias"]),
-            "mae_w_m2": float(statistics["mean_absolute_error"]),
-            "rmse_w_m2": float(statistics["root_mean_squared_error"]),
-            "centered_rmse_w_m2": float(
-                statistics["centered_root_mean_squared_error"]
-            ),
-            "hicar_standard_deviation_w_m2": model_sd,
+            "season": SEASON_LABELS[season],
+            "pair_count": int(hicar_statistics["count"]),
+            "observation_mean_w_m2": float(hicar_statistics["observation_mean"]),
             "observation_standard_deviation_w_m2": observation_sd,
-            "standard_deviation_ratio": (
-                model_sd / observation_sd if observation_sd > 0.0 else None
-            ),
-            "correlation": statistics.get("correlation"),
         }
+        for model, model_statistics in (
+            ("hicar", hicar_statistics), ("rea_l", rea_l_statistics)
+        ):
+            model_sd = float(model_statistics["model_standard_deviation"])
+            item.update({
+                f"{model}_mean_w_m2": float(model_statistics["model_mean"]),
+                f"{model}_bias_w_m2": float(model_statistics["bias"]),
+                f"{model}_mae_w_m2": float(model_statistics["mean_absolute_error"]),
+                f"{model}_rmse_w_m2": float(model_statistics["root_mean_squared_error"]),
+                f"{model}_centered_rmse_w_m2": float(
+                    model_statistics["centered_root_mean_squared_error"]
+                ),
+                f"{model}_standard_deviation_w_m2": model_sd,
+                f"{model}_standard_deviation_ratio": (
+                    model_sd / observation_sd if observation_sd > 0.0 else None
+                ),
+                f"{model}_correlation": model_statistics.get("correlation"),
+            })
         if not all(
             math.isfinite(value)
             for key, value in item.items()
-            if key not in {"season", "correlation", "standard_deviation_ratio"}
+            if key not in {
+                "season", "hicar_correlation", "rea_l_correlation",
+                "hicar_standard_deviation_ratio", "rea_l_standard_deviation_ratio",
+            }
         ):
             raise ValueError(f"{season} daylight shortwave diagnostic is nonfinite")
         shortwave_summary.append(item)
         for score_order, (field, label) in enumerate(
             (("bias_w_m2", "Bias"), ("mae_w_m2", "MAE"), ("rmse_w_m2", "RMSE"))
         ):
-            shortwave_scores.append(
-                {
-                    "season": season,
-                    "score": field,
-                    "score_label": label,
-                    "score_order": score_order,
-                    "value_w_m2": item[field],
-                    "pair_count": item["pair_count"],
-                }
-            )
-    tables = {"seasonal_metrics": "seasonal", "seasonal_population_sensitivity": "seasonal_sensitivity",
-              "lead_metrics": "lead", "ridge_lead_metrics": "ridge_lead", "station_wind": "station",
-              "elevation_counts": "elevation", "footprint_wind": "footprint",
-              "shortwave_summary": "shortwave_summary", "shortwave_scores": "shortwave_scores"}
-    rows = {"seasonal_metrics": seasonal, "seasonal_population_sensitivity": seasonal_sensitivity,
-            "lead_metrics": lead, "ridge_lead_metrics": ridge_lead, "station_wind": station,
-            "elevation_counts": elevation, "footprint_wind": footprint,
-            "shortwave_summary": shortwave_summary, "shortwave_scores": shortwave_scores}
-    return {name: query_rows(tables[name], rows[name], QUERIES[name]) for name in rows}
+            hicar_value = item[f"hicar_{field}"]
+            rea_l_value = item[f"rea_l_{field}"]
+            if field == "bias_w_m2":
+                hicar_error, rea_l_error = abs(hicar_value), abs(rea_l_value)
+            else:
+                hicar_error, rea_l_error = hicar_value, rea_l_value
+            shortwave_scores.append({
+                "season": SEASON_LABELS[season],
+                "season_score_label": f"{label} · {SEASON_LABELS[season]}",
+                "score": field,
+                "score_label": label,
+                "score_order": score_order,
+                "hicar_value_w_m2": hicar_value,
+                "rea_l_value_w_m2": rea_l_value,
+                "improvement": -normalized_difference(hicar_error, rea_l_error),
+                "pair_count": item["pair_count"],
+            })
+    report_seasonal = sorted(
+        seasonal + extended_seasonal,
+        key=lambda row: (SEASONS.index(row["season"]), row["metric_order"]),
+    )
+    rmse_matrix = [
+        {
+            "season": row["season_label"],
+            "metric": row["metric"],
+            "metric_label": row["metric_label"],
+            "unit": row["unit"],
+            "paired_station_count": row["paired_station_count"],
+            "hicar_rmse": row["hicar_rmse"],
+            "rea_l_rmse": row["rea_l_rmse"],
+            "normalized_rmse_difference": row["normalized_rmse_difference"],
+            "improvement": -row["normalized_rmse_difference"],
+            "comparison_label": f"{row['metric_label']} · {row['season_label']}",
+        }
+        for row in report_seasonal
+    ]
+
+    error_scores = []
+    score_fields = (
+        ("RMSE", "hicar_rmse", "rea_l_rmse"),
+        ("MAE", "hicar_mae", "rea_l_mae"),
+        ("RMS station bias", "hicar_rms_station_bias", "rea_l_rms_station_bias"),
+        ("Centered RMSE", "hicar_centered_rmse", "rea_l_centered_rmse"),
+    )
+    anatomy_metrics = {
+        "temperature_2m_height_adjusted_k",
+        "relative_humidity_2m_percent",
+        "surface_pressure_height_adjusted_pa",
+        "precipitation_interval_kg_m2",
+        "global_shortwave_radiation_w_m2",
+        "snow_height_m",
+        "wind_speed_10m_m_s",
+    }
+    for row in report_seasonal:
+        if row["metric"] not in anatomy_metrics:
+            continue
+        for score, hicar_field, rea_l_field in score_fields:
+            hicar, rea_l = row.get(hicar_field), row.get(rea_l_field)
+            if hicar is None or rea_l is None:
+                continue
+            error_scores.append({
+                "season": row["season_label"],
+                "metric": row["metric"],
+                "metric_label": row["metric_label"],
+                "metric_score_label": f"{row['metric_label']} · {score}",
+                "score": score,
+                "unit": row["unit"],
+                "paired_station_count": row["paired_station_count"],
+                "hicar_value": hicar,
+                "rea_l_value": rea_l,
+                "normalized_difference": normalized_difference(hicar, rea_l),
+                "improvement": -normalized_difference(hicar, rea_l),
+                "comparison_label": (
+                    f"{row['metric_label']} · {score} · {row['season_label']}"
+                ),
+            })
+    thermo_metrics = {
+        "temperature_2m_height_adjusted_k",
+        "relative_humidity_2m_percent",
+        "surface_pressure_height_adjusted_pa",
+    }
+    thermodynamic_error_scores = [
+        row for row in error_scores if row["metric"] in thermo_metrics
+    ]
+    surface_error_scores = [
+        row for row in error_scores if row["metric"] not in thermo_metrics
+    ]
+
+    national_rows = {
+        (row["season"], row["metric"]): row
+        for row in national["equal_station_summaries"]
+        if row["subset"] == "national" and row["stratum"] == "all_sites"
+    }
+    structure_rows = []
+    structure_labels = {
+        "temperature_2m_height_adjusted_k": "2 m temperature",
+        "relative_humidity_2m_percent": "2 m relative humidity",
+        "surface_pressure_height_adjusted_pa": "Surface pressure",
+        "precipitation_interval_kg_m2": "Hourly precipitation",
+        "global_shortwave_radiation_w_m2": "Global shortwave radiation",
+        "snow_height_m": "Snow height",
+        "wind_speed_10m_m_s": "10 m wind speed",
+        "u_wind_10m_m_s": "Eastward wind component",
+        "v_wind_10m_m_s": "Northward wind component",
+    }
+    extended_lookup = {
+        (row["season"], row["metric"]): row for row in extended_seasonal
+    }
+    for season in SEASONS:
+        for metric, metric_label in structure_labels.items():
+            if metric == "snow_height_m":
+                row = extended_lookup[(season, metric)]
+                hicar_correlation = row.get("hicar_correlation")
+                rea_l_correlation = row.get("rea_l_correlation")
+                hicar_ratio = row.get("hicar_standard_deviation_ratio")
+                rea_l_ratio = row.get("rea_l_standard_deviation_ratio")
+                station_count = row["paired_station_count"]
+            else:
+                row = national_rows[(season, metric)]
+                hicar_correlation = row.get("median_station_hicar_correlation")
+                rea_l_correlation = row.get("median_station_rea_l_correlation")
+                hicar_ratio = row.get("median_station_hicar_standard_deviation_ratio")
+                rea_l_ratio = row.get("median_station_rea_l_standard_deviation_ratio")
+                station_count = int(row["paired_station_count"])
+            if hicar_correlation is not None and rea_l_correlation is not None:
+                structure_rows.append({
+                    "diagnostic": "Correlation advantage",
+                    "season": SEASON_LABELS[season],
+                    "metric": metric_label,
+                    "paired_station_count": station_count,
+                    "hicar_value": float(hicar_correlation),
+                    "rea_l_value": float(rea_l_correlation),
+                    "advantage": float(hicar_correlation) - float(rea_l_correlation),
+                    "improvement": float(hicar_correlation) - float(rea_l_correlation),
+                    "comparison_label": f"{metric_label} · {SEASON_LABELS[season]}",
+                })
+            if hicar_ratio is not None and rea_l_ratio is not None:
+                structure_rows.append({
+                    "diagnostic": "Variability-distance advantage",
+                    "season": SEASON_LABELS[season],
+                    "metric": metric_label,
+                    "paired_station_count": station_count,
+                    "hicar_value": float(hicar_ratio),
+                    "rea_l_value": float(rea_l_ratio),
+                    "advantage": abs(float(hicar_ratio) - 1.0) - abs(float(rea_l_ratio) - 1.0),
+                    "improvement": abs(float(rea_l_ratio) - 1.0) - abs(float(hicar_ratio) - 1.0),
+                    "comparison_label": f"{metric_label} · {SEASON_LABELS[season]}",
+                })
+    correlation_skill = [
+        row for row in structure_rows if row["diagnostic"] == "Correlation advantage"
+    ]
+    variability_skill = [
+        row for row in structure_rows
+        if row["diagnostic"] == "Variability-distance advantage"
+    ]
+
+    rmse_by_metric = {}
+    for metric, (label, unit) in REPORT_METRICS.items():
+        rows = []
+        for row in report_seasonal:
+            if row["metric"] != metric:
+                continue
+            for model, value in (
+                ("HICAR", row["hicar_rmse"]),
+                ("REA-L-CH1", row["rea_l_rmse"]),
+            ):
+                rows.append({
+                    "season": row["season_label"],
+                    "model": model,
+                    "rmse": value,
+                    "paired_station_count": row["paired_station_count"],
+                    "metric_label": label,
+                    "unit": unit,
+                })
+        rmse_by_metric[f"rmse_{metric}"] = rows
+
+    quantity_labels = (
+        ("2 m hourly-mean temperature", True, True),
+        ("2 m hourly-minimum temperature", False, False),
+        ("2 m hourly-maximum temperature", False, False),
+        ("2 m relative humidity", True, True),
+        ("Station pressure", True, True),
+        ("Hourly precipitation", True, True),
+        ("10 m wind speed", True, True),
+        ("10 m wind direction / vector", True, True),
+        ("Global shortwave radiation", True, True),
+        ("Snow height", True, True),
+    )
+    quantity_coverage = [
+        {
+            "quantity": quantity,
+            "hicar": "✓" if hicar_available else "✕",
+            "rea_l": "✓" if rea_l_available else "✕",
+            "status": (
+                "Compared with SwissMetNet"
+                if hicar_available and rea_l_available
+                else "Not evaluated with a matching hourly model definition"
+            ),
+        }
+        for quantity, hicar_available, rea_l_available in quantity_labels
+    ]
+
+    restart_continuity = []
+    for season in SEASONS:
+        for metric, (metric_label, _unit) in METRICS.items():
+            rows = [
+                row for row in full_lead
+                if row["season"] == season and row["metric"] == metric
+            ]
+            first_after = [
+                row["normalized_rmse_difference"] for row in rows
+                if row["lead_hour"] > 1 and (row["lead_hour"] - 1) % 12 == 0
+            ]
+            interior = [
+                row["normalized_rmse_difference"] for row in rows
+                if (row["lead_hour"] - 1) % 12 != 0
+            ]
+            restart_continuity.append({
+                "season": SEASON_LABELS[season],
+                "metric": metric_label,
+                "first_post_restart_median": statistics.median(first_after),
+                "within_segment_median": statistics.median(interior),
+                "restart_shift": statistics.median(first_after) - statistics.median(interior),
+                "improvement": statistics.median(interior) - statistics.median(first_after),
+                "comparison_label": f"{metric_label} · {SEASON_LABELS[season]}",
+                "restart_boundary_count": len(first_after),
+            })
+
+    terrain_wind = [{
+        **row,
+        "season": SEASON_LABELS[row["season"]],
+        "metric_stratum": f"{row['metric_label']} · {row['stratum_label']}",
+        "improvement": -row["normalized_rmse_difference"],
+        "comparison_label": (
+            f"{row['metric_label']} · {row['stratum_label']} · "
+            f"{SEASON_LABELS[row['season']]}"
+        ),
+    } for row in elevation]
+    setup_summary = [{
+        "horizontal_resolution_m": int(evidence["campaign_evidence"]["domain"]["horizontal_spacing_m"]),
+        "seasonal_event_count": len(SEASONS),
+        "hours_per_event": int(evidence["campaign_evidence"]["seasonal_campaign"]["events"][0]["integrated_hours"]),
+        "spinup_hours": 24,
+        "evaluated_hours_per_event": event_pair_count,
+        "station_union_count": int(national["coverage"]["station_key_union_count"]),
+    }]
+    shortwave_structure = []
+    for row in shortwave_summary:
+        for model, model_label in (("hicar", "HICAR"), ("rea_l", "REA-L-CH1")):
+            for diagnostic, field in (
+                ("Correlation", "correlation"),
+                ("Standard-deviation ratio", "standard_deviation_ratio"),
+            ):
+                value = row[f"{model}_{field}"]
+                if value is not None:
+                    shortwave_structure.append({
+                        "season": row["season"],
+                        "model_diagnostic": f"{model_label} · {diagnostic}",
+                        "model": model_label,
+                        "diagnostic": diagnostic,
+                        "value": value,
+                        "pair_count": row["pair_count"],
+                    })
+
+    def skill_components(row):
+        value = float(row["improvement"])
+        return {
+            **row,
+            "skill_direction": (
+                "positive" if value > 0.0
+                else "negative" if value < 0.0
+                else "neutral"
+            ),
+            "improvement_positive": value if value > 0.0 else None,
+            "improvement_neutral": value if value == 0.0 else None,
+            "improvement_negative": value if value < 0.0 else None,
+        }
+
+    elevation_bins = (
+        ("Below 500 m", float("-inf"), 500.0),
+        ("500–1000 m", 500.0, 1000.0),
+        ("1000–1500 m", 1000.0, 1500.0),
+        ("1500–2000 m", 1500.0, 2000.0),
+        ("2000–3000 m", 2000.0, 3000.0),
+        ("At least 3000 m", 3000.0, float("inf")),
+    )
+
+    def station_elevation_skill(metric):
+        rows = []
+        for season in SEASONS:
+            seasonal_rows = [
+                row for row in station
+                if row["season"] == season and row["metric"] == metric
+            ]
+            for bin_label, lower, upper in elevation_bins:
+                selected = [
+                    row for row in seasonal_rows
+                    if lower <= row["station_elevation_m"] < upper
+                ]
+                if not selected:
+                    continue
+                improvements = [
+                    -row["normalized_rmse_difference"] for row in selected
+                ]
+                rows.append(skill_components({
+                    "season": SEASON_LABELS[season],
+                    "elevation_bin": bin_label,
+                    "station_count": len(selected),
+                    "improvement": statistics.median(improvements),
+                    "comparison_label": f"{bin_label} · {SEASON_LABELS[season]}",
+                }))
+        return rows
+
+    datasets = {
+        # Retain the compact analysis datasets used by the reproducible notebook.
+        # They are not exposed as table surfaces in the delivered report.
+        "seasonal_metrics": seasonal,
+        "lead_metrics": lead,
+        "ridge_lead_metrics": ridge_lead,
+        "station_wind": station,
+        "elevation_counts": elevation,
+        "setup_summary": setup_summary,
+        "quantity_coverage": quantity_coverage,
+        "station_wind_speed": station_elevation_skill("wind_speed_10m_m_s"),
+        "station_wind_vector": station_elevation_skill("wind_vector"),
+        "footprint_wind": [
+            {**row, "season": SEASON_LABELS[row["season"]]} for row in footprint
+        ],
+        "shortwave_summary": shortwave_summary,
+        "shortwave_structure": shortwave_structure,
+        "shortwave_scores": [skill_components(row) for row in shortwave_scores],
+        "seasonal_population_sensitivity": seasonal_sensitivity,
+    }
+    for season in SEASONS:
+        season_label = SEASON_LABELS[season]
+        season_key = season.lower()
+        datasets[f"rmse_skill_{season_key}"] = [
+            skill_components({**row, "panel_label": row["metric_label"]})
+            for row in rmse_matrix
+            if row["season"] == season_label
+        ]
+        datasets[f"correlation_skill_{season_key}"] = [
+            skill_components({**row, "panel_label": row["metric"]})
+            for row in correlation_skill
+            if row["season"] == season_label
+        ]
+        datasets[f"variability_skill_{season_key}"] = [
+            skill_components({**row, "panel_label": row["metric"]})
+            for row in variability_skill
+            if row["season"] == season_label
+        ]
+        datasets[f"terrain_wind_{season_key}"] = [
+            skill_components({**row, "panel_label": row["metric_stratum"]})
+            for row in terrain_wind
+            if row["season"] == season_label
+        ]
+        datasets[f"restart_continuity_{season_key}"] = [
+            skill_components({**row, "panel_label": row["metric"]})
+            for row in restart_continuity
+            if row["season"] == season_label
+        ]
+    error_rows = thermodynamic_error_scores + surface_error_scores
+    for panel_key, metric, _label in ERROR_ANATOMY_PANELS:
+        metric_rows = [row for row in error_rows if row["metric"] == metric]
+        datasets[f"error_rmse_{panel_key}"] = [
+            skill_components({
+                **row,
+                "panel_label": f"{row['season'].split(' ')[0]} · {row['score']}",
+            })
+            for row in metric_rows
+            if row["score"] != "MAE"
+        ]
+        datasets[f"error_mae_{panel_key}"] = [
+            skill_components({**row, "panel_label": row["season"]})
+            for row in metric_rows
+            if row["score"] == "MAE"
+        ]
+    datasets.update(rmse_by_metric)
+    return datasets
 
 
 def source(evidence, source_id, key, label, season=None):
@@ -532,7 +1059,7 @@ def source(evidence, source_id, key, label, season=None):
                       "language": path.suffix.lstrip("."), "description": "Reviewed local result file."}}
 
 
-def build_artifact(evidence):
+def _build_legacy_artifact(evidence):
     datasets, assessment = derive_datasets(evidence), evidence["reviewed_assessment"]
     sources = [
         source(evidence, "campaign_file", "campaign_evidence", "Campaign evidence"),
@@ -542,7 +1069,8 @@ def build_artifact(evidence):
         source(evidence, "station_file", "station_season_csv", "Station-season metrics"),
         source(evidence, "assessment_file", "reviewed_assessment", "Analyst-authored assessment"),
     ] + [source(evidence, f"footprint_{season.lower()}_file", "footprint_reports",
-                f"{season} footprint diagnostic", season) for season in SEASONS]
+                f"{SEASON_LABELS[season]} event footprint diagnostic", season)
+         for season in SEASONS]
     used = {
         "seasonal_metrics": ["national_summary.json#equal_station_summaries"],
         "seasonal_population_sensitivity": ["national_summary.json#equal_station_summaries"],
@@ -551,8 +1079,9 @@ def build_artifact(evidence):
         "station_wind": ["station_season_metrics.csv"],
         "elevation_counts": ["station_season_metrics.csv"],
         "footprint_wind": [f"footprint_{season}.json#sites" for season in SEASONS],
-        "shortwave_summary": ["national_summary.json#hicar_observation_shortwave_daylight_only"],
-        "shortwave_scores": ["national_summary.json#hicar_observation_shortwave_daylight_only"],
+        "shortwave_summary": ["national_summary.json#shortwave_observation_daylight_only"],
+        "shortwave_structure": ["national_summary.json#shortwave_observation_daylight_only"],
+        "shortwave_scores": ["national_summary.json#shortwave_observation_daylight_only"],
     }
     for name in datasets:
         sources.append({"id": f"{name}_query", "label": name.replace("_", " ").title(),
@@ -576,7 +1105,7 @@ def build_artifact(evidence):
 
     charts = [
         {"id": "seasonal_metrics", "title": "Seasonal equal-station network RMSE difference",
-         "subtitle": "sqrt(mean station MSE); normalized HICAR - REA-L difference, negative favors HICAR",
+         "subtitle": "sqrt(mean station MSE); signed improvement is positive for HICAR and negative for REA-L-CH1",
          "type": "bar", "dataset": "seasonal_metrics", "sourceId": "seasonal_metrics_query",
          "encodings": {"x": encoding("season", "Season", "ordinal"),
              "y": encoding("normalized_rmse_difference", "Normalized RMSE difference"),
@@ -702,7 +1231,7 @@ def build_artifact(evidence):
              ("nearest_rmse_m_s", "Nearest RMSE"),
              ("footprint_mean_rmse_m_s", "Footprint mean RMSE"))},
         {"id": "shortwave_table", "title": "Daylight global-shortwave diagnostic",
-         "subtitle": "HICAR versus SwissMetNet; no comparable staged native REA-L shortwave field",
+         "subtitle": "HICAR and REA-L-CH1 versus SwissMetNet on exact common triplets",
          "dataset": "shortwave_summary", "sourceId": "shortwave_summary_query", "density": "spacious",
          "defaultSort": {"field": "season", "direction": "asc"},
          "columns": columns(("season", "Season"), ("pair_count", "Daylight pairs"),
@@ -759,6 +1288,540 @@ def build_artifact(evidence):
         "accessIssues": []}, "sources": sources}
 
 
+def build_artifact(evidence):
+    """Build a graphics-first meteorological quality assessment."""
+    analysis_datasets = derive_datasets(evidence)
+    notebook_only_datasets = {
+        "seasonal_metrics",
+        "lead_metrics",
+        "ridge_lead_metrics",
+        "station_wind",
+        "elevation_counts",
+        "setup_summary",
+        "station_wind_speed",
+        "station_wind_vector",
+        "seasonal_population_sensitivity",
+    }
+    datasets = {
+        name: rows
+        for name, rows in analysis_datasets.items()
+        if name not in notebook_only_datasets
+    }
+    if len(datasets) > 50:
+        raise ValueError(
+            f"portable report snapshot exceeds the 50-dataset bound: {len(datasets)}"
+        )
+    assessment = evidence["reviewed_assessment"]
+    sources = [
+        source(evidence, "campaign_file", "campaign_evidence", "Campaign evidence"),
+        source(evidence, "geometry_file", "geometry_validation", "Geometry validation"),
+        source(evidence, "restart_file", "restart_transition_audit", "Restart transition audit"),
+        source(evidence, "national_file", "national_summary", "National station summary"),
+        source(evidence, "station_file", "station_season_csv", "Station-season metrics"),
+        source(evidence, "assessment_file", "reviewed_assessment", "Analyst-authored assessment"),
+    ]
+    sources += [
+        source(evidence, f"footprint_{season.lower()}_file", "footprint_reports",
+               f"{SEASON_LABELS[season]} event footprint diagnostic", season)
+        for season in SEASONS
+    ]
+    sources += [
+        source(evidence, f"evaluator_{season.lower()}_file", "evaluator_reports",
+               f"{SEASON_LABELS[season]} event station evaluator", season)
+        for season in SEASONS
+    ]
+    dataset_inputs = {
+        "seasonal_metrics": ["national_summary.json#equal_station_summaries"],
+        "lead_metrics": ["national_summary.json#lead_hour_tables"],
+        "ridge_lead_metrics": ["national_summary.json#lead_hour_tables"],
+        "station_wind": ["station_season_metrics.csv"],
+        "elevation_counts": ["station_season_metrics.csv"],
+        "setup_summary": ["campaign_evidence.json"],
+        "quantity_coverage": ["SwissMetNet observation inventory", "evaluator_*.json"],
+        "station_wind_speed": ["station_season_metrics.csv"],
+        "station_wind_vector": ["station_season_metrics.csv"],
+        "footprint_wind": ["footprint_*.json#sites"],
+        "shortwave_summary": ["national_summary.json#shortwave_observation_daylight_only"],
+        "shortwave_structure": ["national_summary.json#shortwave_observation_daylight_only"],
+        "shortwave_scores": ["national_summary.json#shortwave_observation_daylight_only"],
+        "seasonal_population_sensitivity": ["national_summary.json#equal_station_summaries"],
+    }
+    for season in SEASONS:
+        season_key = season.lower()
+        dataset_inputs[f"rmse_skill_{season_key}"] = [
+            "national_summary.json#equal_station_summaries",
+            "evaluator_*.json#site_metrics",
+        ]
+        dataset_inputs[f"correlation_skill_{season_key}"] = [
+            "national_summary.json#equal_station_summaries",
+            "evaluator_*.json#site_metrics",
+        ]
+        dataset_inputs[f"variability_skill_{season_key}"] = [
+            "national_summary.json#equal_station_summaries",
+            "evaluator_*.json#site_metrics",
+        ]
+        dataset_inputs[f"terrain_wind_{season_key}"] = [
+            "station_season_metrics.csv"
+        ]
+        dataset_inputs[f"restart_continuity_{season_key}"] = [
+            "national_summary.json#lead_hour_tables"
+        ]
+    for panel_key, metric, _label in ERROR_ANATOMY_PANELS:
+        inputs = (
+            ["evaluator_*.json#site_metrics"]
+            if metric in EXTENDED_METRICS
+            else ["national_summary.json#equal_station_summaries"]
+        )
+        dataset_inputs[f"error_rmse_{panel_key}"] = inputs
+        dataset_inputs[f"error_mae_{panel_key}"] = inputs
+    for metric in REPORT_METRICS:
+        dataset_inputs[f"rmse_{metric}"] = (
+            ["evaluator_*.json#site_metrics"]
+            if metric in EXTENDED_METRICS
+            else ["national_summary.json#equal_station_summaries"]
+        )
+    for name in datasets:
+        source_label = name.replace("_", " ").title()
+        for season, event_label in SEASON_LABELS.items():
+            source_label = source_label.replace(
+                season.title(), f"{event_label} Event"
+            )
+        sources.append({
+            "id": f"{name}_query",
+            "label": source_label,
+            "path": "build_artifact.py",
+            "query": {
+                "engine": "snapshot",
+                "language": "sql",
+                "sql": f"SELECT * FROM {name}",
+                "description": "Select the deterministic graphics-ready snapshot relation produced from reviewed station evidence.",
+                "tables_used": dataset_inputs[name],
+            },
+        })
+
+    def encoding(field, label, kind="quantitative", unit=None):
+        value = {"field": field, "type": kind, "label": label}
+        if unit:
+            value["unit"] = unit
+        return value
+
+    visual_surface = {
+        "viewMode": "visualization",
+        "showControls": False,
+        "interactiveLegend": True,
+    }
+
+    def comparison_chart(chart_id, title, subtitle, dataset, unit):
+        return {
+            "id": chart_id,
+            "title": title,
+            "subtitle": f"{subtitle}; RMSE unit: {unit}",
+            "type": "bar",
+            "intent": "comparison",
+            "question": f"How do HICAR and REA-L-CH1 compare for {title.lower()}?",
+            "rationale": "Grouped seasonal bars preserve native units and make the model baseline explicit.",
+            "comparisonContext": {
+                "baseline": "REA-L-CH1",
+                "grain": "equal-station seasonal network",
+                "unit": unit,
+            },
+            "dataset": dataset,
+            "sourceId": f"{dataset}_query",
+            "encodings": {
+                "x": encoding("season", "Eight-day event", "ordinal"),
+                "y": encoding(
+                    "rmse", f"Equal-station network RMSE ({unit})", unit=unit
+                ),
+                "color": encoding("model", "Model", "nominal"),
+                "tooltip": [
+                    encoding("paired_station_count", "Paired stations"),
+                ],
+            },
+            "labels": {"values": "auto"},
+            "legend": {"position": "bottom", "sort": "spec", "title": "Model"},
+            "settings": {
+                "categoryLabelPolicy": "wrap",
+                "groupMode": "grouped",
+                "showValues": True,
+                "sort": "none",
+            },
+            "palette": {"kind": "categorical"},
+            "layout": "full",
+            "surface": visual_surface,
+        }
+
+    def skill_bar_chart(chart_id, title, subtitle, dataset, category_field,
+                        category_label, value_field="improvement"):
+        if value_field != "improvement":
+            raise ValueError("signed skill charts require the canonical improvement field")
+        return {
+            "id": chart_id,
+            "title": title,
+            "subtitle": (
+                f"{subtitle}. Positive/green = HICAR improvement; zero = neutral; "
+                "negative/red = HICAR degradation; neutral has no colored fill, and the signed axis shows the full value range"
+            ),
+            "type": "horizontalBar",
+            "intent": "comparison",
+            "question": f"Where does HICAR improve or degrade in {title.lower()}?",
+            "rationale": (
+                "A signed horizontal bar chart provides an explicit numeric scale, "
+                "keeps long meteorological labels readable, and applies one "
+                "green-neutral-red convention throughout the report."
+            ),
+            "comparisonContext": {
+                "baseline": "REA-L-CH1",
+                "normalization": "positive values favor HICAR",
+                "grain": "equal-station seasonal comparison",
+            },
+            "dataset": dataset,
+            "sourceId": f"{dataset}_query",
+            "encodings": {
+                "x": encoding(category_field, category_label, "ordinal"),
+                "y": encoding(
+                    "improvement",
+                    "HICAR improvement relative to REA-L-CH1",
+                ),
+                "tooltip": [
+                    encoding("skill_direction", "Result", "nominal"),
+                ],
+            },
+            "labels": {"values": "auto"},
+            "legend": {
+                "position": "bottom",
+                "sort": "spec",
+                "title": "Comparison with REA-L-CH1",
+            },
+            "settings": {
+                "categoryLabelPolicy": "wrap",
+                "showValues": True,
+                "sort": "none",
+            },
+            "palette": {"kind": "diverging", "midpoint": 0},
+            "referenceLines": [{
+                "axis": "x", "value": 0, "label": "Neutral",
+                "color": "neutral", "lineStyle": "solid",
+            }],
+            "layout": "full",
+            "surface": visual_surface,
+        }
+
+    seasonal_rmse_charts = [
+        skill_bar_chart(
+            f"rmse_skill_{season.lower()}",
+            f"RMSE skill — {SEASON_LABELS[season]}",
+            "Normalized improvement = (REA-L RMSE - HICAR RMSE)/(HICAR RMSE + REA-L RMSE)",
+            f"rmse_skill_{season.lower()}",
+            "panel_label",
+            "Meteorological quantity",
+        )
+        for season in SEASONS
+    ]
+    error_rmse_charts = [
+        skill_bar_chart(
+            f"error_rmse_{panel_key}",
+            f"{label}: RMSE anatomy relative to REA-L-CH1",
+            "Each eight-day event shows total RMSE, RMS station bias, and centered RMSE",
+            f"error_rmse_{panel_key}",
+            "panel_label",
+            "Eight-day event and RMSE component",
+        )
+        for panel_key, _metric, label in ERROR_ANATOMY_PANELS
+    ]
+    error_mae_charts = [
+        skill_bar_chart(
+            f"error_mae_{panel_key}",
+            f"{label}: MAE relative to REA-L-CH1",
+            "Mean absolute error is shown separately from the RMSE-based diagnostics",
+            f"error_mae_{panel_key}",
+            "panel_label",
+            "Eight-day event",
+        )
+        for panel_key, _metric, label in ERROR_ANATOMY_PANELS
+    ]
+    thermodynamic_rmse_charts = error_rmse_charts[:3]
+    thermodynamic_mae_charts = error_mae_charts[:3]
+    surface_rmse_charts = error_rmse_charts[3:]
+    surface_mae_charts = error_mae_charts[3:]
+    correlation_charts = [
+        skill_bar_chart(
+            f"correlation_skill_{season.lower()}",
+            f"Temporal-correlation skill — {SEASON_LABELS[season]}",
+            "Improvement = HICAR median station correlation minus REA-L-CH1",
+            f"correlation_skill_{season.lower()}",
+            "panel_label",
+            "Meteorological quantity",
+        )
+        for season in SEASONS
+    ]
+    variability_charts = [
+        skill_bar_chart(
+            f"variability_skill_{season.lower()}",
+            f"Observed-variability skill — {SEASON_LABELS[season]}",
+            "Improvement is the reduction in absolute distance of the model/observed standard-deviation ratio from 1",
+            f"variability_skill_{season.lower()}",
+            "panel_label",
+            "Meteorological quantity",
+        )
+        for season in SEASONS
+    ]
+    terrain_charts = [
+        skill_bar_chart(
+            f"terrain_wind_{season.lower()}",
+            f"Wind skill by terrain group — {SEASON_LABELS[season]}",
+            "Normalized RMSE improvement for each equal-station terrain or high-elevation group",
+            f"terrain_wind_{season.lower()}",
+            "panel_label",
+            "Wind quantity and station group",
+        )
+        for season in SEASONS
+    ]
+    restart_charts = [
+        skill_bar_chart(
+            f"restart_continuity_{season.lower()}",
+            f"Skill shift at restart transitions — {SEASON_LABELS[season]}",
+            "Within-segment median skill minus first-post-restart median skill; values near zero indicate no broad jump",
+            f"restart_continuity_{season.lower()}",
+            "panel_label",
+            "Meteorological quantity",
+        )
+        for season in SEASONS
+    ]
+
+    charts = [
+        *seasonal_rmse_charts,
+        comparison_chart(
+            "temperature_rmse", "2 m temperature RMSE", "Height-adjusted hourly means; lower is better",
+            "rmse_temperature_2m_height_adjusted_k", "K",
+        ),
+        comparison_chart(
+            "humidity_rmse", "2 m relative-humidity RMSE", "Hourly means; lower is better",
+            "rmse_relative_humidity_2m_percent", "%",
+        ),
+        comparison_chart(
+            "pressure_rmse", "Surface-pressure RMSE", "Elevation-adjusted station pressure; lower is better",
+            "rmse_surface_pressure_height_adjusted_pa", "Pa",
+        ),
+        *thermodynamic_rmse_charts,
+        *thermodynamic_mae_charts,
+        comparison_chart(
+            "precipitation_rmse", "Hourly-precipitation RMSE", "Ending-hour accumulation; lower is better",
+            "rmse_precipitation_interval_kg_m2", "kg m^-2 h^-1",
+        ),
+        comparison_chart(
+            "shortwave_rmse", "Global-shortwave RMSE", "Ending-hour mean of direct plus diffuse surface shortwave; lower is better",
+            "rmse_global_shortwave_radiation_w_m2", "W m^-2",
+        ),
+        comparison_chart(
+            "snow_rmse", "Snow-height RMSE", "31 snow-reporting stations; lower is better",
+            "rmse_snow_height_m", "m",
+        ),
+        *surface_rmse_charts,
+        *surface_mae_charts,
+        comparison_chart(
+            "wind_speed_rmse", "10 m wind-speed RMSE", "Scalar hourly wind speed; lower is better",
+            "rmse_wind_speed_10m_m_s", "m s^-1",
+        ),
+        comparison_chart(
+            "wind_vector_rmse", "10 m wind-vector RMSE", "Earth-relative vector error; lower is better",
+            "rmse_wind_vector", "m s^-1",
+        ),
+        comparison_chart(
+            "wind_direction_rmse", "10 m wind-direction RMSE", "Circular error, evaluated only when observed speed is at least 2.5 m s^-1; lower is better",
+            "rmse_wind_direction", "degrees",
+        ),
+        *correlation_charts,
+        *variability_charts,
+        skill_bar_chart(
+            "shortwave_scores",
+            "Daylight global-shortwave skill relative to REA-L-CH1",
+            "Normalized improvement in absolute bias, MAE, and RMSE on the same finite daylight station-hours",
+            "shortwave_scores", "season_score_label", "Score and season",
+        ),
+        {
+            "id": "shortwave_structure",
+            "title": "Daylight shortwave timing and variability",
+            "subtitle": "Correlation and model/observed standard-deviation ratio for HICAR and REA-L-CH1; values closer to 1 are better",
+            "type": "line",
+            "intent": "comparison",
+            "question": "How do HICAR and REA-L-CH1 reproduce observed shortwave timing and variability?",
+            "rationale": "Both unitless diagnostics share an ideal value of one and are shown across ordered seasons.",
+            "dataset": "shortwave_structure",
+            "sourceId": "shortwave_structure_query",
+            "encodings": {
+                "x": encoding("season", "Eight-day event", "ordinal"),
+                "y": encoding("value", "Unitless score (ideal = 1)"),
+                "color": encoding("model_diagnostic", "Model and diagnostic", "nominal"),
+                "tooltip": [encoding("pair_count", "Daylight station-hour pairs")],
+            },
+            "settings": {"showPoints": "always", "showValues": True, "sort": "none"},
+            "labels": {"values": "all"},
+            "legend": {"position": "bottom", "sort": "spec"},
+            "palette": {"kind": "identity"},
+            "referenceLines": [{"axis": "y", "value": 1, "label": "Ideal", "color": "neutral", "lineStyle": "dashed"}],
+            "layout": "full",
+            "surface": visual_surface,
+        },
+        *terrain_charts,
+        {
+            "id": "footprint_wind",
+            "title": "Effect of neighborhood averaging on vector-wind RMSE",
+            "subtitle": "Each point is one selected station-season at 400 m or 1 km radius; negative values mean the neighborhood average lowers RMSE",
+            "type": "scatter",
+            "intent": "relationship",
+            "question": "Would neighborhood averaging materially change the point-station wind conclusion?",
+            "rationale": "Plotting the RMSE change against the original nearest-cell error makes the zero-effect reference explicit.",
+            "dataset": "footprint_wind",
+            "sourceId": "footprint_wind_query",
+            "encodings": {
+                "x": encoding("nearest_rmse_m_s", "Nearest-cell vector RMSE", unit="m s^-1"),
+                "y": encoding("footprint_minus_nearest_rmse_m_s", "Neighborhood minus nearest-cell RMSE", unit="m s^-1"),
+                "color": encoding("radius_km", "Neighborhood radius (km)", "nominal"),
+                "tooltip": [
+                    encoding("season", "Season", "nominal"),
+                    encoding("site_key", "Station", "text"),
+                    encoding("pair_count", "Paired hours"),
+                    encoding("terrain_relative_elevation_m", "Terrain-relative elevation", unit="m"),
+                ],
+            },
+            "palette": {"kind": "categorical"},
+            "referenceLines": [{"axis": "y", "value": 0, "label": "No neighborhood effect", "color": "neutral"}],
+            "layout": "full",
+            "surface": visual_surface,
+        },
+        *restart_charts,
+    ]
+
+    cards = []
+    tables = [{
+        "id": "quantity_coverage",
+        "title": "SwissMetNet quantities included in the assessment",
+        "subtitle": "✓ = evaluated against SwissMetNet; ✕ = no matching hourly model definition",
+        "dataset": "quantity_coverage",
+        "sourceId": "quantity_coverage_query",
+        "density": "spacious",
+        "defaultSort": {"field": "quantity", "direction": "asc"},
+        "columns": [
+            {"field": "quantity", "label": "SwissMetNet quantity"},
+            {"field": "hicar", "label": "HICAR"},
+            {"field": "rea_l", "label": "REA-L-CH1"},
+            {"field": "status", "label": "Assessment status"},
+        ],
+    }]
+
+    def finding(name, source_id=None):
+        item = assessment["findings"][name]
+        block = {"id": f"finding_{name}", "type": "markdown",
+                 "body": f"## {item['heading']}\n\n{item['body']}"}
+        if source_id:
+            block["sourceId"] = source_id
+        return block
+
+    method = evidence["national_summary"]["method"]
+    coverage = evidence["national_summary"]["coverage"]
+
+    def bullets(values):
+        return "\n".join(f"- {value}" for value in values)
+
+    def chart_blocks(prefix, chart_specs):
+        return [
+            {"id": f"{prefix}_{chart['id']}", "type": "chart", "chartId": chart["id"]}
+            for chart in chart_specs
+        ]
+
+    def paired_chart_blocks(prefix, rmse_specs, mae_specs):
+        blocks = []
+        for rmse_chart, mae_chart in zip(rmse_specs, mae_specs, strict=True):
+            blocks.extend(chart_blocks(prefix, [rmse_chart, mae_chart]))
+        return blocks
+
+    blocks = [
+        {"id": "title", "type": "markdown", "body": f"# {TITLE}"},
+        {"id": "summary", "type": "markdown", "sourceId": "assessment_file",
+         "body": f"## Executive summary\n\n**Overall assessment: {assessment['readiness_status'].replace('_', ' ')}.** {assessment['technical_summary']}"},
+        {"id": "simulation_explainer", "type": "markdown", "sourceId": "campaign_file",
+         "body": "## What was simulated and what the comparison means\n\nHICAR is a high-resolution atmospheric model driven here by hourly fields from **REA-L-CH1**, MeteoSwiss's approximately 1 km regional reanalysis. Temperature, humidity, pressure, wind, sea/lake surface temperature, and three-dimensional atmospheric structure were remapped onto a **200 m Alpine terrain grid**. HICAR then evolved winds, temperature, moisture, clouds, precipitation, radiation, and land-surface exchange on that finer terrain. Four independent eight-day cases represent winter, spring, summer, and fall. The first 24 hours of each case are spin-up and are excluded; the remaining seven days are compared with SwissMetNet observations.\n\nThe grid contains 1431 × 2061 cells and 80 terrain-following levels, with a nominal lowest level at 20 m and a 12 km model top. Simulations were split into 12-hour segments with verified restart handoffs. The fixed-alpha wind projection was selected after a dynamic-alpha variant produced nonphysical Alpine wind spikes. Sx/TPI is a terrain-exposure adjustment that reduces near-surface wind in sheltered fine-scale topography; it does not create wind acceleration.\n\nEvery paired HICAR-versus-REA-L graphic uses the same observations and eligible station population. Therefore it answers a direct added-value question: **did running HICAR at 200 m reduce the station error relative to using REA-L-CH1 itself?**"},
+        finding("inputs_and_grid", "campaign_file"),
+        {"id": "coverage_explainer", "type": "markdown",
+         "body": "## Which SwissMetNet quantities are assessed\n\nThe staged station data contain hourly mean, minimum, and maximum 2 m temperature; relative humidity; pressure; precipitation; wind speed and direction; global shortwave radiation; and snow height. The report evaluates every quantity for which the model output and station definition can be matched. Temperature minima and maxima remain outside the score set because the saved 10-minute HICAR output was not aggregated to the exact SwissMetNet hourly-extreme definition. REA-L-CH1 global shortwave is reconstructed from the archived running means of direct and diffuse downward surface shortwave, then compared on the same ending-hour station triplets as HICAR."},
+        {"id": "coverage_table", "type": "table", "tableId": "quantity_coverage"},
+        finding("seasonal_skill", "national_file"),
+        *chart_blocks("rmse_skill", seasonal_rmse_charts),
+        {"id": "thermo_heading", "type": "markdown",
+         "body": "## Temperature, humidity, and pressure tell different stories\n\nThe native-unit graphics first compare absolute RMSE. For each quantity, one panel then separates total RMSE into persistent station bias and centered temporal error, while a second panel shows MAE. This avoids mixing RMSE and MAE on one crowded axis. Temperature is a broad degradation relative to REA-L-CH1. Pressure improves in RMSE mainly because persistent station bias is reduced, while centered temporal error is not. Relative humidity improves only in fall and that gain is likewise mainly bias-related."},
+        {"id": "temperature_chart", "type": "chart", "chartId": "temperature_rmse"},
+        {"id": "humidity_chart", "type": "chart", "chartId": "humidity_rmse"},
+        {"id": "pressure_chart", "type": "chart", "chartId": "pressure_rmse"},
+        *paired_chart_blocks(
+            "thermo_anatomy", thermodynamic_rmse_charts,
+            thermodynamic_mae_charts,
+        ),
+        {"id": "hydrology_heading", "type": "markdown", "sourceId": "national_file",
+         "body": "## Precipitation worsens, while snow-height RMSE is mixed and event coverage is sparse\n\nHourly precipitation RMSE and correlation are worse than REA-L-CH1 in all four cases. Snow height is evaluated at 31 stations from the underlying evaluator output: HICAR has slightly lower equal-station RMSE in winter, spring, and fall and is effectively identical in summer. The snow sample is much smaller, summer snow has almost no temporal variance, and snow correlation is therefore not consistently defined; snow results should be treated as descriptive rather than a national added-value conclusion. Separate RMSE-anatomy and MAE panels keep all four events legible."},
+        {"id": "precip_chart", "type": "chart", "chartId": "precipitation_rmse"},
+        {"id": "snow_chart", "type": "chart", "chartId": "snow_rmse"},
+        *paired_chart_blocks(
+            "surface_anatomy", surface_rmse_charts, surface_mae_charts,
+        ),
+        finding("elevation_wind", "station_file"),
+        {"id": "wind_speed_chart", "type": "chart", "chartId": "wind_speed_rmse"},
+        {"id": "wind_vector_chart", "type": "chart", "chartId": "wind_vector_rmse"},
+        {"id": "wind_direction_chart", "type": "chart", "chartId": "wind_direction_rmse"},
+        {"id": "structure_heading", "type": "markdown",
+         "body": "## Correlation and variability distinguish timing from amplitude\n\nRMSE alone does not show whether a model follows the observed sequence or reproduces its spread. Correlation measures temporal co-variation; the standard-deviation ratio measures amplitude, with 1 as the ideal. Each season is shown in its own panel so quantity labels remain readable. HICAR's main wind weakness is under-variability and negative speed bias rather than a repeated deterioration of the wind vector. Pressure's RMSE benefit is not accompanied by uniformly better centered variability."},
+        *chart_blocks("correlation", correlation_charts),
+        *chart_blocks("variability", variability_charts),
+        finding("shortwave", "national_file"),
+        {"id": "shortwave_rmse_chart", "type": "chart", "chartId": "shortwave_rmse"},
+        {"id": "shortwave_scores_chart", "type": "chart", "chartId": "shortwave_scores"},
+        {"id": "shortwave_structure_chart", "type": "chart", "chartId": "shortwave_structure"},
+        {"id": "spatial_heading", "type": "markdown",
+         "body": "## Terrain and local representativeness do not overturn the wind conclusion\n\nEach station is matched to the nearest admissible HICAR land grid cell. The season-specific terrain panels compare valleys (<−150 m), neutral terrain (±150 m), and ridges (>+150 m) relative to the surrounding 5 km terrain median, plus stations at or above 2000 m. Both scalar wind speed and the earth-relative wind vector are shown. The complete station-level and elevation-band evidence remains in the reproducible snapshot, while the report avoids densely labeled station-bin charts. Neighborhood means at 400 m and 1 km test whether a single 200 m cell is an unfair representation of a station."},
+        *chart_blocks("terrain", terrain_charts),
+        finding("footprint_sensitivity"),
+        {"id": "footprint_chart", "type": "chart", "chartId": "footprint_wind"},
+        finding("lead_time", "national_file"),
+        *chart_blocks("restart_continuity", restart_charts),
+        finding("restart", "restart_file"),
+        {"id": "scope", "type": "markdown", "sourceId": "national_file",
+         "body": f"## Scope, comparison basis, and score definitions\n\nThe four events contain {coverage['station_key_union_count']} distinct SwissMetNet station keys, but each quantity has its own availability and quality control. Graphics therefore expose the eligible station count in their tooltips. Seasonal RMSE is **sqrt(mean of station RMSE squared)**, so each station has equal weight. MAE is the mean absolute error. Bias is the signed mean model-minus-observation error. Centered RMSE removes each station's mean bias and measures time-varying error. Correlation measures co-variation; standard-deviation ratio compares modeled with observed temporal spread. Wind-direction scores use circular angular differences and require observed speed of at least 2.5 m s^-1."},
+        {"id": "methods", "type": "markdown", "sourceId": "national_file",
+         "body": f"## Validation and aggregation design\n\n**Station grain.** {method['station_grain']}.\n\n**Pairing.** {method['pairing_rule']}\n\n**Aggregation.** {method['aggregation']}\n\nHICAR 10-minute temperature, humidity, pressure, wind, and shortwave outputs are averaged to the six samples ending at each SwissMetNet hourly record. REA-L-CH1 uses adjacent hourly endpoints for temperature, humidity, pressure, and wind; precipitation is an ending-hour accumulation; snow height is an endpoint state. REA-L-CH1 direct and diffuse shortwave are archived as means accumulated since 00 UTC, so each ending-hour mean is recovered as h·A(h) − (h−1)·A(h−1), then the direct and diffuse components are summed. This implements the [fieldextra diagnostic definition of global shortwave](https://raw.githubusercontent.com/COSMO-ORG/fieldextra/refs/heads/develop/documentation/README.user) as downward direct plus diffuse surface shortwave while respecting the archived running-mean step type. HICAR grid-relative wind is rotated back to earth-relative east/north components before vector and direction scoring. The four events are independent weather episodes, not a climatology or a formal significance sample."},
+        {"id": "limitations", "type": "markdown", "sourceId": "assessment_file",
+         "body": "## Limitations and uncertainty\n\n" + bullets(assessment["limitations"])},
+        {"id": "next", "type": "markdown", "sourceId": "assessment_file",
+         "body": "## Recommended next steps\n\n" + bullets(assessment["recommended_next_steps"])},
+        {"id": "questions", "type": "markdown", "sourceId": "assessment_file",
+         "body": "## Further questions\n\n" + bullets(assessment["further_questions"])},
+    ]
+    manifest_sources = [
+        {key: item[key] for key in ("id", "label", "path")} for item in sources
+    ]
+    return {
+        "surface": "report",
+        "manifest": {
+            "version": 1,
+            "surface": "report",
+            "title": TITLE,
+            "description": "Graphics-first meteorological quality assessment of 200 m HICAR downscaling against SwissMetNet and REA-L-CH1.",
+            "generatedAt": evidence["generated_at"],
+            "cards": cards,
+            "charts": charts,
+            "tables": tables,
+            "sources": manifest_sources,
+            "blocks": blocks,
+        },
+        "snapshot": {
+            "version": 1,
+            "generatedAt": evidence["generated_at"],
+            "status": "ready",
+            "datasets": datasets,
+            "accessIssues": [],
+        },
+        "sources": sources,
+    }
+
+
 def write_json(path, value):
     path.parent.mkdir(parents=True, exist_ok=True)
     with NamedTemporaryFile("w", encoding="utf-8", dir=path.parent, delete=False) as stream:
@@ -778,7 +1841,9 @@ def main():
         write_json(args.output, artifact)
     except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError) as error:
         parser.error(str(error))
-    print(f"Wrote {args.output} with six headline metrics from reviewed evidence")
+    print(
+        f"Wrote {args.output} with nine station quantities in a graphics-first assessment"
+    )
 
 
 if __name__ == "__main__":

@@ -31,7 +31,8 @@ def fixture(tmp_path, evaluation_pair_count=24):
             "forcing_validator_passed": True, "boundary_validator_passed": True,
             "expected_hourly_records": 100, "forcing_records_validated": 100,
             "boundary_records_validated": 100},
-        "domain": {"station_sites_requested": 3, "topography_relaxation_width_km": 30,
+        "domain": {"station_sites_requested": 3, "horizontal_spacing_m": 200,
+            "topography_relaxation_width_km": 30,
             "topography_relaxation_target": "REA-L-CH1"},
         "pilot": {"continuous_completed": True, "segmented_completed": True,
             "same_executable_and_inputs": True, "integrated_hours_each": 2},
@@ -72,7 +73,11 @@ def fixture(tmp_path, evaluation_pair_count=24):
                     "equal_station_network_hicar_rmse": hicar + 0.025,
                     "equal_station_network_rea_l_rmse": rea_l + 0.025,
                     "network_pooled_hicar_rmse": hicar + 0.05,
-                    "network_pooled_rea_l_rmse": rea_l + 0.05}
+                    "network_pooled_rea_l_rmse": rea_l + 0.05,
+                    "median_station_hicar_correlation": 0.75,
+                    "median_station_rea_l_correlation": 0.80,
+                    "median_station_hicar_standard_deviation_ratio": 0.85,
+                    "median_station_rea_l_standard_deviation_ratio": 0.95}
                 if metric in MODULE.ERROR_ANATOMY_METRICS:
                     summary.update({"equal_station_mean_hicar_bias": -0.1,
                         "equal_station_mean_rea_l_bias": 0.1,
@@ -99,6 +104,14 @@ def fixture(tmp_path, evaluation_pair_count=24):
                         "rea_l_model_mean": 10.2 + metric_index,
                         "observation_mean": 10.1 + metric_index})
                 leads[season].append(lead)
+        for component_index, metric in enumerate(("u_wind_10m_m_s", "v_wind_10m_m_s")):
+            summaries.append({"subset": "national", "season": season,
+                "stratum": "all_sites", "metric": metric,
+                "paired_station_count": 12,
+                "median_station_hicar_correlation": 0.70 + component_index / 20,
+                "median_station_rea_l_correlation": 0.72 + component_index / 20,
+                "median_station_hicar_standard_deviation_ratio": 0.80,
+                "median_station_rea_l_standard_deviation_ratio": 0.90})
         for stratum_index, stratum in enumerate(MODULE.RIDGE_LEAD_STRATA):
             for hour in range(1, evaluation_pair_count + 1):
                 leads[season].append({
@@ -133,13 +146,19 @@ def fixture(tmp_path, evaluation_pair_count=24):
             "station_key_union_count": 166, "station_key_four_season_intersection_count": 12},
         "station_season_row_count": len(stations), "equal_station_summaries": summaries,
         "lead_hour_tables": leads,
-        "hicar_observation_shortwave_daylight_only": {"events": {
-            season: {"statistics": {"count": 48, "model_mean": 320.0,
+        "shortwave_observation_daylight_only": {"events": {
+            season: {"hicar_statistics": {"count": 48, "model_mean": 320.0,
                 "observation_mean": 300.0, "bias": 20.0,
                 "mean_absolute_error": 45.0, "root_mean_squared_error": 60.0,
                 "centered_root_mean_squared_error": 56.5685424949,
                 "model_standard_deviation": 140.0,
-                "observation_standard_deviation": 130.0, "correlation": 0.82}}
+                "observation_standard_deviation": 130.0, "correlation": 0.82},
+                "rea_l_statistics": {"count": 48, "model_mean": 310.0,
+                "observation_mean": 300.0, "bias": 10.0,
+                "mean_absolute_error": 35.0, "root_mean_squared_error": 50.0,
+                "centered_root_mean_squared_error": 48.0,
+                "model_standard_deviation": 135.0,
+                "observation_standard_deviation": 130.0, "correlation": 0.86}}
             for season in MODULE.SEASONS}}}
     station_path = results / "station_season_metrics.csv"
     with station_path.open("w", newline="") as stream:
@@ -158,6 +177,7 @@ def fixture(tmp_path, evaluation_pair_count=24):
         "restart_transition_audit": "results/restart.json", "national_summary": "results/national.json",
         "station_season_csv": "results/station_season_metrics.csv",
         "reviewed_assessment": "results/assessment.json", "footprint_reports": {},
+        "evaluator_reports": {},
     }
     for name, value in (("campaign", campaign), ("geometry", geometry), ("restart", restart),
                         ("national", national), ("assessment", assessment)):
@@ -171,6 +191,37 @@ def fixture(tmp_path, evaluation_pair_count=24):
             "sites": [{"site_key": "S2:1", "station_elevation_m": 2800,
                 "terrain_relative_elevation_m": 200, "footprints": footprints}]})
         files["footprint_reports"][season] = f"results/footprint_{season}.json"
+        site_metrics = {}
+        for station_index in range(12):
+            site_metrics[f"S{station_index}:1"] = {
+                "hicar": {
+                    "snow_height_m": {"count": 25,
+                        "root_mean_squared_error": 0.12 + station_index / 1000,
+                        "mean_absolute_error": 0.08, "bias": -0.05,
+                        "centered_root_mean_squared_error": 0.10,
+                        "correlation": 0.6,
+                        "model_standard_deviation": 0.08,
+                        "observation_standard_deviation": 0.10},
+                    "wind_direction": {"count": 24,
+                        "root_mean_squared_circular_error_degrees": 35 + station_index / 10,
+                        "mean_absolute_circular_error_degrees": 24,
+                        "circular_bias_degrees": 2}},
+                "rea_l": {
+                    "snow_height_m": {"count": 25,
+                        "root_mean_squared_error": 0.14 + station_index / 1000,
+                        "mean_absolute_error": 0.09, "bias": -0.06,
+                        "centered_root_mean_squared_error": 0.11,
+                        "correlation": 0.7,
+                        "model_standard_deviation": 0.09,
+                        "observation_standard_deviation": 0.10},
+                    "wind_direction": {"count": 24,
+                        "root_mean_squared_circular_error_degrees": 34 + station_index / 10,
+                        "mean_absolute_circular_error_degrees": 23,
+                        "circular_bias_degrees": 1}},
+            }
+        dump(results / f"evaluator_{season}.json", {
+            "event_name": season.lower(), "site_metrics": site_metrics})
+        files["evaluator_reports"][season] = f"results/evaluator_{season}.json"
     inputs = tmp_path / "inputs.json"
     dump(inputs, {"snapshot_generated_at": "2026-08-09T02:00:00Z", "files": files})
     return inputs
@@ -181,11 +232,12 @@ def test_missing_results_are_reported_together(tmp_path):
         "campaign_evidence", "geometry_validation", "restart_transition_audit",
         "national_summary", "station_season_csv", "reviewed_assessment")}
     files["footprint_reports"] = {season: f"results/{season}" for season in MODULE.SEASONS}
+    files["evaluator_reports"] = {season: f"results/evaluator_{season}" for season in MODULE.SEASONS}
     inputs = tmp_path / "inputs.json"
     dump(inputs, {"snapshot_generated_at": "2026-08-09T02:00:00Z", "files": files})
     with pytest.raises(ValueError, match="required real result files are absent") as error:
         MODULE.load_evidence(inputs)
-    assert str(error.value).count("\n- ") == 10
+    assert str(error.value).count("\n- ") == 14
 
 
 def test_footprint_completeness_uses_producer_schema(tmp_path):
@@ -201,59 +253,107 @@ def test_footprint_completeness_uses_producer_schema(tmp_path):
 
 def test_artifact_is_deterministic_and_canonical(tmp_path):
     evidence = MODULE.load_evidence(fixture(tmp_path))
+    analysis_datasets = MODULE.derive_datasets(evidence)
     first, second = MODULE.build_artifact(evidence), MODULE.build_artifact(evidence)
     assert first == second
     assert first["surface"] == first["manifest"]["surface"] == "report"
     assert first["snapshot"]["status"] == "ready"
-    assert {name: len(rows) for name, rows in first["snapshot"]["datasets"].items()} == {
-        "seasonal_metrics": 24, "seasonal_population_sensitivity": 48,
-        "lead_metrics": 144, "ridge_lead_metrics": 48, "station_wind": 96,
-        "elevation_counts": 32, "footprint_wind": 8,
-        "shortwave_summary": 4, "shortwave_scores": 12}
-    seasonal = first["snapshot"]["datasets"]["seasonal_metrics"]
-    assert {row["metric"] for row in seasonal} == set(MODULE.METRICS)
-    assert all(row["paired_station_count"] == 12 for row in seasonal)
-    assert all(
-        row["hicar_rmse"] == row["equal_station_network_hicar_rmse"]
-        for row in seasonal
+    datasets = first["snapshot"]["datasets"]
+    expected_lengths = {
+        "quantity_coverage": 10,
+        "footprint_wind": 8,
+        "shortwave_summary": 4,
+        "shortwave_scores": 12,
+    }
+    assert {name: len(datasets[name]) for name in expected_lengths} == expected_lengths
+    for season in MODULE.SEASONS:
+        season_key = season.lower()
+        assert len(datasets[f"rmse_skill_{season_key}"]) == len(
+            MODULE.REPORT_METRICS
+        )
+        assert len(datasets[f"terrain_wind_{season_key}"]) == 8
+        assert len(datasets[f"restart_continuity_{season_key}"]) == len(
+            MODULE.METRICS
+        )
+        assert len(datasets[f"variability_skill_{season_key}"]) == len(
+            MODULE.REPORT_METRICS
+        )
+        assert 8 <= len(datasets[f"correlation_skill_{season_key}"]) <= len(
+            MODULE.REPORT_METRICS
+        )
+    for panel_key, _metric, _label in MODULE.ERROR_ANATOMY_PANELS:
+        assert len(datasets[f"error_rmse_{panel_key}"]) == 12
+        assert len(datasets[f"error_mae_{panel_key}"]) == 4
+        assert {
+            row["score"] for row in datasets[f"error_rmse_{panel_key}"]
+        } == {"RMSE", "RMS station bias", "Centered RMSE"}
+        assert {
+            row["score"] for row in datasets[f"error_mae_{panel_key}"]
+        } == {"MAE"}
+    rmse_rows = [
+        row
+        for season in MODULE.SEASONS
+        for row in datasets[f"rmse_skill_{season.lower()}"]
+    ]
+    assert {row["metric"] for row in rmse_rows} == set(
+        MODULE.REPORT_METRICS
     )
-    assert {row["primary_rmse_estimand"] for row in seasonal} == {
-        "equal_station_network_rmse"
-    }
-    assert all(row["mean_station_hicar_rmse"] < row["hicar_rmse"] for row in seasonal)
-    assert all(row["network_pooled_hicar_rmse"] > row["hicar_rmse"] for row in seasonal)
-    ridge_lead = first["snapshot"]["datasets"]["ridge_lead_metrics"]
-    assert {row["stratum"] for row in ridge_lead} == set(MODULE.RIDGE_LEAD_STRATA)
-    assert {row["segment"] for row in ridge_lead} == {"first", "restarted"}
-    lead = first["snapshot"]["datasets"]["lead_metrics"]
-    assert {row["lead_hour"] for row in lead} == {1, 6, 12, 13, 18, 24}
-    assert {row["physical_lead_hour"] for row in lead} == {
-        hour + 24 for hour in {1, 6, 12, 13, 18, 24}
-    }
-    assert all(row["hicar_bias"] is not None for row in seasonal
-        if row["metric"] in MODULE.ERROR_ANATOMY_METRICS)
-    sensitivity = first["snapshot"]["datasets"]["seasonal_population_sensitivity"]
+    assert {row["season"] for row in rmse_rows} == set(
+        MODULE.SEASON_LABELS.values()
+    )
+    coverage = {row["quantity"]: row for row in datasets["quantity_coverage"]}
+    assert coverage["2 m hourly-minimum temperature"]["hicar"] == "✕"
+    assert coverage["2 m hourly-maximum temperature"]["rea_l"] == "✕"
+    assert coverage["Global shortwave radiation"]["hicar"] == "✓"
+    assert coverage["Global shortwave radiation"]["rea_l"] == "✓"
+    sensitivity = analysis_datasets["seasonal_population_sensitivity"]
     assert {row["population"] for row in sensitivity} == {
         "All season-available stations",
         "Four-season metric-eligible station intersection",
     }
     assert {row["paired_station_count"] for row in sensitivity} == {10, 12}
-    station = first["snapshot"]["datasets"]["station_wind"][0]
-    assert station["hicar_minus_station_elevation_m"] == pytest.approx(
-        station["hicar_elevation_m"] - station["station_elevation_m"]
-    )
+    station = analysis_datasets["station_wind_speed"][0]
+    assert station["station_count"] > 0
+    assert "elevation_bin" in station and "comparison_label" in station
     assert all(not item["path"].startswith("/") for item in first["sources"])
-    population_columns = {
-        column["label"]
-        for table in first["manifest"]["tables"]
-        if table["id"] == "population_table"
-        for column in table["columns"]
+    assert len(first["manifest"]["tables"]) == 1
+    coverage_table = first["manifest"]["tables"][0]
+    assert coverage_table["id"] == "quantity_coverage"
+    assert [column["field"] for column in coverage_table["columns"]] == [
+        "quantity", "hicar", "rea_l", "status",
+    ]
+    assert all(chart["surface"]["viewMode"] == "visualization"
+               and chart["surface"]["showControls"] is False
+               for chart in first["manifest"]["charts"])
+    rmse_charts = [chart for chart in first["manifest"]["charts"]
+                   if chart["id"].endswith("_rmse")]
+    assert all(chart["encodings"]["color"]["field"] == "model"
+               and chart["encodings"]["y"]["field"] == "rmse"
+               for chart in rmse_charts)
+    assert all({row["model"] for row in datasets[chart["dataset"]]}
+               == {"HICAR", "REA-L-CH1"} for chart in rmse_charts)
+    reader_manifest = json.loads(json.dumps(first["manifest"]))
+    for item in reader_manifest["sources"]:
+        item["path"] = ""
+    reader_text = json.dumps(reader_manifest)
+    assert all(code not in reader_text for code in MODULE.SEASONS)
+    assert "Autumn" not in reader_text and "autumn" not in reader_text
+    skill_charts = {
+        chart["id"]: chart
+        for chart in first["manifest"]["charts"]
+        if chart.get("encodings", {}).get("y", {}).get("field") == "improvement"
     }
-    assert {
-        "Equal-station network HICAR RMSE",
-        "Mean station HICAR RMSE",
-        "Pair-pooled HICAR RMSE",
-    } <= population_columns
+    assert len(skill_charts) == 35
+    assert all(
+        chart["palette"] == {"kind": "diverging", "midpoint": 0}
+        and "color" not in chart["encodings"]
+        for chart in skill_charts.values()
+    )
+    assert all(
+        len(datasets[chart["dataset"]]) <= 12 for chart in skill_charts.values()
+    )
+    assert not {"station_wind_speed", "station_wind_vector"} & set(skill_charts)
+    assert all("improvement" in row for row in datasets["shortwave_scores"])
 
     national_path = tmp_path / "results" / "national.json"
     national = json.loads(national_path.read_text())
@@ -282,13 +382,15 @@ def test_report_accepts_complete_seven_day_evaluation_windows(tmp_path):
     evidence = MODULE.load_evidence(fixture(tmp_path, evaluation_pair_count=168))
     artifact = MODULE.build_artifact(evidence)
 
-    lead = artifact["snapshot"]["datasets"]["lead_metrics"]
-    ridge_lead = artifact["snapshot"]["datasets"]["ridge_lead_metrics"]
-    assert len(lead) == 4 * len(MODULE.METRICS) * 42
-    assert len(ridge_lead) == 4 * len(MODULE.RIDGE_LEAD_STRATA) * 42
-    assert {row["turnover_relative_hour"] for row in lead} == {1, 6, 12}
-    assert {row["evaluation_segment_index"] for row in ridge_lead} == set(range(14))
-    assert {row["turnover_relative_hour"] for row in ridge_lead} == {1, 6, 12}
+    continuity = [
+        row
+        for season in MODULE.SEASONS
+        for row in artifact["snapshot"]["datasets"][
+            f"restart_continuity_{season.lower()}"
+        ]
+    ]
+    assert len(continuity) == 4 * len(MODULE.METRICS)
+    assert {row["restart_boundary_count"] for row in continuity} == {13}
 
 
 def test_notebook_executes_top_to_bottom(tmp_path, monkeypatch):

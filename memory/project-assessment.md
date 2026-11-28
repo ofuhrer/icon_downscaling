@@ -117,6 +117,24 @@ All 16 campaign segments passed. The 69-file evidence is published at
 `evaluation_regular_relaxation_rrtmg_water_alpha1_sxoff_v1`; its `SHA256SUMS`
 digest is `17220dad092120caef5ed3c6a15de02037433a880a250a912acc5edec6e8f247`.
 
+The completed Sx-on eight-day cases now also have a graphics-first
+multi-variable station assessment. REA-L-CH1 global shortwave is reconstructed
+from the archived running means of `ASWDIR_S` and `ASWDIFD_S`: for ending hour
+`h`, each component is `h*A(h) - (h-1)*A(h-1)`, and direct plus diffuse gives
+global downward surface shortwave. This closes the former observation-only
+radiation gap and keeps exact common HICAR/REA-L/SwissMetNet triplets.
+
+Across the common 133-station shortwave network, HICAR equal-station RMSE is
+64.4/158.3/174.1/105.2 W m-2 in DJF/MAM/JJA/SON versus
+44.4/99.7/109.8/72.0 W m-2 for REA-L-CH1. Median station correlation is also
+lower for HICAR in every event (0.81--0.92 versus 0.91--0.96). This is a clear
+radiation degradation despite useful timing and is now part of added-value
+ranking. The full report still classifies the setup as a mixed research
+baseline: pressure improves, wind-vector skill is nondegrading with an autumn
+gain, while temperature, precipitation, shortwave, scalar speed, and direction
+generally do not improve. The interpolation-only control remains the decisive
+next attribution step.
+
 ## Reference and engineering state
 
 The scientific specification and literature boundary are in
