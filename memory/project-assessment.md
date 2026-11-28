@@ -101,6 +101,10 @@ forcing records, and the remaining five published during each run. January's
 first 12-hour segment finished in 36 minutes 58 seconds, including two
 forcing waits of 67 and 401 seconds. It validated with zero warnings and
 published a checksum-verified wind archive to durable storage.
+The following January segment resumed from that checkpoint and validated all
+12 new hourly output records with zero warnings. The first March segment
+validated on 11 `preemptible` nodes in 73 minutes 25 seconds, also with zero
+warnings.
 
 The `pp-long` group CPU limit admitted four simultaneous exclusive producers
 during warmup. Each exclusive node counts as 256 CPUs. A same-record layout
