@@ -45,6 +45,27 @@
     "streaming_start_records": 8,
     "required_forcing_records_at_validation": 13,
     "normal_slots": 2,
-    "preemptible_overflow_slots": 1
+    "preemptible_overflow_slots": 1,
+    "first_windows": {
+      "2020-01": {"job": 451354, "partition": "normal", "full_forcing_ready_after_launch_seconds": 1792},
+      "2020-02": {"job": 451355, "partition": "normal", "full_forcing_ready_after_launch_seconds": 1789},
+      "2020-03": {"job": 451361, "partition": "preemptible", "full_forcing_ready_after_launch_seconds": 1416}
+    },
+    "first_validated_segment": {
+      "month": "2020-01",
+      "period_utc": ["2019-12-30T00:00:00Z", "2019-12-30T12:00:00Z"],
+      "allocation_seconds": 2218,
+      "forcing_records": 13,
+      "output_times": 13,
+      "longest_wait_seconds_by_record": {
+        "2019-12-30T11:00:00Z": 67,
+        "2019-12-30T12:00:00Z": 401
+      },
+      "validation_warnings": 0,
+      "wind_archive_job": 451385,
+      "durable_archive_path": "wind/2020-01/000_20191230_0000_20191230_1200/attempt-1",
+      "durable_archive_bytes": 639620998,
+      "durable_archive_sha256": "9bf73c30b5323b840e80778e5ef127593682a06bad1db22dcca8607fdf67828a"
+    }
   }
 }

@@ -96,6 +96,12 @@ across all 198 compared physical-core variables. The streamed hourly output
 matched all 16 compared variables. See
 `case_studies/swiss_200m/validation/swiss_200m_linard_streaming_20261128.json`.
 
+The first January, February, and March integrations each launched with eight
+forcing records, and the remaining five published during each run. January's
+first 12-hour segment finished in 36 minutes 58 seconds, including two
+forcing waits of 67 and 401 seconds. It validated with zero warnings and
+published a checksum-verified wind archive to durable storage.
+
 The `pp-long` group CPU limit admitted four simultaneous exclusive producers
 during warmup. Each exclusive node counts as 256 CPUs. A same-record layout
 test with eight shared CPUs and a 320 GiB memory request was colocated with a
