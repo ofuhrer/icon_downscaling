@@ -137,6 +137,10 @@ def segments(start: datetime, end: datetime, length_hours: float):
         value = following
 
 
+def segment_validation_failure(segment_root: Path) -> Path | None:
+    return next(iter(sorted(segment_root.glob("attempt-*/segment.validation_failed"))), None)
+
+
 def run(command: list[str]) -> str:
     return subprocess.run(command, check=True, text=True, stdout=subprocess.PIPE).stdout.strip()
 
@@ -328,6 +332,10 @@ class Campaign:
         self.output_interval = int(self.config.get("output_interval", 600))
         max_wind_speed = self.config.get("max_wind_speed_ms")
         self.max_wind_speed_ms = None if max_wind_speed is None else float(max_wind_speed)
+        max_sustained_wind_speed = self.config.get("max_sustained_wind_speed_ms")
+        self.max_sustained_wind_speed_ms = (
+            None if max_sustained_wind_speed is None else float(max_sustained_wind_speed)
+        )
         self.use_sparse_lbc = bool(self.config.get("use_sparse_lbc", False))
         self.full_season_input_lists = bool(self.config.get("full_season_input_lists", False))
         lookahead = self.config.get("input_lookahead_segments")
@@ -380,6 +388,8 @@ class Campaign:
         if self.radiation_scheme not in {"rrtmgp", "rrtmg"}:
             raise ValueError("radiation_scheme must be rrtmgp or rrtmg")
         if self.output_profile == "wind_climatology":
+            if self.max_wind_speed_ms is not None:
+                raise ValueError("wind_climatology requires the sustained wind ceiling")
             if self.output_interval != 3600:
                 raise ValueError(
                     "wind_climatology campaigns require output_interval=3600"
@@ -393,12 +403,19 @@ class Campaign:
                     "wind_climatology campaign segments and season endpoints "
                     "must align to whole UTC hours"
                 )
+        elif self.max_sustained_wind_speed_ms is not None:
+            raise ValueError("the sustained wind ceiling requires wind_climatology output")
         if self.acc_synchronous and self.defer_uploads:
             raise ValueError("acc_synchronous and defer_uploads cannot both be enabled")
         if self.max_wind_speed_ms is not None and (
             not math.isfinite(self.max_wind_speed_ms) or self.max_wind_speed_ms <= 0.0
         ):
             raise ValueError("max_wind_speed_ms must be finite and positive")
+        if self.max_sustained_wind_speed_ms is not None and (
+            not math.isfinite(self.max_sustained_wind_speed_ms)
+            or self.max_sustained_wind_speed_ms <= 0.0
+        ):
+            raise ValueError("max_sustained_wind_speed_ms must be finite and positive")
         if self.input_column_workers > self.input_cpus:
             raise ValueError("input_column_workers must not exceed input_cpus")
         if self.input_rbf_threads > self.input_cpus:
@@ -482,6 +499,10 @@ class Campaign:
                 None,
             )
             if first_incomplete is None:
+                continue
+            start, end = windows[first_incomplete]
+            frontier = self.root / season.name / f"{first_incomplete:03d}_{stamp(start)}_{stamp(end)}"
+            if segment_validation_failure(frontier):
                 continue
             final = min(
                 len(windows),
@@ -642,6 +663,8 @@ class Campaign:
                     report = json.loads((completed / "segment.json").read_text())
                     previous_restart = Path(report["restart"])
                     continue
+                if segment_validation_failure(segment_root):
+                    break
                 # A chain is intentionally serial; another season may proceed independently.
                 if index and previous_restart is None:
                     break
@@ -691,6 +714,10 @@ class Campaign:
                     "HICAR_MAX_WIND_SPEED_MS": (
                         "" if self.max_wind_speed_ms is None else str(self.max_wind_speed_ms)
                     ),
+                    "HICAR_MAX_SUSTAINED_WIND_SPEED_MS": (
+                        "" if self.max_sustained_wind_speed_ms is None
+                        else str(self.max_sustained_wind_speed_ms)
+                    ),
                     "HICAR_ALLOW_MISSING_RESTART_DOMAIN_PROVENANCE": (
                         "1"
                         if self.config.get("allow_missing_restart_domain_provenance", False)
@@ -725,13 +752,19 @@ class Campaign:
         result = {}
         for season in self.seasons:
             total = complete = 0
+            blocked = None
             for index, (start, end) in enumerate(
                 segments(season.start, season.end, self.segment_hours)
             ):
                 total += 1
                 root = self.root / season.name / f"{index:03d}_{stamp(start)}_{stamp(end)}"
-                complete += completed_attempt(root) is not None
+                attempt = completed_attempt(root)
+                complete += attempt is not None
+                if attempt is None and blocked is None:
+                    blocked = segment_validation_failure(root)
             result[season.name] = {"complete_segments": complete, "total_segments": total}
+            if blocked is not None:
+                result[season.name]["validation_blocker"] = str(blocked)
         return result
 
     def complete(self) -> bool:

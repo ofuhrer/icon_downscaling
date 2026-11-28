@@ -46,6 +46,7 @@ restart_override_check=${HICAR_RESTART_OVERRIDE_CHECK:-0}
 allow_missing_domain_height_provenance=${HICAR_ALLOW_MISSING_RESTART_DOMAIN_PROVENANCE:-0}
 alpha_const=${HICAR_ALPHA_CONST:-1.0}
 max_wind_speed_ms=${HICAR_MAX_WIND_SPEED_MS:-}
+max_sustained_wind_speed_ms=${HICAR_MAX_SUSTAINED_WIND_SPEED_MS:-}
 allow_input_superset=${HICAR_ALLOW_INPUT_SUPERSET:-0}
 acc_synchronous=${HICAR_ACC_SYNCHRONOUS:-0}
 defer_uploads=${HICAR_DEFER_UPLOADS:-0}
@@ -131,9 +132,17 @@ restart_provenance_args=()
 if [[ "$allow_missing_domain_height_provenance" == 1 ]]; then
   restart_provenance_args=(--allow-missing-domain-height-provenance)
 fi
+if [[ "$profile" == wind_climatology && -n "$max_wind_speed_ms" ]] ||
+   [[ "$profile" != wind_climatology && -n "$max_sustained_wind_speed_ms" ]]; then
+  echo "wind ceiling does not match the output profile" >&2
+  exit 2
+fi
 wind_validation_args=()
 if test -n "$max_wind_speed_ms"; then
   wind_validation_args=(--max-wind-speed-ms "$max_wind_speed_ms")
+fi
+if test -n "$max_sustained_wind_speed_ms"; then
+  wind_validation_args+=(--max-sustained-wind-speed-ms "$max_sustained_wind_speed_ms")
 fi
 sparse_lbc_args=()
 boundary_validation_args=()
@@ -246,11 +255,11 @@ stop_gpu_metrics
 
 grep -q 'Simulation completed successfully!' "$run/model.out"
 grep -q 'HICAR discretely adjoint wind projection enabled' "$run/model.out"
-test -s "$restart" || { echo "missing terminal restart: $restart" >&2; exit 1; }
-"$python" "$repo_root/case_studies/swiss_200m/validation/validate_segment.py" \
+validation_log="$run/.segment-validation.stderr.partial"
+if "$python" "$repo_root/case_studies/swiss_200m/validation/validate_segment.py" \
   --output-dir "$run/output" --restart "$restart" --start "$start" --end "$model_end" \
   --restart-time "$end" \
-  --output-interval "$output_interval" --forcing-list "$forcing_list" \
+  --output-interval "$output_interval" --output-profile "$profile" --forcing-list "$forcing_list" \
   --radiation-scheme "$radiation_scheme" \
   --radiation-update-interval "$radiation_update_interval" \
   --alpha-const "$alpha_const" \
@@ -258,7 +267,16 @@ test -s "$restart" || { echo "missing terminal restart: $restart" >&2; exit 1; }
   "${boundary_validation_args[@]}" "${validation_restart_args[@]}" \
   "${restart_provenance_args[@]}" \
   "${input_validation_args[@]}" \
-  >"$run/.segment.json.partial"
+  >"$run/.segment.json.partial" 2>"$validation_log"; then
+  cat "$validation_log" >&2
+else
+  validation_status=$?
+  cat "$validation_log" >&2
+  if (( validation_status == 42 )); then
+    mv "$validation_log" "$run/segment.validation_failed"
+  fi
+  exit "$validation_status"
+fi
 
 "$python" - "$run/.segment.json.partial" "$start" "$end" "$model_end" "$static" \
   "$exe" "$restart" "$build_provenance" "$restart_override_check" <<'PY'

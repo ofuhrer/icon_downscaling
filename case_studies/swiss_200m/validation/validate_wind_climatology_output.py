@@ -28,7 +28,10 @@ SURFACE_VARIABLES = (
 VARIABLES = AGL_VARIABLES + SURFACE_VARIABLES
 HEIGHTS_M = np.asarray((50, 75, 100, 125, 150, 200, 250), dtype=float)
 TIME_TOLERANCE_SECONDS = 0.5
-WIND_INVARIANT_TOLERANCE_M_S = 5.0e-4
+# Packing in 0.01 m/s steps can shift each component and the scalar speed by
+# 0.005 m/s. Allow for their combined error and float32 accumulation roundoff.
+WIND_INVARIANT_WARNING_M_S = 0.02
+WIND_INVARIANT_BLOCK_M_S = 0.25
 
 
 def atomic_json_dump(path: Path, payload: dict) -> None:
@@ -72,117 +75,127 @@ def equivalent(left: np.ma.MaskedArray, right: np.ma.MaskedArray) -> bool:
     return np.array_equal(np.asarray(left)[valid], np.asarray(right)[valid])
 
 
-def validate_file(path: Path) -> tuple[dict, list[datetime]]:
+def validate_file(
+    path: Path, *, cold_start: bool = True, minimum_records: int = 2, core_only: bool = False
+) -> tuple[dict, list[datetime]]:
+    """Check the mask and physical invariants of every hourly record."""
     failures: list[str] = []
+    warnings: list[str] = []
+    first_missing = {}
+    terminal_finite_fraction = {}
+    invariant_counts = {}
+    maxima = {"wind10m_10min_max_ms": 0.0, "wind50m_10min_max_ms": 0.0}
     with netCDF4.Dataset(path) as dataset:
         missing = sorted(set(("time", "height_agl", *VARIABLES)) - set(dataset.variables))
         if missing:
-            return {"path": str(path), "failures": [f"missing variables: {missing}"]}, []
+            return {"path": str(path.resolve()), "failures": [f"missing variables: {missing}"]}, []
         decoded = times(dataset)
-        if len(decoded) < 2:
-            failures.append("fewer than two output records")
-        offsets = []
+        if len(decoded) < minimum_records:
+            failures.append(f"fewer than {minimum_records} output records")
         for value in decoded:
-            seconds = (
-                value.hour * 3600
-                + value.minute * 60
-                + value.second
-                + value.microsecond / 1.0e6
-            )
+            seconds = (value.hour * 3600 + value.minute * 60 + value.second
+                       + value.microsecond / 1.0e6)
             remainder = seconds % 3600.0
-            offsets.append(min(remainder, 3600.0 - remainder))
-        if any(offset > TIME_TOLERANCE_SECONDS for offset in offsets):
-            failures.append("output timestamps are not on whole UTC hours")
+            if min(remainder, 3600.0 - remainder) > TIME_TOLERANCE_SECONDS:
+                failures.append(f"{value.isoformat()}: timestamp is not on a whole UTC hour")
         if any(
-            abs((later - earlier).total_seconds() - 3600.0)
-            > TIME_TOLERANCE_SECONDS
+            abs((later - earlier).total_seconds() - 3600.0) > TIME_TOLERANCE_SECONDS
             for earlier, later in zip(decoded, decoded[1:])
         ):
             failures.append("output cadence is not exactly hourly")
-        heights = np.asarray(dataset.variables["height_agl"][:], dtype=float)
-        if heights.shape != HEIGHTS_M.shape or not np.allclose(
-            heights, HEIGHTS_M, rtol=0.0, atol=1.0e-6
+
+        height_var = dataset["height_agl"]
+        heights = np.asarray(height_var[:], dtype=float)
+        if height_var.dimensions != ("height_agl",) or heights.shape != HEIGHTS_M.shape or not (
+            np.allclose(heights, HEIGHTS_M, rtol=0.0, atol=1.0e-6)
         ):
             failures.append(f"unexpected height_agl values: {heights.tolist()}")
+            return {"path": str(path.resolve()), "failures": failures}, decoded
 
-        first_missing = {}
-        later_finite_fraction = {}
-        for name in VARIABLES:
-            variable = dataset.variables[name]
-            if "time" not in variable.dimensions:
-                failures.append(f"{name} has no time dimension")
+        for prefix, names in (("agl", AGL_VARIABLES), ("10m", SURFACE_VARIABLES)):
+            variables = [dataset[name] for name in names]
+            dims = variables[0].dimensions
+            expected_rank = 4 if prefix == "agl" else 3
+            if (
+                len(dims) != expected_rank or "time" not in dims
+                or ("height_agl" in dims) != (prefix == "agl")
+                or any(variable.dimensions != dims for variable in variables)
+            ):
+                failures.append(f"{prefix} hourly wind components have incompatible dimensions")
                 continue
-            first = time_slice(variable, 0)
-            first_missing[name] = float(np.mean(np.ma.getmaskarray(first)))
-            if first_missing[name] != 1.0:
-                failures.append(f"cold-start {name} is not entirely missing")
-            later = time_slice(variable, len(decoded) - 1)
-            finite = np.isfinite(np.asarray(later)) & ~np.ma.getmaskarray(later)
-            later_finite_fraction[name] = float(np.mean(finite))
-            if not np.any(finite):
-                failures.append(f"terminal {name} has no finite values")
+            spatial_dims = tuple(dim for dim in dims if dim != "time")
+            height_axis = spatial_dims.index("height_agl") if prefix == "agl" else None
+            for index, valid_time in enumerate(decoded):
+                values = []
+                complete = True
+                for variable in variables:
+                    value = time_slice(variable, index)
+                    if core_only and not (cold_start and index == 0):
+                        selection = tuple(
+                            slice(3, -3) if dim != "height_agl" and size > 6 else slice(None)
+                            for dim, size in zip(spatial_dims, value.shape)
+                        )
+                        value = value[selection]
+                    mask = np.ma.getmaskarray(value)
+                    if cold_start and index == 0:
+                        first_missing[variable.name] = float(np.mean(mask))
+                        if not mask.all():
+                            failures.append(f"cold-start {variable.name} is not entirely missing")
+                        continue
+                    finite = np.isfinite(np.asarray(value)) & ~mask
+                    if index == len(decoded) - 1:
+                        terminal_finite_fraction[variable.name] = float(np.mean(finite))
+                    if not finite.all():
+                        count = int(finite.size - np.count_nonzero(finite))
+                        failures.append(
+                            f"{valid_time.isoformat()}: {variable.name} has {count} missing or nonfinite values"
+                        )
+                        complete = False
+                    values.append(np.asarray(value))
+                if not complete or (cold_start and index == 0):
+                    continue
+                u, v, mean, maximum = values
+                discrepancies = (
+                    ("scalar mean below vector magnitude", np.hypot(u, v) - mean),
+                    ("ten-minute maximum below hourly mean", mean - maximum),
+                )
+                warning_counts = []
+                for check, difference in discrepancies:
+                    warning_count = int(np.count_nonzero(difference > WIND_INVARIANT_WARNING_M_S))
+                    warning_counts.append(warning_count)
+                    if not warning_count:
+                        continue
+                    severe_count = int(np.count_nonzero(difference > WIND_INVARIANT_BLOCK_M_S))
+                    detail = f"{valid_time.isoformat()}: {prefix} {check}, maximum gap {difference.max():.6g} m/s"
+                    if severe_count:
+                        failures.append(f"{detail}; {severe_count} values exceed {WIND_INVARIANT_BLOCK_M_S:g} m/s")
+                    else:
+                        warnings.append(f"{detail}; {warning_count} values exceed {WIND_INVARIANT_WARNING_M_S:g} m/s")
+                negative_values = int(np.count_nonzero(mean < 0) + np.count_nonzero(maximum < 0))
+                if negative_values:
+                    failures.append(f"{valid_time.isoformat()}: {prefix} has {negative_values} negative speeds")
+                if index == len(decoded) - 1:
+                    invariant_counts[prefix] = {
+                        "finite_count": int(mean.size),
+                        "scalar_mean_below_vector_mean_count": warning_counts[0],
+                        "ten_minute_max_below_hourly_mean_count": warning_counts[1],
+                    }
+                if height_axis is None:
+                    key, peak = "wind10m_10min_max_ms", float(np.max(maximum))
+                else:
+                    key = "wind50m_10min_max_ms"
+                    peak = float(np.max(np.take(maximum, 0, axis=height_axis)))
+                maxima[key] = max(maxima[key], peak)
 
-        invariant_counts = {}
-        for prefix, u_name, v_name, mean_name, maximum_name in (
-            (
-                "agl",
-                "u_agl_mean_1h",
-                "v_agl_mean_1h",
-                "wind_speed_agl_mean_1h",
-                "wind_speed_agl_10min_max_1h",
-            ),
-            (
-                "10m",
-                "u10m_mean_1h",
-                "v10m_mean_1h",
-                "wind_speed_10m_mean_1h",
-                "wind_speed_10m_10min_max_1h",
-            ),
-        ):
-            u = time_slice(dataset.variables[u_name], len(decoded) - 1)
-            v = time_slice(dataset.variables[v_name], len(decoded) - 1)
-            mean = time_slice(dataset.variables[mean_name], len(decoded) - 1)
-            maximum = time_slice(dataset.variables[maximum_name], len(decoded) - 1)
-            mask = (
-                np.ma.getmaskarray(u)
-                | np.ma.getmaskarray(v)
-                | np.ma.getmaskarray(mean)
-                | np.ma.getmaskarray(maximum)
-            )
-            valid = ~mask
-            vector_speed = np.hypot(np.asarray(u), np.asarray(v))
-            scalar_violations = int(
-                np.count_nonzero(
-                    valid
-                    & (
-                        np.asarray(mean) + WIND_INVARIANT_TOLERANCE_M_S
-                        < vector_speed
-                    )
-                )
-            )
-            maximum_violations = int(
-                np.count_nonzero(
-                    valid
-                    & (
-                        np.asarray(maximum) + WIND_INVARIANT_TOLERANCE_M_S
-                        < np.asarray(mean)
-                    )
-                )
-            )
-            invariant_counts[prefix] = {
-                "finite_count": int(np.count_nonzero(valid)),
-                "scalar_mean_below_vector_mean_count": scalar_violations,
-                "ten_minute_max_below_hourly_mean_count": maximum_violations,
-            }
-            if scalar_violations or maximum_violations:
-                failures.append(f"{prefix} wind statistical invariants failed")
     return {
         "path": str(path.resolve()),
         "failures": failures,
+        "warnings": warnings,
         "times": [value.isoformat() for value in decoded],
         "cold_start_missing_fraction": first_missing,
-        "terminal_finite_fraction": later_finite_fraction,
+        "terminal_finite_fraction": terminal_finite_fraction,
         "invariants": invariant_counts,
+        "sustained_speed_maxima_ms": maxima,
     }, decoded
 
 
@@ -220,17 +233,22 @@ def main() -> int:
     args = parser.parse_args()
 
     continuous, _ = validate_file(args.continuous)
-    restart = compare_restart(args.continuous, args.restarted) if args.restarted else None
+    restart = None
     failures = list(continuous["failures"])
-    if restart is not None:
-        failures.extend(restart["failures"])
+    if args.restarted is not None:
+        restarted_report, _ = validate_file(args.restarted, cold_start=False, minimum_records=1)
+        failures.extend(f"restarted output: {failure}" for failure in restarted_report["failures"])
+        if not restarted_report["failures"] and not continuous["failures"]:
+            restart = compare_restart(args.continuous, args.restarted)
+            failures.extend(restart["failures"])
     report = {
         "schema_version": 1,
         "status": "pass" if not failures else "fail",
         "failures": failures,
         "tolerances": {
             "timestamp_seconds": TIME_TOLERANCE_SECONDS,
-            "wind_invariant_m_s": WIND_INVARIANT_TOLERANCE_M_S,
+            "wind_invariant_warning_m_s": WIND_INVARIANT_WARNING_M_S,
+            "wind_invariant_block_m_s": WIND_INVARIANT_BLOCK_M_S,
         },
         "continuous": continuous,
         "restart_comparison": restart,

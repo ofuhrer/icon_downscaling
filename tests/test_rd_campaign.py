@@ -561,6 +561,41 @@ def test_regular_relaxation_submits_segment_without_boundary_list(tmp_path, monk
     assert not (segment / "lbc.txt").exists()
 
 
+def test_severe_validation_holds_only_the_affected_chain(tmp_path, monkeypatch) -> None:
+    configured = campaign(
+        tmp_path,
+        full_season_input_lists=False,
+        input_lookahead_segments=0,
+        use_sparse_lbc=False,
+        segment_hours=1,
+        seasons=[
+            {"name": name, "start": "2020-10-02T00:00:00", "end": "2020-10-02T01:00:00", "static": f"{name}.nc"}
+            for name in ("blocked", "healthy")
+        ],
+    )
+    failure = configured.root / "blocked/000_20201002_0000_20201002_0100/attempt-1/segment.validation_failed"
+    failure.parent.mkdir(parents=True)
+    failure.write_text("non-finite model output in domain core\n")
+    assert {season.name for season, _, _ in configured.input_candidates()} == {"healthy"}
+    assert configured.status()["blocked"]["validation_blocker"] == str(failure)
+
+    healthy = configured.seasons[1]
+    for when in hours(healthy.start, healthy.end):
+        forcing, _ = configured.paths(healthy, when)
+        forcing.parent.mkdir(parents=True, exist_ok=True)
+        forcing.write_bytes(b"forcing")
+        Path(f"{forcing}.ready").touch()
+    submitted = []
+
+    def fake_submit(script, environment, job_name, *, partition, sbatch_options=()):
+        submitted.append(Path(environment["SEGMENT_RUN_DIR"]).parent.parent.name)
+        return "4000"
+
+    monkeypatch.setattr(rd_campaign, "submit", fake_submit)
+    assert configured.submit_segments() == 1
+    assert submitted == ["healthy"]
+
+
 def test_inputs_only_override_can_prepare_beyond_bounded_horizon(tmp_path, monkeypatch) -> None:
     configured = campaign(
         tmp_path,

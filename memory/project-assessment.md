@@ -1,5 +1,27 @@
 # ICON-HICAR experimental evidence
 
+## 2020 Swiss wind campaign
+
+The first annual wind campaign started on Linard on 28 November 2026.
+It covers 2020 with 12 independently initialized calendar months, each with
+48 hours of spin-up and 12-hour restart segments. The controller admits two
+11-node chains on `normal` and uses RRTMGP block size 160. Individual
+segments and the final 8,784 scored hours have separate coverage checks.
+The scratch run is `$SCRATCH/icon_hicar/swiss_200m_wind_2020_monthly_v1`.
+The exact configuration and rolling status are in `meta/` under the durable
+`swiss_200m/swiss_200m_wind_2020_monthly_v1` directory. Controller `450470`
+started once all 12 monthly land domains were published.
+
+February's second spin-up segment was rejected three times by the original
+0.0005 m/s wind consistency limit even though the model ran to completion.
+The rejected gap was about 0.00051 m/s. CPU job `451166` accepted the existing
+output and restart from GPU job `450872`, with 12 hourly records, 13 forcing
+records, and zero warnings. The revised checks record wind consistency gaps
+above 0.02 m/s as warnings and hold only the affected month for gaps above
+0.25 m/s or failed segment integrity checks. Controller `451168` resumed the
+campaign. The source and revalidation details are in
+`meta/wind-validation-amendment.json` under the durable run directory.
+
 ## Four-event campaign result
 
 The locked 147-station, four-season comparison produced:

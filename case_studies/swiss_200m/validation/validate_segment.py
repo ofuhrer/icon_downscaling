@@ -7,10 +7,26 @@ import argparse
 from datetime import datetime, timedelta
 import json
 import math
+import sys
 from pathlib import Path
 
 import netCDF4
 import numpy as np
+
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+from case_studies.swiss_200m.validation.validate_wind_climatology_output import (  # noqa: E402
+    VARIABLES,
+    WIND_INVARIANT_BLOCK_M_S,
+    WIND_INVARIANT_WARNING_M_S,
+    validate_file,
+)
+
+
+class SegmentValidationError(SystemExit):
+    """A completed model run produced an invalid segment."""
 
 
 REQUIRED_PHYSICS = {
@@ -45,7 +61,7 @@ def expected_physics(radiation_scheme: str) -> dict[str, str]:
 def decode_times(path: Path) -> list[datetime]:
     with netCDF4.Dataset(path) as dataset:
         if "time" not in dataset.variables or dataset["time"].size == 0:
-            raise ValueError(f"{path}: missing time coordinate")
+            raise SegmentValidationError(f"{path}: missing time coordinate")
         variable = dataset["time"]
         values = netCDF4.num2date(
             variable[:], variable.units,
@@ -64,11 +80,13 @@ def core_values(variable: netCDF4.Variable) -> np.ndarray:
     return values
 
 
-def require_finite_outputs(paths: list[Path]) -> None:
+def require_finite_outputs(paths: list[Path], *, hourly_wind: bool = False) -> None:
     failures: list[str] = []
     for path in paths:
         with netCDF4.Dataset(path) as dataset:
             for name, variable in dataset.variables.items():
+                if hourly_wind and name in VARIABLES:
+                    continue
                 if "time" not in variable.dimensions or variable.dtype.kind != "f":
                     continue
                 values = core_values(variable)
@@ -76,7 +94,7 @@ def require_finite_outputs(paths: list[Path]) -> None:
                 if count:
                     failures.append(f"{path.name}:{name}={count}")
     if failures:
-        raise SystemExit("non-finite model output in domain core: " + ", ".join(failures[:20]))
+        raise SegmentValidationError("non-finite model output in domain core: " + ", ".join(failures[:20]))
 
 
 def require_bounded_output_winds(
@@ -89,12 +107,12 @@ def require_bounded_output_winds(
             required = {"height_agl", "u10m", "v10m", "u_agl", "v_agl"}
             missing = sorted(required.difference(dataset.variables))
             if missing:
-                raise SystemExit(f"{path}: missing bounded-wind variables {missing}")
+                raise SegmentValidationError(f"{path}: missing bounded-wind variables {missing}")
             height_matches = np.flatnonzero(
                 np.isclose(np.asarray(dataset["height_agl"][:]), 50.0)
             )
             if height_matches.size != 1:
-                raise SystemExit(f"{path}: expected exactly one 50 m AGL output level")
+                raise SegmentValidationError(f"{path}: expected exactly one 50 m AGL output level")
             height_index = int(height_matches[0])
             specifications = (
                 ("wind10m_max_ms", "u10m", "v10m", None),
@@ -102,7 +120,7 @@ def require_bounded_output_winds(
             )
             for key, u_name, v_name, level in specifications:
                 if dataset[u_name].shape[0] != dataset[v_name].shape[0]:
-                    raise SystemExit(f"{path}: {u_name}/{v_name} time dimensions differ")
+                    raise SegmentValidationError(f"{path}: {u_name}/{v_name} time dimensions differ")
                 for index in range(dataset[u_name].shape[0]):
                     if level is None:
                         u_values = core_values(dataset[u_name][index])
@@ -117,11 +135,33 @@ def require_bounded_output_winds(
         name: value for name, value in maxima.items() if value > maximum_speed_ms
     }
     if failures:
-        raise SystemExit(
+        raise SegmentValidationError(
             f"output wind speed exceeds {maximum_speed_ms:g} m s-1: "
             + json.dumps(failures, sort_keys=True)
         )
     return {"limit_ms": maximum_speed_ms, **maxima}
+
+
+def require_hourly_wind_outputs(
+    file_times: dict[Path, list[datetime]],
+    *,
+    cold_start: datetime | None,
+    maximum_speed_ms: float | None,
+) -> dict:
+    maxima = {"wind10m_10min_max_ms": 0.0, "wind50m_10min_max_ms": 0.0}
+    warnings = []
+    for path, times in file_times.items():
+        report, _ = validate_file(
+            path, cold_start=times[0] == cold_start, minimum_records=1, core_only=True
+        )
+        if report["failures"]:
+            raise SegmentValidationError(f"{path}: " + "; ".join(report["failures"][:20]))
+        warnings.extend(report["warnings"])
+        for key, value in report["sustained_speed_maxima_ms"].items():
+            maxima[key] = max(maxima[key], value)
+    if maximum_speed_ms is not None and max(maxima.values()) > maximum_speed_ms:
+        raise SegmentValidationError(f"ten-minute sustained wind exceeds {maximum_speed_ms:g} m s-1: {maxima}")
+    return {"limit_ms": maximum_speed_ms, **maxima, "warnings": warnings}
 
 
 def require_restart_state(dataset: netCDF4.Dataset) -> None:
@@ -147,7 +187,7 @@ def require_restart_state(dataset: netCDF4.Dataset) -> None:
         elif values.min() < lower or values.max() > upper:
             failures[name] = f"range [{values.min():.6g}, {values.max():.6g}]"
     if failures:
-        raise SystemExit("invalid terminal restart state: " + json.dumps(failures, sort_keys=True))
+        raise SegmentValidationError("invalid terminal restart state: " + json.dumps(failures, sort_keys=True))
 
 
 def numeric_attribute_mismatches(
@@ -214,6 +254,10 @@ def main() -> int:
         help="checkpoint timestamp; defaults to --end for a final segment",
     )
     parser.add_argument("--output-interval", type=int, required=True)
+    parser.add_argument("--output-profile", default="evaluation",
+                        choices=("station", "evaluation", "wind_climatology", "debug"))
+    parser.add_argument("--max-sustained-wind-speed-ms", type=float,
+                        help="bound the maximum ten-minute mean at 10 m and 50 m")
     parser.add_argument("--radiation-update-interval", type=float, default=600.0)
     parser.add_argument(
         "--radiation-scheme", choices=("rrtmgp", "rrtmg"), default="rrtmgp"
@@ -255,40 +299,49 @@ def main() -> int:
         end <= start
         or args.output_interval <= 0
         or args.radiation_update_interval <= 0.0
-        or (
-            args.max_wind_speed_ms is not None
-            and (
-                not math.isfinite(args.max_wind_speed_ms)
-                or args.max_wind_speed_ms <= 0.0
-            )
-        )
     ):
         raise SystemExit("invalid segment interval")
+    hourly_wind = args.output_profile == "wind_climatology"
+    for limit in (args.max_wind_speed_ms, args.max_sustained_wind_speed_ms):
+        if limit is not None and (not math.isfinite(limit) or limit <= 0):
+            raise SystemExit("invalid wind speed limit")
+    if hourly_wind and (args.output_interval != 3600 or args.max_wind_speed_ms is not None):
+        raise SystemExit("wind_climatology requires hourly output and the sustained wind ceiling")
+    if not hourly_wind and args.max_sustained_wind_speed_ms is not None:
+        raise SystemExit("the sustained wind ceiling requires wind_climatology output")
     if not start < restart_time <= end:
         raise SystemExit("restart time must be inside the integrated segment")
 
     output_files = sorted(args.output_dir.glob("*.nc"))
     if not output_files:
-        raise SystemExit("segment has no NetCDF output")
-    output_times = sorted({value for path in output_files for value in decode_times(path)})
+        raise SegmentValidationError("segment has no NetCDF output")
+    file_times = {path: decode_times(path) for path in output_files}
+    output_times = sorted(value for values in file_times.values() for value in values)
     expected = expected_output_times(
         start, end, args.output_interval, continued=args.continued
     )
     if output_times != expected:
-        raise SystemExit(
+        raise SegmentValidationError(
             f"output times {output_times[0]}..{output_times[-1]} ({len(output_times)}) "
             f"do not equal expected {expected[0]}..{expected[-1]} ({len(expected)})"
         )
-    require_finite_outputs(output_files)
-    wind_speed_bounds = (
-        require_bounded_output_winds(output_files, args.max_wind_speed_ms)
-        if args.max_wind_speed_ms is not None
-        else None
-    )
+    require_finite_outputs(output_files, hourly_wind=hourly_wind)
+    wind_speed_bounds = None
+    sustained_wind_speed_bounds = None
+    if hourly_wind:
+        sustained_wind_speed_bounds = require_hourly_wind_outputs(
+            file_times,
+            cold_start=None if args.continued else start,
+            maximum_speed_ms=args.max_sustained_wind_speed_ms,
+        )
+    elif args.max_wind_speed_ms is not None:
+        wind_speed_bounds = require_bounded_output_winds(output_files, args.max_wind_speed_ms)
 
+    if not args.restart.is_file() or args.restart.stat().st_size == 0:
+        raise SegmentValidationError(f"missing or empty terminal restart: {args.restart}")
     restart_times = decode_times(args.restart)
     if restart_times != [restart_time]:
-        raise SystemExit(f"checkpoint time is {restart_times}, expected {[restart_time]}")
+        raise SegmentValidationError(f"checkpoint time is {restart_times}, expected {[restart_time]}")
     with netCDF4.Dataset(args.restart) as restart:
         required_physics = expected_physics(args.radiation_scheme)
         require_restart_state(restart)
@@ -298,7 +351,7 @@ def main() -> int:
             if str(getattr(restart, name, "")) != expected_value
         }
     if mismatches:
-        raise SystemExit("restart physics mismatch: " + json.dumps(mismatches, sort_keys=True))
+        raise SegmentValidationError("restart physics mismatch: " + json.dumps(mismatches, sort_keys=True))
     with netCDF4.Dataset(args.restart) as restart:
         numeric_physics = {
             "wind.alpha_const": args.alpha_const,
@@ -313,7 +366,7 @@ def main() -> int:
         allowed=args.allow_missing_domain_height_provenance,
     )
     if numeric_mismatches:
-        raise SystemExit(
+        raise SegmentValidationError(
             "restart numeric physics mismatch: " + json.dumps(numeric_mismatches, sort_keys=True)
         )
 
@@ -329,14 +382,17 @@ def main() -> int:
     )
     expected_inputs = math.ceil((end - start).total_seconds() / 3600) + 1
     if boundaries is not None and len(forcing) != len(boundaries):
-        raise SystemExit("forcing and LBC lists have different record counts")
+        raise SegmentValidationError("forcing and LBC lists have different record counts")
     if args.allow_input_superset:
         valid_count = len(forcing) >= expected_inputs
     else:
         valid_count = len(forcing) == expected_inputs
     if not valid_count:
-        raise SystemExit("forcing/LBC lists do not contain every integrated hourly endpoint")
+        raise SegmentValidationError("forcing/LBC lists do not contain every integrated hourly endpoint")
 
+    warnings = sustained_wind_speed_bounds.pop("warnings") if hourly_wind else []
+    for warning in warnings:
+        print(f"WARNING: {warning}", file=sys.stderr)
     print(json.dumps({
         "start": args.start,
         "end": args.end,
@@ -350,10 +406,19 @@ def main() -> int:
         "radiation_scheme": args.radiation_scheme,
         "input_list_policy": "bracketing_superset" if args.allow_input_superset else "exact_segment",
         "missing_domain_height_provenance": missing_domain_height_provenance,
+        "output_profile": args.output_profile,
+        "wind_invariant_warning_ms": WIND_INVARIANT_WARNING_M_S if hourly_wind else None,
+        "wind_invariant_block_ms": WIND_INVARIANT_BLOCK_M_S if hourly_wind else None,
+        "validation_warnings": warnings,
         "wind_speed_bounds": wind_speed_bounds,
+        "sustained_wind_speed_bounds": sustained_wind_speed_bounds,
     }, indent=2, sort_keys=True))
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except SegmentValidationError as error:
+        print(error, file=sys.stderr)
+        raise SystemExit(42) from None
