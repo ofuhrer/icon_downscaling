@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "date": "2026-11-25",
+  "case": "Gaudergrat one-hour GPU smoke and one-factor checks",
+  "hicar_base_commit": "158d50c6322ecd96cbab98cada83bd50fa6e1443",
+  "hicar_validation_commit": "38c8d3767b4d7a5091886bd58398086048573775",
+  "model_executable_sha256": "d7004f4aa65fdcfdbc213743599506d633c2b033aed8e91e7f1cea3979621c2d",
+  "snowpack_commit": "552cc089bdf7e73860fec9c4da90b3943bdcd248",
+  "test_data_commit": "81f28f7ff85491b66043accfb73913bae5a39b6c",
+  "cluster": "linard",
+  "build": {"job": 443477, "partition": "pp-short", "variant": "release_gpu_nccl"},
+  "cases": {
+    "job": 443508,
+    "partition": "debug",
+    "compute_gpus": 4,
+    "io_ranks": 1,
+    "openacc_synchronous": true,
+    "period_utc": ["2017-02-14T10:00:00", "2017-02-14T11:00:00"],
+    "forcing_clock_shift_hours": 10,
+    "configuration": "250 m Gaudergrat stock domain and forcing, RRTMGP, RK3, third-order advection, constant-z diffusion off, pressure diagnostics on",
+    "output_interval_seconds": 600,
+    "all_cases_completed_with_terminal_restart": true,
+    "batched_output_fields_equal": true,
+    "compressed_output_fields_equal": true,
+    "pressure_floor_output_fields_equal": true,
+    "pressure_floor_adjusted_layers": 0,
+    "pressure_floor_adjusted_centres": 0,
+    "sx_dmax_m": [600, 300],
+    "uncompressed_output_bytes": 138670954,
+    "deflate_1_output_bytes": 104376518,
+    "comparison_sha256": "2e2ff73a5cba09f15603caa659e35d938e6809fc2bcf62f84db71e5da3ded3b8"
+  },
+  "regressions": {
+    "morrison_cpu_and_gpu_forms_passed_job": 443508,
+    "gpu_advection_pair_passed_job": 443510,
+    "gpu_advection_test_source_sha256": "e81366fbabfd9ac4a23f471f6ecdb03c844b1dcfe6583c9ecc072b8eea8291e5",
+    "local_cli_tests_passed": 15,
+    "local_python_tests_passed": 339,
+    "local_followup": "The final namelist reader also handles tab-indented truncated optional groups, checked with the local rebuilt executable."
+  },
+  "scratch_evidence": "/scratch/mch/olifu/icon_hicar/schnaps-backports.gtfzFH",
+  "qualification_scope": "Small GPU case. National-domain skill, restart equivalence, and throughput remain unmeasured."
+}

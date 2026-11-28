@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "date": "2026-11-28",
+  "case": "HICAR main one-node GPU qualification",
+  "cluster": "linard",
+  "partition": "normal",
+  "hicar_commit": "22168bc5dc67a17bf740ce3ad2dac15904abdfc6",
+  "coordinator_commit": "22ee061f8caec4e723355f850933e29c1483b7a1",
+  "snowpack_commit": "552cc089bdf7e73860fec9c4da90b3943bdcd248",
+  "executable_sha256": "4cd6a54fe677337095e0c4d12c0c29f7f28a269d91b8d6d60081d2b18f4ca859",
+  "scratch_root": "/scratch/mch/olifu/icon_hicar/hicar-main-qualification.XIZWHr",
+  "jobs": {
+    "gpu_build_and_gaudergrat": 451255,
+    "column_water_time_and_cli": 451262,
+    "optional_namelist_regression": 451264
+  },
+  "gaudergrat": {
+    "period_utc": ["2017-02-14T10:00:00Z", "2017-02-14T11:00:00Z"],
+    "compute_gpus": 4,
+    "io_ranks": 1,
+    "cases_with_terminal_restart": ["control", "batched", "compressed", "floor", "sx600", "sx300"],
+    "decoded_fields_equal_to_control": ["batched", "compressed", "floor"],
+    "control_output_bytes": 138673113,
+    "deflate_1_output_bytes": 104379966,
+    "pressure_floor_adjusted_layers": 0,
+    "pressure_floor_adjusted_centres": 0,
+    "test_script_sha256": "61d1735737b0a576ba7402ad2cd569ddd81d8be4bc36e8e16e3cc8d976f83b40",
+    "comparison_sha256": "8ad38da157b4e4ac910ae92b54a4421a434c6f37c00e1a2f88925847f8ca68fa"
+  },
+  "regressions": {
+    "morrison_cpu_and_gpu": "pass",
+    "paired_passive_advection": "pass",
+    "column_water_integral": "pass",
+    "time_tests_passed": 9,
+    "cli_tests_passed": 15,
+    "optional_namelist": "Valid space-indented radiation group accepted. Truncated space- and tab-indented groups rejected."
+  },
+  "execution_notes": [
+    "The six model cases passed before job 451255 reached a single-rank CPU-affinity failure. The remaining units and CLI checks passed with Slurm binding in job 451262.",
+    "NVHPC rejected the tab-indented complete group in the initial regression fixture. Job 451264 used a space-indented positive control and checked both indentations for the truncated group without changing the executable."
+  ],
+  "qualification_scope": "One-node GPU regression and one-hour model comparison. The active annual campaign remains pinned to HICAR 195b96bb."
+}

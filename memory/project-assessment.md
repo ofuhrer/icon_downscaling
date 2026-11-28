@@ -153,6 +153,22 @@ Job `443747` took 5:39 and validated all 13 output times and the 02:00 UTC
 restart for 10 February 2020. The report is at
 `$SCRATCH/icon_hicar/alpine-bridge-walkthrough-20261125.XI8nvB/run-3/segment.json`.
 
+The November backport candidate fixes the Morrison effective radius conversion
+and makes the CFL map-factor bound global across ranks. A one-hour daylight
+Gaudergrat check on Linard completed the control and all five sensitivity runs.
+Batched advection and lossless native deflate reproduced the control output
+fields. Deflate level 1 saved 24.7% in this case. The experimental RRTMGP floor
+adjusted no layers or centres, so the test establishes compatibility for these
+columns. The Morrison CPU/GPU and batched advection GPU regressions passed.
+See `case_studies/swiss_200m/validation/schnaps_backports_linard_20261125.json`.
+
+The committed HICAR `main` at `22168bc5` passed a fresh GPU release build,
+native unit and CLI checks, and the six Gaudergrat cases on Linard `normal`.
+Batching, deflate and the pressure-floor case reproduced the decoded control
+fields. Deflate saved 24.7%, and the floor made no adjustments. The active
+annual campaign remains pinned to `195b96bb`. See
+`case_studies/swiss_200m/validation/hicar_main_linard_20261128.json`.
+
 A wind-climatology output candidate now integrates exact adaptive timesteps
 into hourly vector means, scalar means, and maxima of six ten-minute scalar
 means at 50, 75, 100, 125, 150, 200, and 250 m AGL, plus the corresponding
