@@ -621,7 +621,8 @@ def test_severe_validation_holds_only_the_affected_chain(tmp_path, monkeypatch) 
     assert submitted == ["healthy"]
 
 
-def test_preemptible_overflow_keeps_two_normal_slots(tmp_path, monkeypatch) -> None:
+@pytest.mark.parametrize("overflow_slots", (1, 2))
+def test_preemptible_overflow_keeps_two_normal_slots(tmp_path, monkeypatch, overflow_slots) -> None:
     configured = campaign(
         tmp_path,
         full_season_input_lists=False,
@@ -636,6 +637,8 @@ def test_preemptible_overflow_keeps_two_normal_slots(tmp_path, monkeypatch) -> N
         ],
     )
     configured.config["preemptible_overflow"] = True
+    if overflow_slots == 2:
+        configured.config["max_preemptible_models"] = overflow_slots
     configured.config_path.write_text(json.dumps(configured.config))
     configured = Campaign(configured.config_path)
     for season in configured.seasons:
@@ -656,8 +659,11 @@ def test_preemptible_overflow_keeps_two_normal_slots(tmp_path, monkeypatch) -> N
 
     monkeypatch.setattr(rd_campaign, "submit", fake_submit)
     monkeypatch.setattr(rd_campaign, "active_slurm_jobs", lambda: jobs)
-    assert configured.submit_segments() == 3
-    assert submitted == [("first", "normal"), ("second", "normal"), ("third", "preemptible")]
+    assert configured.submit_segments() == 2 + overflow_slots
+    expected = [("first", "normal"), ("second", "normal"), ("third", "preemptible")]
+    if overflow_slots == 2:
+        expected.append(("fourth", "preemptible"))
+    assert submitted == expected
     assert configured.submit_segments() == 0
 
 

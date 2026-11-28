@@ -103,9 +103,25 @@ before submission. HICAR waits for the remaining `.ready` markers, and the
 launcher validates every forcing record before accepting the segment. After
 a forcing timeout, the controller waits for the complete window before retrying.
 `input_lookahead_chains` bounds preparation to the earliest unfinished chains.
-`preemptible_overflow` reserves one extra chain on `preemptible` while keeping
-the configured `normal` slots. A confirmed preemption preserves the accepted
+`preemptible_overflow` defaults to one extra chain on `preemptible` while keeping
+the configured `normal` slots. `max_preemptible_models` sets an explicit
+overflow count. A confirmed preemption preserves the accepted
 checkpoint and delays resubmission to the overflow slot by 30 minutes.
+
+The Swiss 2020 controller can split the year using the tracked
+`swiss_2020_wind_cluster_assignment.json` and `HICAR_ANNUAL_ASSIGNMENT`.
+Use the existing primary scratch directory on Linard and a sibling suffixed
+`_balfrin` on Balfrin. Both use the published build and monthly static inputs
+from the primary directory. Each controller keeps its own Slurm job records,
+forcing cache, scratch outputs, and logs. Both publish their assigned months
+under the annual durable root.
+
+Activate an agreed split by handing off Linard's controller with the assignment
+before starting Balfrin. Linard checks that the transferred months have no
+existing work and publishes the assignment before Balfrin can start. Linard
+merges progress from the two controllers and publishes annual readiness only
+after both groups' exact coverage passes. Leave the assignment unset for an
+unsplit Linard campaign.
 
 An optional `wind_archive` config publishes each validated hourly wind segment
 in `attempt-N/archive/` through one CPU job at a time on `pp-long`. The mask

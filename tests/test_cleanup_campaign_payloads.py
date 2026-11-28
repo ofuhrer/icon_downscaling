@@ -429,6 +429,84 @@ def test_annual_cleanup_uses_published_config_after_handoff(tmp_path, monkeypatc
     assert plan["campaign_config_sha256"] == file_sha256(previous.config_path)
 
 
+def test_annual_assignment_reuses_shared_inputs_and_waits_for_linard(tmp_path, monkeypatch) -> None:
+    assignment_path = annual.SOURCE / "case_studies/swiss_200m/config/swiss_2020_wind_cluster_assignment.json"
+    primary = tmp_path / "swiss_200m_wind_2020_monthly_v2"
+    secondary = tmp_path / f"{primary.name}_balfrin"
+    durable = tmp_path / "durable"
+    monkeypatch.setattr(annual, "DURABLE", durable)
+    monkeypatch.setattr(annual, "WORK", secondary)
+    assignment = annual.ClusterAssignment.read(assignment_path, "balfrin")
+    with pytest.raises(RuntimeError, match="Linard has not released"):
+        assignment.check_primary_assignment()
+    annual.atomic_json(durable / "meta/month_assignment.json", assignment.document)
+    assignment.check_primary_assignment()
+    months = list(annual.month_plan(primary))
+    annual.atomic_json(primary / "months.json", months)
+    build = tmp_path / "shared-build"
+    (primary / "runtime-build.path").write_text(str(build) + "\n")
+    for month in months:
+        if month["name"] not in assignment.months["balfrin"]:
+            continue
+        static = Path(month["static"])
+        static.parent.mkdir(parents=True, exist_ok=True)
+        static.touch()
+        Path(f"{static}.ready").touch()
+        Path(f"{static}.sha256").write_text(f'{"1" * 64}  {static}\n')
+    config = annual.create_config(assignment)
+    assert config["root"] == str(secondary / "run")
+    assert config["hicar_executable"] == str(build / "HICAR_gpu")
+    assert [month["name"] for month in config["seasons"]] == assignment.months["balfrin"]
+    assert config["max_preemptible_models"] == 2
+    assert config["input_lookahead_chains"] == 4
+    assert config["input_pressure_backend"] == "numba-batched"
+    assert all(Path(month["static"]).is_relative_to(primary) for month in config["seasons"])
+
+
+def test_month_release_refuses_existing_forcing_jobs(tmp_path, monkeypatch) -> None:
+    months = list(annual.month_plan(tmp_path))
+    previous = {"root": str(tmp_path / "run"), "forcing_dir": str(tmp_path / "forcing"), "seasons": months}
+    config = {**previous, "seasons": months[:3] + months[7:]}
+    april = tmp_path / "run/2020-04/000_20200330_0000_20200330_1200"
+    april.mkdir(parents=True)
+    monkeypatch.setattr(annual, "DURABLE", tmp_path / "durable")
+    annual.validate_month_release(previous, config)
+    attempt = tmp_path / "run/input_jobs/2020-04/20200330_0000/attempt-1.job"
+    attempt.parent.mkdir(parents=True)
+    attempt.write_text("12345\n")
+    with pytest.raises(ValueError, match="Cannot release 2020-04"):
+        annual.validate_month_release(previous, config)
+
+
+def test_split_publishes_annual_ready_only_after_both_shards(tmp_path, monkeypatch) -> None:
+    assignment_path = annual.SOURCE / "case_studies/swiss_200m/config/swiss_2020_wind_cluster_assignment.json"
+    primary = tmp_path / "swiss_200m_wind_2020_monthly_v2"
+    durable = tmp_path / "durable"
+    monkeypatch.setattr(annual, "DURABLE", durable)
+    monkeypatch.setattr(annual, "WORK", primary)
+    linard = annual.ClusterAssignment.read(assignment_path, "linard")
+    months = list(annual.month_plan(primary))
+    configs = {cluster: {"seasons": [month for month in months if month["name"] in names]}
+               for cluster, names in linard.months.items()}
+
+    def scored_hours(selected):
+        return sum((datetime.fromisoformat(month["evaluation_end"])
+                    - datetime.fromisoformat(month["evaluation_start"])).days * 24 for month in selected)
+
+    monkeypatch.setattr(annual, "validated_coverage", scored_hours)
+    assert not annual.finish(configs["linard"], linard)
+    assert not (durable / "annual.ready").exists()
+    assert set(linard.combine_status({}, 12)) == set(linard.months["balfrin"])
+    monkeypatch.setattr(annual, "WORK", tmp_path / f"{primary.name}_balfrin")
+    balfrin = annual.ClusterAssignment.read(assignment_path, "balfrin")
+    assert annual.finish(configs["balfrin"], balfrin)
+    assert not (durable / "annual.ready").exists()
+    monkeypatch.setattr(annual, "WORK", primary)
+    assert annual.finish(configs["linard"], linard)
+    assert json.loads((durable / "meta/annual_coverage.json").read_text())["scored_wind_hours"] == 8784
+    assert (durable / "annual.ready").is_file()
+
+
 def test_annual_maintenance_schedules_jobs_before_cleanup(tmp_path, monkeypatch) -> None:
     campaign = configured_campaign(tmp_path)
     stages = []

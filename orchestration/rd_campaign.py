@@ -338,6 +338,14 @@ FORCING_OPTIMIZATION_KEYS = (
 )
 
 
+def retains_season_definitions(previous: list[dict], selected: list[dict]) -> bool:
+    """Check that a nonempty subset preserves the existing ordered definitions."""
+    names = {season["name"] for season in selected}
+    return bool(selected) and len(names) == len(selected) and selected == [
+        season for season in previous if season["name"] in names
+    ]
+
+
 class Campaign:
     def __init__(self, config_path: Path):
         self.config_path = config_path.resolve()
@@ -385,8 +393,14 @@ class Campaign:
         self.preemptible_overflow = self.config.get("preemptible_overflow", False)
         if type(self.preemptible_overflow) is not bool:
             raise ValueError("preemptible_overflow must be a boolean")
+        self.max_preemptible_models = self.config.get(
+            "max_preemptible_models", int(self.preemptible_overflow)
+        )
+        if type(self.max_preemptible_models) is not int or self.max_preemptible_models < 0:
+            raise ValueError("max_preemptible_models must be a non-negative integer")
+        self.preemptible_overflow = self.max_preemptible_models > 0
         if self.preemptible_overflow and self.model_partition != "normal":
-            raise ValueError("preemptible_overflow requires model_partition=normal")
+            raise ValueError("preemptible overflow requires model_partition=normal")
         self.radiation_update_interval = float(self.config.get("radiation_update_interval", 600.0))
         self.radiation_scheme = str(self.config.get("radiation_scheme", "rrtmgp")).lower()
         self.acc_synchronous = bool(self.config.get("acc_synchronous", False))
@@ -538,7 +552,9 @@ class Campaign:
             for season in self.seasons
         } if self.monthly_archive_root is not None else {}
 
-    def initialize(self, *, allow_repo_relocation: bool = False) -> None:
+    def initialize(
+        self, *, allow_repo_relocation: bool = False, allow_season_subset: bool = False
+    ) -> None:
         if self.wind_archive:
             mask = Path(self.wind_archive["mask"])
             if not mask.is_file():
@@ -594,11 +610,15 @@ class Campaign:
                 "max_active_models", "model_max_partition_fraction",
                 "gpu_metrics_interval_seconds", "input_lookahead_segments",
                 "input_lookahead_chains", "preemptible_overflow",
-                "streaming_start_records",
+                "streaming_start_records", "max_preemptible_models",
                 *FORCING_OPTIMIZATION_KEYS,
             }
             if allow_repo_relocation:
                 operational_keys.add("repo_root")
+            if allow_season_subset and retains_season_definitions(
+                previous_config.get("seasons", []), self.config["seasons"]
+            ):
+                operational_keys.add("seasons")
             changes = sorted(
                 key for key in previous_config.keys() | self.config.keys()
                 if key not in operational_keys and previous_config.get(key) != self.config.get(key)
@@ -823,13 +843,12 @@ class Campaign:
     def submit_segments(self) -> int:
         submitted = 0
         live_models = self.active_model_attempts()
-        overflow_active = self.preemptible_overflow and "preemptible" in live_models.values()
-        normal_active = len(live_models) - (
-            sum(partition == "preemptible" for partition in live_models.values())
-            if self.preemptible_overflow else 0
-        )
+        overflow_active = sum(
+            partition == "preemptible" for partition in live_models.values()
+        ) if self.preemptible_overflow else 0
+        normal_active = len(live_models) - overflow_active
         if normal_active >= self.max_active_models and (
-            not self.preemptible_overflow or overflow_active
+            overflow_active >= self.max_preemptible_models
         ):
             return 0
         self.validate_model_partition_capacity()
@@ -854,7 +873,8 @@ class Campaign:
                 eligible_chains += 1
                 partition = self.model_partition
                 if self.preemptible_overflow and eligible_chains > self.max_active_models:
-                    if eligible_chains > self.max_active_models + 1 or overflow_active:
+                    if (eligible_chains > self.max_active_models + self.max_preemptible_models
+                            or overflow_active >= self.max_preemptible_models):
                         return submitted
                     partition = "preemptible"
                 elif normal_active >= self.max_active_models:
@@ -955,10 +975,11 @@ class Campaign:
                 atomic_write_text(segment_root / f"attempt-{attempt}.job", job + "\n")
                 submitted += 1
                 if self.preemptible_overflow and partition == "preemptible":
-                    return submitted
-                normal_active += 1
+                    overflow_active += 1
+                else:
+                    normal_active += 1
                 if normal_active >= self.max_active_models and (
-                    not self.preemptible_overflow or overflow_active
+                    overflow_active >= self.max_preemptible_models
                 ):
                     return submitted
                 break

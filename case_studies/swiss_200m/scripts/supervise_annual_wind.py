@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Run and archive the 2020 Swiss wind campaign on Linard."""
+"""Run and archive the 2020 Swiss wind campaign."""
 
 import argparse
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import NamedTemporaryFile, TemporaryDirectory
@@ -19,7 +20,8 @@ SOURCE = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(SOURCE))
 from orchestration.cleanup_campaign_payloads import CleanupSafetyError, apply_plan, build_plan, query_active_jobs  # noqa: E402
 from orchestration.rd_campaign import (  # noqa: E402
-    FORCING_OPTIMIZATION_KEYS, Campaign, WatchControllerLock, source_identity, validate_partition,
+    FORCING_OPTIMIZATION_KEYS, Campaign, WatchControllerLock, retains_season_definitions,
+    segments, source_identity, validate_partition,
 )
 from orchestration.wind_archive_receipts import file_sha256, wind_archive_inventory  # noqa: E402
 from scripts.evaluate_interpolation_only_wind_control import (  # noqa: E402
@@ -57,6 +59,80 @@ def month_plan(work: Path):
         }
 
 
+@dataclass(frozen=True)
+class ClusterAssignment:
+    campaign: str
+    months: dict[str, list[str]]
+    cluster: str
+
+    @property
+    def primary_work(self):
+        return WORK.parent / self.campaign
+
+    @property
+    def is_primary(self):
+        return self.cluster == 'linard'
+
+    @property
+    def metadata(self):
+        return DURABLE / 'meta' if self.is_primary else DURABLE / 'meta/balfrin'
+
+    @property
+    def document(self):
+        return {'campaign': self.campaign, 'months': self.months}
+
+    @classmethod
+    def read(cls, path: Path, cluster: str):
+        data = json.loads(path.read_text())
+        campaign = data['campaign']
+        months = data['months']
+        if set(months) != {'linard', 'balfrin'} or cluster not in months:
+            raise ValueError('The assignment requires Linard and Balfrin')
+        if (not isinstance(campaign, str) or not campaign or Path(campaign).name != campaign
+                or campaign in ('.', '..')):
+            raise ValueError('The assignment campaign must name a single work directory')
+        expected = [month['name'] for month in month_plan(WORK)]
+        if any(not isinstance(group, list) or not group for group in months.values()):
+            raise ValueError('Each cluster must own a nonempty list of months')
+        if sorted(months['linard'] + months['balfrin']) != expected:
+            raise ValueError('Each month of 2020 must have exactly one owner')
+        directory = campaign if cluster == 'linard' else f'{campaign}_balfrin'
+        if WORK.name != directory:
+            raise ValueError(f'The {cluster} assignment requires work directory {directory}')
+        return cls(campaign, months, cluster)
+
+    def check_primary_assignment(self):
+        path = DURABLE / 'meta/month_assignment.json'
+        if not path.is_file():
+            if self.is_primary:
+                return
+            raise RuntimeError('Linard has not released the assigned months')
+        if json.loads(path.read_text()) != self.document:
+            raise ValueError(f'Assignment differs from the active campaign: {path}')
+
+    def combine_status(self, status, segment_hours):
+        """Expose both shards through the existing annual status path on Linard."""
+        peer_path = DURABLE / 'meta/balfrin/status.json'
+        if peer_path.is_file():
+            peer = json.loads(peer_path.read_text())
+            if (peer.get('assignment') != self.document
+                    or set(peer.get('months', {})) != set(self.months['balfrin'])):
+                raise ValueError(f'Balfrin status does not match the active assignment: {peer_path}')
+            return status | peer['months']
+        pending = {
+            month['name']: {
+                'complete_segments': 0,
+                'archived_segments': 0,
+                'total_segments': len(list(segments(
+                    datetime.fromisoformat(month['start']), datetime.fromisoformat(month['end']),
+                    segment_hours,
+                ))),
+            }
+            for month in month_plan(self.primary_work) if month['name'] in self.months['balfrin']
+        }
+        return status | pending
+
+
 def prepare_plan(build_root: Path):
     build_root = build_root.resolve(strict=True)
     if not (build_root / 'hicar_build_provenance.txt.ready').is_file():
@@ -71,9 +147,15 @@ def prepare_plan(build_root: Path):
     (WORK / 'logs').mkdir(exist_ok=True)
 
 
-def create_config():
-    build = Path((WORK / 'runtime-build.path').read_text().strip())
-    months = json.loads((WORK / 'months.json').read_text())
+def create_config(assignment=None):
+    plan_root = WORK if assignment is None else assignment.primary_work
+    build = Path((plan_root / 'runtime-build.path').read_text().strip())
+    months = json.loads((plan_root / 'months.json').read_text())
+    if assignment is not None:
+        selected = set(assignment.months[assignment.cluster])
+        months = [month for month in months if month['name'] in selected]
+        if {month['name'] for month in months} != selected:
+            raise ValueError(f'The campaign plan does not contain all months assigned to {assignment.cluster}')
     for month in months:
         static = Path(month['static'])
         if not (static.is_file() and Path(f'{static}.ready').is_file()):
@@ -110,6 +192,8 @@ def create_config():
                          'wind_step_ms': 0.01, 'diagnostic_hours': 6, 'deflate': 1},
         'seasons': months,
     }
+    if assignment is not None and not assignment.is_primary:
+        config.update(input_lookahead_chains=4, max_preemptible_models=2)
     return config
 
 
@@ -243,9 +327,9 @@ def cleanup_validated_payloads(campaign, control, status):
     return True
 
 
-def finish(config):
+def validated_coverage(months):
     total = 0
-    for month in config['seasons']:
+    for month in months:
         name = month['name']
         start = datetime.fromisoformat(month['evaluation_start']).replace(tzinfo=timezone.utc)
         end = datetime.fromisoformat(month['evaluation_end']).replace(tzinfo=timezone.utc)
@@ -265,10 +349,35 @@ def finish(config):
             if not (DURABLE / 'station_control' / name / f'{stamp:%Y%m%d_%H%M}.json').is_file():
                 raise ValueError(f'Missing interpolation control endpoint for {name}, {stamp}')
         total += count
+    return total
+
+
+def finish(config, assignment=None):
+    if assignment is None:
+        total = validated_coverage(config['seasons'])
+    else:
+        path = DURABLE / 'meta' / assignment.cluster / 'coverage.json'
+        identity = {'status': 'validated', 'assignment': assignment.document}
+        if path.is_file():
+            record = json.loads(path.read_text())
+            if any(record.get(key) != value for key, value in identity.items()):
+                raise ValueError(f'Coverage does not match the active assignment: {path}')
+        else:
+            atomic_json(path, {**identity, 'scored_wind_hours': validated_coverage(config['seasons'])})
+        if not assignment.is_primary:
+            return True
+        peer = DURABLE / 'meta/balfrin/coverage.json'
+        if not peer.is_file():
+            return False
+        record = json.loads(peer.read_text())
+        if any(record.get(key) != value for key, value in identity.items()):
+            raise ValueError(f'Coverage does not match the active assignment: {peer}')
+        total = validated_coverage(month_plan(assignment.primary_work))
     if total != 8784:
         raise ValueError(f'Expected 8784 scored hours, observed {total}')
     atomic_json(DURABLE / 'meta/annual_coverage.json', {'status': 'validated', 'scored_wind_hours': total})
     (DURABLE / 'annual.ready').touch()
+    return True
 
 
 def rollover():
@@ -286,7 +395,25 @@ def rollover():
     print(f'Scheduled controller successor {job}', flush=True)
 
 
-def initialize_campaign(config):
+def validate_month_release(previous, config):
+    if not retains_season_definitions(previous['seasons'], config['seasons']):
+        raise ValueError('Reassigning months must preserve the retained season definitions')
+    selected = {month['name'] for month in config['seasons']}
+    root = Path(previous['root'])
+    for month in (month['name'] for month in previous['seasons'] if month['name'] not in selected):
+        for directory in (
+            root / month, root / 'input_jobs' / month, Path(previous['forcing_dir']) / month,
+            DURABLE / 'wind' / month, DURABLE / 'monthly_checkpoints' / month,
+            DURABLE / 'station_control' / month,
+        ):
+            if directory.is_symlink() or directory.is_file() or any(
+                entry.is_file() or entry.is_symlink() for entry in directory.rglob('*')
+            ):
+                raise ValueError(f'Cannot release {month}; existing work found under {directory}')
+
+
+def initialize_campaign(config, assignment=None):
+    allow_season_subset = assignment is not None and assignment.is_primary
     if CONFIG.exists():
         previous_config = json.loads(CONFIG.read_text())
         allowed = {
@@ -294,6 +421,9 @@ def initialize_campaign(config):
             'input_cpus', 'input_column_workers', 'input_memory',
             *FORCING_OPTIMIZATION_KEYS,
         }
+        if allow_season_subset:
+            validate_month_release(previous_config, config)
+            allowed.add('seasons')
         changes = sorted(
             key for key in previous_config.keys() | config.keys()
             if key not in allowed and previous_config.get(key) != config.get(key)
@@ -304,51 +434,77 @@ def initialize_campaign(config):
     with TemporaryDirectory(prefix='.controller-config-', dir=WORK) as temporary:
         staged = Path(temporary) / CONFIG.name
         atomic_json(staged, config)
-        Campaign(staged).initialize(allow_repo_relocation=True)
+        Campaign(staged).initialize(
+            allow_repo_relocation=True, allow_season_subset=allow_season_subset,
+        )
         staged.replace(CONFIG)
     return Campaign(CONFIG)
 
 
 def main():
+    global DURABLE
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--plan-build-root', type=Path,
                         help='write the 2020 monthly land plan for this published build and exit')
+    parser.add_argument('--assignment', type=Path, help='run the months assigned to this cluster')
+    parser.add_argument('--cluster', choices=('linard', 'balfrin'), default='linard')
     args = parser.parse_args()
     if args.plan_build_root is not None:
         prepare_plan(args.plan_build_root)
         return
-    config = create_config()
+    if args.cluster == 'balfrin' and args.assignment is None:
+        parser.error('Balfrin requires a shared month assignment')
+    assignment = ClusterAssignment.read(args.assignment, args.cluster) if args.assignment else None
+    if assignment is not None:
+        DURABLE = DURABLE.parent / assignment.campaign
+    config = create_config(assignment)
     started = time.monotonic()
     with WatchControllerLock(Path(config['root']), CONFIG):
-        campaign = initialize_campaign(config)
+        if assignment is not None:
+            assignment.check_primary_assignment()
+        campaign = initialize_campaign(config, assignment)
         control = StationControl(config)
-        atomic_json(DURABLE / 'meta/campaign.json', json.loads((campaign.root / 'campaign.json').read_text()))
-        atomic_json(DURABLE / 'meta/controller.json', {
+        metadata = DURABLE / 'meta' if assignment is None else assignment.metadata
+        if assignment is not None and assignment.is_primary:
+            atomic_json(metadata / 'month_assignment.json', assignment.document)
+        atomic_json(metadata / 'campaign.json', json.loads((campaign.root / 'campaign.json').read_text()))
+        atomic_json(metadata / 'controller.json', {
             'job': os.environ['SLURM_JOB_ID'],
             'coordinator_source': source_identity(SOURCE),
             'input_partitions': config['input_partitions'],
             'max_active_inputs': config['max_active_inputs'],
+            'cluster': args.cluster,
+            'max_preemptible_models': campaign.max_preemptible_models,
             **{key: config[key] for key in FORCING_OPTIMIZATION_KEYS},
         })
         last_maintenance = None
         previous = None
+        local_finished = False
         while True:
-            campaign.prepare_inputs()
-            campaign.submit_wind_archive()
-            campaign.submit_monthly_checkpoint()
-            campaign.submit_segments()
+            if not local_finished:
+                campaign.prepare_inputs()
+                campaign.submit_wind_archive()
+                campaign.submit_monthly_checkpoint()
+                campaign.submit_segments()
             status = campaign.status()
-            if status != previous:
-                atomic_json(DURABLE / 'meta/status.json', {'job': os.environ['SLURM_JOB_ID'], 'months': status})
-                previous = status
-            complete = campaign.complete()
+            published = {'job': os.environ['SLURM_JOB_ID'], 'months': status}
+            if assignment is not None:
+                published['assignment'] = assignment.document
+                if assignment.is_primary:
+                    published['months'] = assignment.combine_status(status, campaign.segment_hours)
+            if published != previous:
+                atomic_json(metadata / 'status.json', published)
+                previous = published
+            complete = local_finished or campaign.complete()
             now = time.monotonic()
-            if complete or last_maintenance is None or now - last_maintenance >= 900:
+            maintained = local_finished
+            if not local_finished and (complete or last_maintenance is None or now - last_maintenance >= 900):
                 maintained = maintain(campaign, control, status)
                 last_maintenance = time.monotonic()
             if complete and maintained:
-                finish(config)
-                return
+                if finish(config, assignment):
+                    return
+                local_finished = True
             if now - started >= 23 * 3600:
                 rollover()
                 return
