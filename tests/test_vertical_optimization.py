@@ -14,7 +14,10 @@ from preprocessing.hicarprep.vertical import (
     reconstruct_column_state_fast,
     reconstruct_column_state_with_plan,
 )
-from preprocessing.hicarprep.vertical_accelerated import adjust_vertical_velocity_to_hfl
+from preprocessing.hicarprep.vertical_accelerated import (
+    adjust_vertical_velocity_to_hfl,
+    numba_log_pressure_integrator,
+)
 
 
 class PlannedColumnReconstructionTests(unittest.TestCase):
@@ -36,17 +39,29 @@ class PlannedColumnReconstructionTests(unittest.TestCase):
         for target_surface in (-300.0, 500.0, 1100.0):
             with self.subTest(target_surface=target_surface):
                 target_hhl = target_surface + target_offset
+                target_hfl = np.column_stack([target_hhl[:-1] + 0.6 * np.diff(target_hhl)] * 2)
                 expected, expected_diagnostics = reconstruct_column_state(
                     source_hhl_m=source_hhl,
                     target_hhl_m=target_hhl,
+                    target_hfl_m=target_hfl[:, 0],
                     **fields,
                 )
-                plan = build_column_remap_plan(source_hhl_m=source_hhl, target_hhl_m=target_hhl)
+                plan = build_column_remap_plan(
+                    source_hhl_m=source_hhl,
+                    target_hhl_m=target_hhl,
+                    target_hfl_m=target_hfl[:, 0],
+                )
                 actual, actual_diagnostics = reconstruct_column_state_with_plan(plan=plan, **fields)
+                compiled, compiled_diagnostics = reconstruct_column_state_with_plan(
+                    plan=plan, integrate_log_pressure=numba_log_pressure_integrator(), **fields
+                )
                 self.assertEqual(actual_diagnostics, expected_diagnostics)
+                self.assertEqual(compiled_diagnostics, actual_diagnostics)
                 self.assertEqual(actual.keys(), expected.keys())
+                self.assertEqual(compiled.keys(), actual.keys())
                 for name in expected:
                     np.testing.assert_allclose(actual[name], expected[name], rtol=2.0e-14)
+                    np.testing.assert_array_equal(compiled[name], actual[name])
 
     def test_reconstruction_uses_authoritative_target_mass_heights(self) -> None:
         source_hhl = np.array([0.0, 20.0, 40.0, 60.0, 80.0])

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
@@ -12,6 +13,7 @@ from .rotation import earth_to_grid_wind
 GRAVITY = 9.80665
 RD = 287.05
 RV_OVER_RD_MINUS_ONE = 0.608
+LogPressureIntegrator = Callable[[np.ndarray, np.ndarray, int, float, np.ndarray], None]
 
 
 @dataclass(frozen=True)
@@ -351,6 +353,27 @@ def _interpolate_with_column_plan(
     return result
 
 
+def _integrate_log_pressure(
+    target_z: np.ndarray,
+    virtual_temperature: np.ndarray,
+    anchor: int,
+    anchor_log_pressure: float,
+    logp: np.ndarray,
+) -> None:
+    """Integrate both ways from the anchor in the prescribed level order."""
+    logp[anchor] = anchor_log_pressure
+    for level in range(anchor + 1, logp.size):
+        tv_mid = 0.5 * (virtual_temperature[level - 1] + virtual_temperature[level])
+        logp[level] = logp[level - 1] - GRAVITY * (
+            target_z[level] - target_z[level - 1]
+        ) / (RD * tv_mid)
+    for level in range(anchor - 1, -1, -1):
+        tv_mid = 0.5 * (virtual_temperature[level + 1] + virtual_temperature[level])
+        logp[level] = logp[level + 1] + GRAVITY * (
+            target_z[level + 1] - target_z[level]
+        ) / (RD * tv_mid)
+
+
 def _hydrostatic_pressure_with_plan(
     plan: ColumnRemapPlan,
     temperature_k: np.ndarray,
@@ -358,22 +381,15 @@ def _hydrostatic_pressure_with_plan(
     *,
     anchor_pressure_pa: float,
     condensate: np.ndarray,
+    integrate_log_pressure: LogPressureIntegrator,
 ) -> np.ndarray:
     """Integrate from the target-level anchor already selected by ``plan``."""
     virtual_temperature = temperature_k * (1.0 + RV_OVER_RD_MINUS_ONE * qv - condensate)
     logp = np.empty_like(plan.target_z_m)
-    anchor = plan.anchor_target_index
-    logp[anchor] = np.log(anchor_pressure_pa)
-    for level in range(anchor + 1, logp.size):
-        tv_mid = 0.5 * (virtual_temperature[level - 1] + virtual_temperature[level])
-        logp[level] = logp[level - 1] - GRAVITY * (
-            plan.target_z_m[level] - plan.target_z_m[level - 1]
-        ) / (RD * tv_mid)
-    for level in range(anchor - 1, -1, -1):
-        tv_mid = 0.5 * (virtual_temperature[level + 1] + virtual_temperature[level])
-        logp[level] = logp[level + 1] + GRAVITY * (
-            plan.target_z_m[level + 1] - plan.target_z_m[level]
-        ) / (RD * tv_mid)
+    integrate_log_pressure(
+        plan.target_z_m, virtual_temperature, plan.anchor_target_index,
+        np.log(anchor_pressure_pa), logp,
+    )
     return np.exp(logp)
 
 
@@ -603,6 +619,7 @@ def reconstruct_column_state_with_plan(
     v_ms: np.ndarray,
     hydrometeors: dict[str, np.ndarray] | None = None,
     validate_fields: bool = True,
+    integrate_log_pressure: LogPressureIntegrator = _integrate_log_pressure,
 ) -> tuple[dict[str, np.ndarray], ColumnDiagnostics]:
     """Reconstruct a column while reusing a geometry-only remapping plan.
 
@@ -689,6 +706,7 @@ def reconstruct_column_state_with_plan(
             updated_qv,
             anchor_pressure_pa=anchor_p,
             condensate=condensate,
+            integrate_log_pressure=integrate_log_pressure,
         )
         converged = np.allclose(updated_p, target_p, rtol=1.0e-10, atol=1.0e-5)
         target_qv, target_qc, target_p = updated_qv, updated_qc, updated_p
@@ -726,6 +744,7 @@ def reconstruct_column_state_fast(
     hydrometeors: dict[str, np.ndarray] | None = None,
     validate_fields: bool = True,
     target_hfl_m: np.ndarray | None = None,
+    integrate_log_pressure: LogPressureIntegrator = _integrate_log_pressure,
 ) -> tuple[dict[str, np.ndarray], ColumnDiagnostics]:
     """Use an ephemeral remap plan without retaining per-column Python objects.
 
@@ -748,4 +767,5 @@ def reconstruct_column_state_fast(
         v_ms=v_ms,
         hydrometeors=hydrometeors,
         validate_fields=validate_fields,
+        integrate_log_pressure=integrate_log_pressure,
     )

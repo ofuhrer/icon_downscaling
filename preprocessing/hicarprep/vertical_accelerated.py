@@ -1,9 +1,24 @@
-"""Compiled, low-allocation kernels for target vertical velocity."""
+"""Optional compiled kernels for vertical reconstruction."""
 
 from __future__ import annotations
 
+from functools import cache
+
 import numba
 import numpy as np
+
+from .vertical import LogPressureIntegrator, _integrate_log_pressure
+
+
+@cache
+def numba_log_pressure_integrator() -> LogPressureIntegrator:
+    """Compile the serial recurrence before forking the column workers."""
+    heights = numba.types.Array(numba.float64, 1, "A", readonly=True)
+    vector = numba.float64[::1]
+    signature = numba.void(heights, vector, numba.int64, numba.float64, vector)
+    return numba.njit(signature, cache=True, fastmath=False, error_model="numpy")(
+        _integrate_log_pressure
+    )
 
 
 def _gradient_stencil(coordinate: np.ndarray, edge_order: int) -> tuple[np.ndarray, np.ndarray]:

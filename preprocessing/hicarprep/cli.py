@@ -17,6 +17,7 @@ from .icon_atmosphere import decode_icon_atmosphere, decode_icon_terrain
 from .geometry import SleveConfig
 from .external import append_epoch
 from .pipeline import (
+    PRESSURE_INTEGRATION_BACKENDS,
     convert_water_to_hicar_mixing_ratios,
     read_coordinate,
     transform_icon_state,
@@ -246,6 +247,7 @@ def _prepare_hicar_forcing(args: argparse.Namespace) -> int:
         vector_weights=vector_weights,
         column_workers=args.column_workers,
         rbf_backend=args.rbf_backend,
+        pressure_backend=args.pressure_backend,
     )
     state = convert_water_to_hicar_mixing_ratios(state)
     lateral_relaxation_authority = (
@@ -552,6 +554,12 @@ def parser() -> argparse.ArgumentParser:
         choices=RBF_APPLY_BACKENDS,
         default="numpy",
         help="scalar horizontal-remapping implementation",
+    )
+    forcing.add_argument(
+        "--pressure-backend",
+        choices=PRESSURE_INTEGRATION_BACKENDS,
+        default="python",
+        help="hydrostatic pressure integration implementation (numba requires --rbf-backend numba)",
     )
     forcing.add_argument("--manifest", type=Path, help="write a checksum receipt for publication")
     forcing.add_argument(

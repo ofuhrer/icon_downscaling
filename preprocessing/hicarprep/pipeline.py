@@ -5,6 +5,7 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 import datetime as dt
+from functools import partial
 import hashlib
 import multiprocessing as mp
 import os
@@ -25,6 +26,8 @@ from .remap import (
 from .rotation import hicar_grid_rotation
 from .sst import SST_POLICY_VERSION, SST_REMAP_POLICY, load_target_sst
 from .vertical import (
+    LogPressureIntegrator,
+    _integrate_log_pressure,
     _interpolate_ordered_height_profile,
     adjust_vertical_velocity,
     interpolate_interface_w_to_hfl,
@@ -40,6 +43,7 @@ FORCING_COMPRESSION_LEVEL = 1
 BOUNDARY_COMPRESSION_LEVEL = 1
 BOUNDARY_POINT_CHUNK_SIZE = 4_096
 BOUNDARY_STORAGE_DTYPE = "f4"
+PRESSURE_INTEGRATION_BACKENDS = ("python", "numba")
 
 
 def forcing_geometry_for_serialization(
@@ -77,6 +81,7 @@ class _ColumnWork:
     target_w: np.ndarray
     terrain_differences: np.ndarray
     fast_columns: bool
+    integrate_log_pressure: LogPressureIntegrator
 
 
 _FORK_COLUMN_WORK: _ColumnWork | None = None
@@ -750,11 +755,15 @@ def _column_chunk(work: _ColumnWork, bounds: tuple[int, int]) -> tuple[int, int,
     below_count = 0
     buried_count = 0
     cases = {"lower": 0, "matched": 0, "higher": 0}
+    reconstruct = reconstruct_column_state
+    if work.fast_columns:
+        reconstruct = partial(
+            reconstruct_column_state_fast,
+            validate_fields=False,
+            integrate_log_pressure=work.integrate_log_pressure,
+        )
     for linear_index in range(start, stop):
         row, col = divmod(linear_index, nx)
-        reconstruct = (
-            reconstruct_column_state_fast if work.fast_columns else reconstruct_column_state
-        )
         column, diagnostics = reconstruct(
             source_hhl_m=work.source_hhl[:, row, col],
             target_hhl_m=work.target_hhl[:, row, col],
@@ -765,7 +774,6 @@ def _column_chunk(work: _ColumnWork, bounds: tuple[int, int]) -> tuple[int, int,
             u_ms=work.remapped["U"][:, row, col],
             v_ms=work.remapped["V"][:, row, col],
             hydrometeors={name: value[:, row, col] for name, value in work.hydro.items()},
-            **({"validate_fields": False} if work.fast_columns else {}),
         )
         for name in work.state:
             work.state[name][:, row, col] = column[name]
@@ -805,6 +813,7 @@ def _reconstruct_target_columns(
     column_workers: int,
     fast_columns: bool = False,
     target_hfl: np.ndarray | None = None,
+    pressure_backend: str = "python",
 ) -> tuple[
     dict[str, np.ndarray],
     np.ndarray,
@@ -820,6 +829,11 @@ def _reconstruct_target_columns(
     effective_workers = len(ranges)
     nz = target_hhl.shape[0] - 1
     names = ("T", "P", "QV", "U", "V", "THETA", "RHO", *hydro)
+    integrate_log_pressure = _integrate_log_pressure
+    if pressure_backend == "numba":
+        from .vertical_accelerated import numba_log_pressure_integrator
+
+        integrate_log_pressure = numba_log_pressure_integrator()
 
     if fast_columns:
         atmospheric = (remapped["T"], remapped["P"], remapped["QV"], remapped["U"], remapped["V"])
@@ -854,6 +868,7 @@ def _reconstruct_target_columns(
             target_w=target_w,
             terrain_differences=terrain_differences,
             fast_columns=fast_columns,
+            integrate_log_pressure=integrate_log_pressure,
         )
         summaries = [_column_chunk(work, ranges[0])]
     else:
@@ -876,6 +891,7 @@ def _reconstruct_target_columns(
             target_w=target_w,
             terrain_differences=terrain_differences,
             fast_columns=fast_columns,
+            integrate_log_pressure=integrate_log_pressure,
         )
         global _FORK_COLUMN_WORK
         _FORK_COLUMN_WORK = work
@@ -909,9 +925,16 @@ def transform_icon_state(
     *,
     column_workers: int = 1,
     rbf_backend: str = "numpy",
+    pressure_backend: str = "python",
 ) -> tuple[dict[str, np.ndarray], dict[str, float | int | str]]:
     """Transform one canonical native ICON timestamp to final target columns."""
     _validate_column_workers(column_workers)
+    if pressure_backend not in PRESSURE_INTEGRATION_BACKENDS:
+        raise ValueError(f"unsupported pressure integration backend: {pressure_backend}")
+    if pressure_backend == "numba" and rbf_backend != "numba":
+        raise ValueError(
+            "the Numba pressure backend requires the planned column path (--rbf-backend numba)"
+        )
     total_started = time.perf_counter()
     static_started = time.perf_counter()
     with netCDF4.Dataset(static_path) as static:
@@ -1038,6 +1061,7 @@ def transform_icon_state(
         column_workers=column_workers,
         fast_columns=rbf_backend == "numba",
         target_hfl=target_hfl,
+        pressure_backend=pressure_backend,
     )
     if qi_source_absent_zero:
         # Keep the operational absence visible in diagnostics while avoiding
@@ -1122,6 +1146,7 @@ def transform_icon_state(
         "column_reconstruction_backend": (
             "ephemeral_geometry_plan" if rbf_backend == "numba" else "reference"
         ),
+        "pressure_integration_backend": pressure_backend,
         "vertical_w_backend": "reference",
         "timing_static_read_seconds": static_seconds,
         "timing_horizontal_remap_seconds": horizontal_seconds,

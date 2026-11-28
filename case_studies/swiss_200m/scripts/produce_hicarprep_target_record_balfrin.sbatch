@@ -28,6 +28,7 @@ python=${HICAR_PYTHON:-python3}
 column_workers=${HICARPREP_COLUMN_WORKERS:-1}
 rbf_backend=${HICARPREP_RBF_BACKEND:-numpy}
 rbf_threads=${HICARPREP_RBF_THREADS:-1}
+pressure_backend=${HICARPREP_PRESSURE_BACKEND:-python}
 write_lbc=${HICARPREP_WRITE_LBC:-0}
 trusted_static_digest=${HICAR_STATIC_SHA256:-}
 if ! [[ "$column_workers" =~ ^[1-9][0-9]*$ ]]; then
@@ -40,6 +41,10 @@ if test -n "${SLURM_CPUS_PER_TASK:-}" && (( column_workers > SLURM_CPUS_PER_TASK
 fi
 if [[ "$rbf_backend" != numpy && "$rbf_backend" != numba ]]; then
   echo "HICARPREP_RBF_BACKEND must be numpy or numba" >&2
+  exit 2
+fi
+if [[ "$pressure_backend" != python && "$pressure_backend:$rbf_backend" != numba:numba ]]; then
+  echo "HICARPREP_PRESSURE_BACKEND must be python or numba with HICARPREP_RBF_BACKEND=numba" >&2
   exit 2
 fi
 if ! [[ "$rbf_threads" =~ ^[1-9][0-9]*$ ]]; then
@@ -196,7 +201,7 @@ fi
   --target-sst "$target_sst" "${vector_args[@]}" \
   --output "$staged_output" "${boundary_args[@]}" "${receipt_args[@]}" \
   --column-workers "$column_workers" \
-  --rbf-backend "$rbf_backend"
+  --rbf-backend "$rbf_backend" --pressure-backend "$pressure_backend"
 "$python" "$repo_root/case_studies/swiss_200m/validation/validate_forcing.py" \
   --forcing-file "$staged_output" "${validation_boundary_args[@]}" \
   --static-file "$static" --expected-valid-time "$valid" \
