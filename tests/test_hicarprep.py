@@ -1703,3 +1703,8 @@ class SurfaceStateTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_rbf_weights_reject_negative_cached_donor_indices():
+    with np.testing.assert_raises_regex(ValueError, "nonnegative"):
+        RBFWeights(np.array([[-1]]), np.array([[1.0]]), (1,), "source", "target")

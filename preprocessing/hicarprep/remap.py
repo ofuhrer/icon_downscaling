@@ -137,6 +137,9 @@ class RBFWeights:
             raise ValueError("donor indices and weights must be two-dimensional")
         if self.donor_index.shape[0] != int(np.prod(self.target_shape)):
             raise ValueError("weight target count does not match target shape")
+        if not self.donor_index.size or np.any(self.donor_index < 0):
+            raise ValueError("donor indices must be nonempty and nonnegative")
+
         amplification = np.sum(np.abs(self.weight), axis=1)
         if not np.isfinite(self.weight).all() or np.any(
             amplification > MAXIMUM_RBF_WEIGHT_AMPLIFICATION
@@ -301,6 +304,9 @@ class VectorRBFWeights:
             )
         if self.donor_index.shape[0] != int(np.prod(self.target_shape)):
             raise ValueError("vector weight target count does not match target shape")
+
+        if not self.donor_index.size or np.any(self.donor_index < 0):
+            raise ValueError("donor indices must be nonempty and nonnegative")
 
     def apply(self, normal_velocity: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         normal_velocity = np.asarray(normal_velocity)
