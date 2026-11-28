@@ -74,11 +74,13 @@ a one-byte threshold. It cannot be combined with `acc_synchronous` and should
 be enabled only after a topology-matched output/restart A/B gate. Each season
 has its own forcing cache because records embed the runtime-domain identity.
 
-The selected national campaign uses `model_partition=normal`,
-`max_active_models=1` and `model_max_partition_fraction=0.5`: one qualified
-12-node/60-rank segment at a time, or 27.3% of the current 44-node partition.
-This avoids spending bounded attempts under repeated priority pre-emption while
-preserving the qualified model topology.
+The Linard national hourly-wind configuration uses `model_partition=normal`,
+`max_active_models=1` and `model_max_partition_fraction=0.5`. It requests
+16 nodes with four compute ranks and one I/O rank per node, or 36.4% of the
+44-node partition. `model_gpu_min_memory_mib=81920` requires every allocated
+GPU to have at least 80 GiB. Each attempt records the checked inventory in
+`gpu_inventory.csv`. The default of zero leaves this check disabled for other
+configurations.
 
 The controller refuses dirty coordinator/HICAR trees and refuses executables
 built from an uncommitted HICAR patch. Each completed segment must contain the

@@ -57,6 +57,10 @@ Balfrin NUMA domains 3/2/1/0; bind the I/O rank to a spare core on NUMA 0.
 On Linard, the segment runner clears `SLURM_CPUS_PER_TASK` and
 `SLURM_TRES_PER_TASK` before launching steps. An inherited request for one CPU
 per task restricts the step CPU set and prevents physical-core binding.
+Multi-node Linard segments default to NCCL sockets on `hsn0`. The launcher
+honours explicit `NCCL_NET` and `NCCL_SOCKET_IFNAME` values. Where a campaign
+sets `model_gpu_min_memory_mib`, the launcher inventories all four devices
+on each allocated node and rejects any device below that capacity.
 
 Before acceptance, run the exact node/rank/I/O/GPU-visibility layout. Check
 every compute rank initializes OpenACC, I/O does not, NCCL initializes across

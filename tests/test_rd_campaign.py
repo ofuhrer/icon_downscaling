@@ -1,5 +1,6 @@
 from datetime import datetime
 
+import hashlib
 import json
 import multiprocessing
 import os
@@ -182,6 +183,7 @@ def campaign(
     acc_synchronous=False,
     defer_uploads=False,
     gpu_metrics_interval_seconds=0,
+    model_gpu_min_memory_mib=0,
     output_profile="evaluation",
     output_interval=600,
 ) -> Campaign:
@@ -207,6 +209,7 @@ def campaign(
         "model_partition": model_partition,
         "allow_missing_restart_domain_provenance": (allow_missing_restart_domain_provenance),
         "acc_synchronous": acc_synchronous,
+        "model_gpu_min_memory_mib": model_gpu_min_memory_mib,
         "defer_uploads": defer_uploads,
         "gpu_metrics_interval_seconds": gpu_metrics_interval_seconds,
         "output_profile": output_profile,
@@ -273,8 +276,11 @@ def test_selected_national_campaign_uses_wind_climatology_output() -> None:
     assert config["output_profile"] == "wind_climatology"
     assert config["output_interval"] == 3600
     assert config["acc_synchronous"] is True
-    assert "HICAR-158d50c6-gpu-nccl-release" in config["hicar_executable"]
-    assert "HICAR-158d50c6-gpu-nccl-release" in config["hicar_build_provenance"]
+    assert config["model_partition"] == "normal"
+    assert config["model_nodes"] == 16
+    assert config["model_gpu_min_memory_mib"] == 81920
+    assert "HICAR-195b96bb-gpu-nccl-release" in config["hicar_executable"]
+    assert "HICAR-195b96bb-gpu-nccl-release" in config["hicar_build_provenance"]
 
 
 def test_full_season_input_plan_is_shared_across_segments(tmp_path) -> None:
@@ -351,7 +357,9 @@ def test_bounded_input_horizon_shares_endpoints_and_applies_backpressure(
     for when in hours(datetime(2020, 10, 2, 0), datetime(2020, 10, 2, 2)):
         forcing, boundary = configured.paths(configured.seasons[0], when)
         forcing.parent.mkdir(parents=True, exist_ok=True)
+        forcing.write_bytes(b"forcing")
         Path(f"{forcing}.ready").touch()
+        boundary.write_bytes(b"boundary")
         Path(f"{boundary}.ready").touch()
     assert configured.prepare_inputs() == 0
 
@@ -505,6 +513,7 @@ def test_regular_relaxation_publishes_and_requires_only_forcing(tmp_path, monkey
     for when in hours(configured.seasons[0].start, configured.seasons[0].end):
         forcing, _ = configured.paths(configured.seasons[0], when)
         forcing.parent.mkdir(parents=True, exist_ok=True)
+        forcing.write_bytes(b"forcing")
         Path(f"{forcing}.ready").touch()
     assert configured.inputs_complete()
     assert configured.prepare_inputs() == 0
@@ -545,6 +554,7 @@ def test_regular_relaxation_submits_segment_without_boundary_list(tmp_path, monk
     for when in hours(configured.seasons[0].start, configured.seasons[0].end):
         forcing, _ = configured.paths(configured.seasons[0], when)
         forcing.parent.mkdir(parents=True, exist_ok=True)
+        forcing.write_bytes(b"forcing")
         Path(f"{forcing}.ready").touch()
 
     submitted = []
@@ -637,6 +647,7 @@ def test_radiation_configuration_is_explicit_in_model_environment(tmp_path, monk
         allow_missing_restart_domain_provenance=True,
         defer_uploads=True,
         gpu_metrics_interval_seconds=2,
+        model_gpu_min_memory_mib=81920,
     )
     configured.config["seasons"][0]["end"] = "2020-10-02T01:00:00"
     configured.seasons = [
@@ -652,7 +663,7 @@ def test_radiation_configuration_is_explicit_in_model_environment(tmp_path, monk
         forcing, boundary = configured.paths(configured.seasons[0], when)
         forcing.parent.mkdir(parents=True, exist_ok=True)
         for path in (forcing, boundary):
-            path.touch()
+            path.write_bytes(b"forcing")
             Path(f"{path}.ready").touch()
 
     submitted = []
@@ -670,7 +681,14 @@ def test_radiation_configuration_is_explicit_in_model_environment(tmp_path, monk
     assert submitted[0]["HICAR_ALLOW_MISSING_RESTART_DOMAIN_PROVENANCE"] == "1"
     assert submitted[0]["HICAR_DEFER_UPLOADS"] == "1"
     assert submitted[0]["HICAR_GPU_METRICS_INTERVAL_SECONDS"] == "2"
+    assert submitted[0]["HICAR_GPU_MIN_MEMORY_MIB"] == "81920"
     assert submitted[0]["HICAR_BUILD_PROVENANCE"] == "build.txt"
+
+
+@pytest.mark.parametrize("minimum", [-1, True, 80.5, "81920"])
+def test_invalid_gpu_memory_floor_is_rejected(tmp_path, minimum) -> None:
+    with pytest.raises(ValueError, match="model_gpu_min_memory_mib"):
+        campaign(tmp_path, full_season_input_lists=False, model_gpu_min_memory_mib=minimum)
 
 
 def test_negative_gpu_metrics_interval_is_rejected(tmp_path) -> None:
@@ -739,7 +757,7 @@ def test_model_submission_is_bounded_globally(tmp_path, monkeypatch) -> None:
             forcing, boundary = configured.paths(season, when)
             forcing.parent.mkdir(parents=True, exist_ok=True)
             for path in (forcing, boundary):
-                path.touch()
+                path.write_bytes(b"forcing")
                 Path(f"{path}.ready").touch()
 
     submitted = []
@@ -778,3 +796,39 @@ def test_model_partition_fraction_fails_closed(tmp_path, monkeypatch) -> None:
         assert "50%" in str(error)
     else:
         raise AssertionError("model partition fraction limit was not enforced")
+
+
+def test_ready_marker_requires_nonempty_payload(tmp_path) -> None:
+    configured = campaign(tmp_path, full_season_input_lists=False, use_sparse_lbc=False)
+    forcing, boundary = configured.paths(configured.seasons[0], configured.seasons[0].start)
+    forcing.parent.mkdir(parents=True)
+    Path(f"{forcing}.ready").touch()
+    assert not configured.input_ready(forcing, boundary)
+    with pytest.raises(RuntimeError, match="incomplete published forcing record"):
+        configured.prepare_inputs()
+    forcing.touch()
+    assert not configured.input_ready(forcing, boundary)
+    forcing.write_bytes(b"forcing")
+    assert configured.input_ready(forcing, boundary)
+
+
+def test_campaign_binds_executable_and_rejects_resume_drift(tmp_path, monkeypatch) -> None:
+    configured = campaign(tmp_path, full_season_input_lists=False)
+    executable = tmp_path / "HICAR_gpu"
+    executable.write_bytes(b"qualified executable")
+    digest = hashlib.sha256(executable.read_bytes()).hexdigest()
+    provenance = tmp_path / "build.txt"
+    commit = "a" * 40
+    provenance.write_text(f"source_commit={commit}\nexecutable={executable}\n{digest}  {executable}\n")
+    Path(f"{provenance}.ready").touch()
+    configured.config.update(hicar_build_provenance=str(provenance), hicar_executable=str(executable))
+    monkeypatch.setattr(rd_campaign, "validate_hicar_runtime_assets", lambda config: None)
+    monkeypatch.setattr(rd_campaign, "source_identity", lambda path: {"commit": commit, "dirty": False})
+    configured.initialize()
+    configured.config["output_interval"] = 3600
+    with pytest.raises(RuntimeError, match="configuration differs.*output_interval"):
+        configured.initialize()
+    configured.config["output_interval"] = 600
+    executable.write_bytes(b"different binary")
+    with pytest.raises(RuntimeError, match="executable SHA-256"):
+        configured.initialize()

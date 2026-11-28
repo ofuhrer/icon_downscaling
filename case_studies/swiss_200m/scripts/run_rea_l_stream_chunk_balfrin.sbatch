@@ -29,6 +29,8 @@ exe=${HICAR_EXE:?}
 support=${HICAR_SUPPORT_DIR:?}
 build_provenance=${HICAR_BUILD_PROVENANCE:?}
 static=${HICAR_STATIC_FILE:?}
+static_sha256=${HICAR_STATIC_SHA256:-}
+mass_vertical_coordinate=${HICAR_FORCING_MASS_VERTICAL_COORDINATE:-}
 forcing_list=${FORCING_FILE_LIST:?}
 lbc_list=${SPARSE_LBC_FILE_LIST:-}
 start=${SEGMENT_START:?}
@@ -51,6 +53,7 @@ allow_input_superset=${HICAR_ALLOW_INPUT_SUPERSET:-0}
 acc_synchronous=${HICAR_ACC_SYNCHRONOUS:-0}
 defer_uploads=${HICAR_DEFER_UPLOADS:-0}
 gpu_metrics_interval=${HICAR_GPU_METRICS_INTERVAL_SECONDS:-0}
+gpu_min_memory=${HICAR_GPU_MIN_MEMORY_MIB:-0}
 cfl_reduction=${HICAR_CFL_REDUCTION_FACTOR:-1.6}
 renderer="$repo_root/case_studies/swiss_200m/scripts/render_hicar_namelist.py"
 wrapper=${HICAR_RANK_WRAPPER:-"$repo_root/case_studies/swiss_200m/scripts/gpu_rank_wrapper.sh"}
@@ -144,6 +147,13 @@ fi
 if test -n "$max_sustained_wind_speed_ms"; then
   wind_validation_args+=(--max-sustained-wind-speed-ms "$max_sustained_wind_speed_ms")
 fi
+static_identity_args=()
+if test -n "$static_sha256"; then
+  static_identity_args+=(--static-sha256 "$static_sha256")
+fi
+if test -n "$mass_vertical_coordinate"; then
+  static_identity_args+=(--forcing-mass-vertical-coordinate "$mass_vertical_coordinate")
+fi
 sparse_lbc_args=()
 boundary_validation_args=()
 if test -n "$lbc_list"; then
@@ -152,7 +162,7 @@ if test -n "$lbc_list"; then
 fi
 
 "$python" "$renderer" \
-  --static-file "$static" \
+  --static-file "$static" "${static_identity_args[@]}" \
   --forcing-file-list "$forcing_list" \
   "${sparse_lbc_args[@]}" \
   --start-date "${start/T/ }" \
@@ -182,6 +192,50 @@ export OMP_NUM_THREADS=1
 # Clear the allocation’s per-task CPU request, including Slurm 25's TRES
 # form, so srun leaves the full node CPU set available to the wrapper.
 unset SLURM_CPUS_PER_TASK SLURM_TRES_PER_TASK
+nodes=${SLURM_JOB_NUM_NODES:?}
+if [[ ${SLURM_CLUSTER_NAME:-} == linard ]] && (( nodes > 1 )); then
+  # The default NCCL transport failed to initialize across Linard nodes.
+  export NCCL_NET="${NCCL_NET:-Socket}"
+  export NCCL_SOCKET_IFNAME="${NCCL_SOCKET_IFNAME:-=hsn0}"
+fi
+[[ "$gpu_min_memory" =~ ^(0|[1-9][0-9]*)$ ]] || {
+  echo "HICAR_GPU_MIN_MEMORY_MIB must be a non-negative integer" >&2
+  exit 2
+}
+if (( gpu_min_memory > 0 )); then
+  inventory="$run/gpu_inventory.csv"
+  srun --nodes="$nodes" --ntasks="$nodes" --ntasks-per-node=1 --cpu-bind=none \
+    bash -e -o pipefail -c '
+      node=$(hostname)
+      nvidia-smi --query-gpu=index,memory.total --format=csv,noheader,nounits |
+        sed "s/^/$node,/"
+    ' >"$inventory"
+  awk -F, -v nodes="$nodes" -v minimum="$gpu_min_memory" '
+    $1 == "" || $2 !~ /^[0-3]$/ || $3 !~ /^ *[0-9]+$/ ||
+      ++seen[$1, $2] != 1 || NF != 3 {
+      print "Invalid GPU inventory row: " $0 > "/dev/stderr"
+      bad = 1
+      next
+    }
+    {
+      per_node[$1]++
+      if ($3 + 0 < minimum) {
+        print "GPU below " minimum " MiB: " $0 > "/dev/stderr"
+        bad = 1
+      }
+    }
+    END {
+      for (node in per_node) {
+        count++
+        if (per_node[node] != 4) bad = 1
+      }
+      if (count != nodes || NR != 4 * nodes || bad) {
+        print "GPU inventory failed preflight. See " FILENAME > "/dev/stderr"
+        exit 2
+      }
+    }
+  ' "$inventory"
+fi
 export MPICH_GPU_SUPPORT_ENABLED=0
 export MPICH_GPU_MANAGED_MEMORY_SUPPORT_ENABLED=0
 export HICAR_WIND_ADJOINT_PROJECTION=1
@@ -227,6 +281,12 @@ trap terminate TERM INT
 trap stop_gpu_metrics EXIT
 
 cd "$run"
+if ! srun --nodes=1 --ntasks=1 --ntasks-per-node=1 --cpu-bind=none \
+    "$wrapper" "$exe" --check-nml "$run/input.nml" >"$run/namelist_check.out" 2>&1 ||
+   ! grep -Fq 'Namelist options check complete.' "$run/namelist_check.out"; then
+  cat "$run/namelist_check.out" >&2
+  exit 2
+fi
 if (( gpu_metrics_interval > 0 )); then
   command -v nvidia-smi >/dev/null || {
     echo "nvidia-smi is required when GPU metrics sampling is enabled" >&2

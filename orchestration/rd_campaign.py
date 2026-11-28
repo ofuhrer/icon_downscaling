@@ -323,6 +323,9 @@ class Campaign:
             self.config.get("input_numba_cache_dir", self.root / "input_numba_cache")
         )
         self.model_nodes = int(self.config.get("model_nodes", 2))
+        self.model_gpu_min_memory_mib = self.config.get("model_gpu_min_memory_mib", 0)
+        if type(self.model_gpu_min_memory_mib) is not int or self.model_gpu_min_memory_mib < 0:
+            raise ValueError("model_gpu_min_memory_mib must be a non-negative integer")
         self.model_time = str(self.config.get("model_time", "06:00:00"))
         self.model_partition = str(self.config.get("model_partition", "preemptible"))
         self.radiation_update_interval = float(self.config.get("radiation_update_interval", 600.0))
@@ -481,9 +484,10 @@ class Campaign:
         provenance = Path(self.config["hicar_build_provenance"])
         if not provenance.is_file() or not Path(f"{provenance}.ready").is_file():
             raise RuntimeError(f"missing complete HICAR build provenance: {provenance}")
+        provenance_lines = provenance.read_text().splitlines()
         build = dict(
             line.split("=", 1)
-            for line in provenance.read_text().splitlines()
+            for line in provenance_lines
             if "=" in line and not line.startswith("---")
         )
         if build.get("source_commit") != hicar_source["commit"]:
@@ -491,15 +495,50 @@ class Campaign:
         empty_diff = hashlib.sha256(b"").hexdigest()
         if build.get("source_diff_sha256", empty_diff) != empty_diff:
             raise RuntimeError("campaign executable was built from an uncommitted HICAR patch")
+        executable = Path(self.config["hicar_executable"]).resolve()
+        recorded_executable = Path(build.get("executable", ""))
+        if recorded_executable.resolve() != executable:
+            raise RuntimeError("HICAR executable path differs from its build provenance")
+        expected_digests = set()
+        for line in provenance_lines:
+            fields = line.split(maxsplit=1)
+            if len(fields) == 2:
+                digest, recorded_path = fields
+                if len(digest) == 64 and recorded_path.removeprefix("*") == str(recorded_executable):
+                    expected_digests.add(digest)
+        with executable.open("rb") as stream:
+            actual_digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        if expected_digests != {actual_digest}:
+            raise RuntimeError("HICAR executable SHA-256 differs from its build provenance")
         manifest = self.root / "campaign.json"
-        if not manifest.exists():
+        if manifest.exists():
+            previous = json.loads(manifest.read_text(encoding="utf-8"))
+            previous_config = previous.get("config", {})
+            operational_keys = {
+                "max_attempts", "input_partitions", "max_active_inputs", "input_memory",
+                "input_time", "input_exclusive", "model_partition", "model_time",
+                "max_active_models", "model_max_partition_fraction",
+                "gpu_metrics_interval_seconds", "input_lookahead_segments",
+            }
+            changes = sorted(
+                key for key in previous_config.keys() | self.config.keys()
+                if key not in operational_keys and previous_config.get(key) != self.config.get(key)
+            )
+            if changes:
+                raise RuntimeError(f"campaign configuration differs from its manifest: {changes}")
+            if previous.get("hicar_source", {}).get("commit") != hicar_source["commit"]:
+                raise RuntimeError("campaign HICAR commit differs from its manifest")
+            if previous.get("hicar_executable_sha256", actual_digest) != actual_digest:
+                raise RuntimeError("campaign executable SHA-256 differs from its manifest")
+        else:
             payload = {
                 "config": self.config,
                 "coordinator_source": coordinator_source,
                 "hicar_source": hicar_source,
                 "hicar_build_provenance": str(provenance),
+                "hicar_executable_sha256": actual_digest,
             }
-            manifest.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n")
+            atomic_write_text(manifest, json.dumps(payload, indent=2, sort_keys=True) + "\n")
 
     def paths(self, season: Season, when: datetime) -> tuple[Path, Path]:
         # LBC products embed the complete runtime-domain hash, including the
@@ -507,6 +546,18 @@ class Campaign:
         # time alone.
         forcing = self.forcing / season.name / f"rea_l_hicar_{stamp(when)}.nc"
         return forcing, forcing.with_suffix(".lbc.nc")
+
+    def input_ready(self, forcing: Path, boundary: Path) -> bool:
+        paths = (forcing, boundary) if self.use_sparse_lbc else (forcing,)
+        for path in paths:
+            if not Path(f"{path}.ready").is_file():
+                return False
+            try:
+                if path.stat().st_size == 0 or not path.is_file():
+                    return False
+            except FileNotFoundError:
+                return False
+        return True
 
     def input_candidates(self, *, bounded: bool = True) -> Iterator[tuple[Season, datetime, Path]]:
         """Yield unbounded or segment-bounded input work in deterministic order."""
@@ -581,15 +632,18 @@ class Campaign:
         for season, when, static in self.input_candidates(bounded=bounded):
             season_name = season.name
             forcing, boundary = self.paths(season, when)
-            if Path(f"{forcing}.ready").is_file() and (
-                not self.use_sparse_lbc or Path(f"{boundary}.ready").is_file()
-            ):
+            if self.input_ready(forcing, boundary):
                 continue
             directory = input_jobs / season_name / stamp(when)
             directory.mkdir(parents=True, exist_ok=True)
             previous = submitted_attempt(directory, self.max_attempts)
             if previous and previous[1] in ACTIVE_SLURM_STATES:
                 continue
+            paths = (forcing, boundary) if self.use_sparse_lbc else (forcing,)
+            if any(Path(f"{path}.ready").exists() for path in paths):
+                if self.input_ready(forcing, boundary):
+                    continue
+                raise RuntimeError(f"incomplete published forcing record: {forcing}")
             attempt = 1 if previous is None else previous[0] + 1
             if attempt > self.max_attempts:
                 raise RuntimeError(f"input {when.strftime(TIME)} failed {self.max_attempts} times")
@@ -639,8 +693,7 @@ class Campaign:
 
     def inputs_complete(self) -> bool:
         return all(
-            Path(f"{forcing}.ready").is_file()
-            and (not self.use_sparse_lbc or Path(f"{boundary}.ready").is_file())
+            self.input_ready(forcing, boundary)
             for season in self.seasons
             for when in hours(season.start, season.end)
             for forcing, boundary in (self.paths(season, when),)
@@ -712,8 +765,7 @@ class Campaign:
                     season, segment_root, start, end
                 )
                 if not all(
-                    Path(f"{forcing}.ready").is_file()
-                    and (not self.use_sparse_lbc or Path(f"{boundary}.ready").is_file())
+                    self.input_ready(forcing, boundary)
                     for forcing, boundary in records
                 ):
                     break
@@ -738,6 +790,10 @@ class Campaign:
                     "HICAR_SUPPORT_DIR": self.config["hicar_support_dir"],
                     "HICAR_BUILD_PROVENANCE": self.config["hicar_build_provenance"],
                     "HICAR_STATIC_FILE": str(season.static),
+                    "HICAR_STATIC_SHA256": season.static_sha256 or "",
+                    "HICAR_FORCING_MASS_VERTICAL_COORDINATE": self.config.get(
+                        "forcing_mass_vertical_coordinate", ""
+                    ),
                     "HICAR_PYTHON": self.config["python"],
                     "FORCING_FILE_LIST": str(forcing_list),
                     "SPARSE_LBC_FILE_LIST": (str(boundary_list) if self.use_sparse_lbc else ""),
@@ -767,6 +823,7 @@ class Campaign:
                     "HICAR_ACC_SYNCHRONOUS": ("1" if self.acc_synchronous else "0"),
                     "HICAR_DEFER_UPLOADS": ("1" if self.defer_uploads else "0"),
                     "HICAR_GPU_METRICS_INTERVAL_SECONDS": str(self.gpu_metrics_interval_seconds),
+                    "HICAR_GPU_MIN_MEMORY_MIB": str(self.model_gpu_min_memory_mib),
                 }
                 job = submit(
                     self.repo

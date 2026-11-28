@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 from datetime import datetime, timedelta
 from pathlib import Path
 import re
@@ -32,14 +33,23 @@ def listed_paths(path: Path) -> list[Path]:
     return [Path(line.strip().strip('"')) for line in path.read_text().splitlines() if line.strip()]
 
 
-def forcing_time(path: Path) -> datetime:
+def forcing_time(
+    path: Path, static_sha256: str | None = None, mass_vertical_coordinate: str | None = None
+) -> datetime:
     if not path.is_file() or not Path(f"{path}.ready").is_file():
         raise SystemExit(f"forcing record is incomplete: {path}")
     with netCDF4.Dataset(path) as dataset:
+        if static_sha256 is not None and getattr(dataset, "static_sha256", "") != static_sha256:
+            raise SystemExit(f"forcing record belongs to a different runtime domain: {path}")
         if getattr(dataset, "product_type", "") != "hicarprep_target_forcing_record":
             raise SystemExit(f"not a hicarprep target forcing record: {path}")
         if getattr(dataset, "water_representation", "") != "dry-air mixing ratio":
             raise SystemExit(f"forcing record does not use dry-air mixing ratios: {path}")
+        if mass_vertical_coordinate is not None and (
+            getattr(dataset, "target_mass_vertical_coordinate", "hhl_midpoints")
+            != mass_vertical_coordinate
+        ):
+            raise SystemExit(f"forcing record uses different mass-level heights: {path}")
         variable = dataset["time"]
         value = netCDF4.num2date(
             variable[0], variable.units, calendar=getattr(variable, "calendar", "standard")
@@ -47,10 +57,12 @@ def forcing_time(path: Path) -> datetime:
     return datetime(value.year, value.month, value.day, value.hour, value.minute, value.second)
 
 
-def boundary_time(path: Path) -> datetime:
+def boundary_time(path: Path, static_sha256: str | None = None) -> datetime:
     if not path.is_file() or not Path(f"{path}.ready").is_file():
         raise SystemExit(f"sparse LBC frame is incomplete: {path}")
     with netCDF4.Dataset(path) as dataset:
+        if static_sha256 is not None and getattr(dataset, "static_sha256", "") != static_sha256:
+            raise SystemExit(f"sparse LBC frame belongs to a different runtime domain: {path}")
         if getattr(dataset, "product_type", "") != "hicar_lateral_boundary_state":
             raise SystemExit(f"not a hicarprep sparse LBC frame: {path}")
         return timestamp(str(dataset.valid_time))
@@ -59,6 +71,8 @@ def boundary_time(path: Path) -> datetime:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--static-file", type=Path, required=True)
+    parser.add_argument("--static-sha256")
+    parser.add_argument("--forcing-mass-vertical-coordinate", choices=("authoritative_static_HFL",))
     parser.add_argument("--forcing-file-list", type=Path, required=True)
     parser.add_argument(
         "--sparse-lbc-file-list",
@@ -125,6 +139,10 @@ def main() -> int:
         raise SystemExit("--alpha-const must be -1 (dynamic) or in [0.01, 1]")
     if not args.static_file.is_file():
         raise SystemExit(f"missing runtime domain: {args.static_file}")
+    if args.static_sha256 is not None:
+        with args.static_file.open("rb") as stream:
+            if hashlib.file_digest(stream, "sha256").hexdigest() != args.static_sha256:
+                raise SystemExit("runtime domain SHA-256 differs from campaign configuration")
     land_climatology_lines: list[str] = []
     monthly_vegfrac = False
     snow_temperature_line = ""
@@ -224,13 +242,16 @@ def main() -> int:
             raise SystemExit("runtime domain violates the selected SLEVE geometry bounds")
 
     forcing = listed_paths(args.forcing_file_list)
-    forcing_times = [forcing_time(path) for path in forcing]
+    forcing_times = [
+        forcing_time(path, args.static_sha256, args.forcing_mass_vertical_coordinate)
+        for path in forcing
+    ]
     if len(forcing_times) < 2:
         raise SystemExit("forcing list must contain two or more times")
     sparse_lbc_line = ""
     if args.sparse_lbc_file_list is not None:
         boundaries = listed_paths(args.sparse_lbc_file_list)
-        boundary_times = [boundary_time(path) for path in boundaries]
+        boundary_times = [boundary_time(path, args.static_sha256) for path in boundaries]
         if forcing_times != boundary_times:
             raise SystemExit(
                 "forcing and sparse LBC lists must contain the same two or more times"
@@ -280,7 +301,7 @@ def main() -> int:
     rrtmgp_block_stanza = ""
     if args.radiation_scheme == "rrtmgp":
         rrtmgp_block_stanza = (
-            "  ! The selected 48-compute-rank national layout uses one RRTMGP block per rank.\n"
+            "  ! The national layout uses one padded RRTMGP block per compute rank.\n"
             "  rrtmgp_block_N = 256"
         )
     values = {

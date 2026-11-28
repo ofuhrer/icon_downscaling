@@ -24,6 +24,31 @@ HICAR with stations and REA-L. New experiments should be small one-factor diffs
 from the reference and must recreate their runtime/inputs because Balfrin
 scratch is intentionally empty.
 
+## Hourly wind campaign
+
+The hourly profile validates every closed record. Only the initial cold-start
+record carries the intentional wind fill mask. Use
+`max_sustained_wind_speed_ms` for the 10 m and 50 m maxima of ten-minute
+means. The legacy `max_wind_speed_ms` option still applies to instantaneous
+wind output. National evaluation sends the hourly profile to the hourly
+SwissMetNet reader and writes one wind report per season.
+
+The Linard hourly-wind configuration uses a separate campaign root and
+requires forcing with `target_mass_vertical_coordinate=authoritative_static_HFL`.
+It pins HICAR `195b96bb`, which fixes hourly interval accounting and samples
+10 m wind after the surface-layer calculation. The segment launcher uses
+NCCL sockets on Linard's `hsn0` and checks the capacity of every assigned GPU
+before integration.
+
+The campaign's compact archive runs on closed output after segment validation.
+It keeps the same grid and all hourly wind statistics inside Switzerland plus
+5 km, retains surface diagnostics every six hours, and uses CF int16 wind
+packing at 0.01 m/s with shuffle and deflate. For a different grid, use
+`validation/prepare_wind_archive_mask.py` with a closed grid sample and a
+Swiss-only RFC 7946 GeoJSON boundary. The production mask uses swisstopo
+swissBOUNDARIES3D January 2020, layer `tlm_landesgebiet`, filtered to `ICC=CH`.
+See the [campaign archive and cleanup workflow](../../orchestration/README.md).
+
 ## Optional comparisons
 
 Use `validation/compare_hicar_rea_l_to_smn.py` for the evaluation output

@@ -1,5 +1,56 @@
 # ICON-HICAR experimental evidence
 
+## Linard 12-hour full-domain wind pilot
+
+The Swiss 200 m winter case for 2020-01-14 00–12 UTC passed as two
+six-hour segments on Linard `normal` using 12 nodes and 48 GPUs. The
+checkpoint handoff and all 12 hourly wind intervals passed validation. The
+pinned `158d50c6` run had an empty 04 UTC wind record. HICAR `195b96bb`
+adds double-precision wind interval accounting and samples 10 m winds
+after the surface-layer calculation. Linard needed allocation-aware CPU
+affinity and an explicit NCCL socket network on `hsn0`.
+
+Successful jobs used 29:23 total allocation time. Advection took 11:34 of
+24:40 in the model, including communication waits that overlap other timers.
+Thirteen native forcing records took a median 457 s each, including 236 s
+in vertical column reconstruction. The warm segment wrote 3.00 GB raw and
+2.20 GB after verified lossless compression. The smallest sampled GPU memory
+margin was about 0.9 GiB on an 80 GiB device. Across 1,788 matched pairs at
+149 stations, HICAR versus REA-L speed RMSE was 1.92 versus 2.14 m/s and
+vector RMSE was 2.51 versus 2.66 m/s. This is one winter cold-start case.
+Exact evidence is in `case_studies/swiss_200m/validation/`
+`swiss_200m_linard_12h_pilot_20261126.json`.
+
+The maintained launcher and hourly-wind configuration now pin that release,
+use NCCL sockets on Linard's `hsn0`, and verify GPU capacity across the entire
+allocation. The 16-node `normal` job `444347` ran the same 00–06 UTC
+window with the configured Sx setting enabled. All six wind intervals,
+including 04 UTC, and the terminal restart passed. All 64 GPUs had 80 GiB,
+with 12.6 GiB minimum sampled headroom. The job took 19:55. Advection
+accounted for 607 of 1,068 model seconds, including communication waits
+that overlap other timers. This was a single cold-start qualification.
+See `case_studies/swiss_200m/validation/swiss_200m_linard_production_20261126.json`.
+
+With the same build on 11 Linard nodes and 44 80 GiB GPUs, job `450178`
+exhausted device memory on the first one-batch RRTMGP call. The temporary
+namelist variant `rrtmgp_block_N=160` split the radiation columns into two
+batches. Job `450212` completed two hours of the same winter case in 11:44
+with 8.6 GiB minimum sampled headroom. Both hourly wind intervals and the
+02 UTC terminal restart passed. The default allocator was used. Against the
+matched 16-node run, physical-core hourly speed RMSE was at most 0.00079 m/s
+at 10 m and 0.00034 m/s across 50--250 m. Local differences reached 0.25 m/s
+at 10 m and 1.79 km in diagnosed PBL height. The node layout and radiation
+batch size both differ in this comparison.
+
+The two one-hour runs `450220` and `450240` reproduced the continuous
+11-node hourly output and all 199 terminal checkpoint variables bit for bit
+over the physical core. Six raw wind arrays differed only in 564 cells on
+one outer guard row after restart. The 11-node sunrise continuation `450223`
+also passed from the 16-node 06 UTC checkpoint with strict restart checks,
+finite surface fluxes, positive shortwave at 08 UTC, and 8.6 GiB minimum
+sampled GPU headroom. Longer windows and other seasons remain open.
+See `case_studies/swiss_200m/validation/swiss_200m_linard_11node_20261128.json`.
+
 ## 2020 Swiss wind campaign
 
 The first annual wind campaign started on Linard on 28 November 2026.
@@ -104,11 +155,12 @@ plus ten-minute-maximum invariants passed with a 5e-4 m/s float32 tolerance.
 Verified shuffle+deflate-1 compaction reduced the 10.93 MB smoke file to
 3.80 MB (2.88:1), but its one-third fill-record content makes the ratio
 unsuitable for capacity planning. Exact evidence is in
-`case_studies/swiss_200m/validation/wind_climatology_output_v1.json`; a
-representative production-segment compression and throughput measurement
-remains required before enabling automatic compaction or reserving storage.
+`case_studies/swiss_200m/validation/wind_climatology_output_v1.json`. The
+Linard warm-segment measurement above provides the first campaign-scale
+winter sample for compression and throughput.
 
-HICAR production is pinned at `158d50c6`. This fast-forward retains the
+Before the Linard qualification, HICAR production was pinned at `158d50c6`.
+That fast-forward retained the
 hourly-wind output from `5503dacd` and restores the qualified `0b9b0cb6` theta
 reduction; its source tree is exactly the output-only `9469ba42` backport on
 `0b9b0cb6`. The rejected `0545a55d` fused theta-reduction optimization remains
@@ -118,6 +170,21 @@ national campaign configuration now requests the `wind_climatology` profile at
 3600 s and retains synchronous GPU execution. Campaign initialization binds the
 executable provenance to the pinned HICAR submodule, so no old `0b9b0cb6`
 executable can launch from this coordinator revision.
+
+The campaign validator now
+checks every hourly record and distinguishes ten-minute sustained maxima
+from instantaneous wind ceilings. Hourly station evaluation uses the matching
+reader. The model candidate uses double-precision interval accounting and
+samples the configured surface-layer diagnosis at 10 m. New forcing evaluates
+the reconstructed state at static HFL and uses a separate publication path.
+A 40 x 40 Gaudergrat CPU run starting 2017-02-14 00:00 UTC passed the
+cold-start mask and first-hour coverage checks for all eight wind fields.
+Its ten-minute sustained maxima were 15.52 m/s at 10 m and 17.82 m/s at
+50 m. The local check used a temporary serial-NetCDF harness. The Linard
+pilot above exercised the wind fixes on a synchronous full-domain GPU cold
+start and restart handoff. The annual campaign runs on that qualified build.
+Longer regime coverage remains open.
+
 The 8-day national campaign also exposed a remaining asynchronous execution
 hazard in `0b9b0cb6`: winter attempts `5118606` and `5118666` first developed
 non-finite surface/thermodynamic state at 00:40 and 01:20 respectively, despite

@@ -1,0 +1,268 @@
+{
+  "case": "Swiss national 200 m Linard restart-linked 12-hour pilot",
+  "execution_date": "2026-11-26",
+  "cluster": "linard",
+  "model_partition": "normal",
+  "case_utc": [
+    "2020-01-14T00:00:00Z",
+    "2020-01-14T12:00:00Z"
+  ],
+  "grid_xyz": [
+    2061,
+    1431,
+    80
+  ],
+  "spacing_m": 200,
+  "scratch_root": "/scratch/mch/olifu/icon_hicar/swiss-200m-linard-12h.5Aq0y1",
+  "provenance": {
+    "coordinator_commit": "1289304b9f884b76f83db781db0abd73c42f4e39",
+    "hicar_commit": "195b96bb0edc440c09b7a6607149af7886eee063",
+    "hicar_executable_sha256": "30858d42c177688f32cd6aded2b9c1381d23c85b80eaf7ef950a7c3b31fcdb37",
+    "static_sha256": "92647543d5944ae520f7a92182a0e4ef10594d41389e80ec555a188274d60540",
+    "configuration": "pilot-candidate.json",
+    "model_source_bundle": "hicar-wind-candidate.bundle",
+    "coordinator_source_bundle": "coordinator.bundle",
+    "launch_wrapper": "model_with_linard_cpuset.sbatch",
+    "rank_wrapper": "linard_rank.py",
+    "input_rbf_backend": "numba",
+    "target_mass_vertical_coordinate": "authoritative_static_HFL",
+    "wind_alpha": 1.0,
+    "sx_enabled": false,
+    "radiation": "rrtmgp",
+    "radiation_interval_seconds": 600,
+    "synchronous_openacc": true,
+    "nccl_transport": "Socket over hsn0"
+  },
+  "discarded_attempts": {
+    "443725": "Namelist check failed because the inherited Slurm step CPU set excluded the hard-coded NUMA core.",
+    "443741": "NCCL multi-node communicator initialization failed with the default transport selection.",
+    "443754": "Pinned HICAR 158d50c6 integrated through 06 UTC but wrote all eight hourly wind variables as missing at 04 UTC."
+  },
+  "forcing": {
+    "jobs": [
+      "443676",
+      "443686",
+      "443687",
+      "443688",
+      "443706",
+      "443707",
+      "443708",
+      "443722",
+      "443723",
+      "443724",
+      "443733",
+      "443734",
+      "443735"
+    ],
+    "record_count": 13,
+    "workers_per_job": 8,
+    "seconds_min_median_max": [
+      450,
+      457,
+      487
+    ],
+    "active_cpu_node_seconds": 5961,
+    "median_seconds_by_stage": {
+      "forcing_transform_and_write": 393,
+      "forcing_validate_and_publish": 4,
+      "native_retrieval_and_decode": 43,
+      "water_retrieval_and_remap": 11
+    },
+    "median_column_reconstruction_seconds": 236.37945131596643,
+    "median_horizontal_remap_seconds": 50.140119204996154,
+    "total_published_bytes": 65762259609,
+    "peak_batch_rss_kib": 223716036,
+    "full_science_validation_utc_hours": [
+      0,
+      6,
+      12
+    ]
+  },
+  "model": {
+    "segments": [
+      {
+        "job_id": "443830",
+        "nodes": 12,
+        "active_seconds": 881,
+        "submit_start_end_cet": [
+          "2026-11-26T01:06:03",
+          "2026-11-26T01:28:26",
+          "2026-11-26T01:43:07"
+        ],
+        "output_records": 7,
+        "outputs_bytes": 3493148855,
+        "output": "/scratch/mch/olifu/icon_hicar/swiss-200m-linard-12h.5Aq0y1/campaign-candidate/winter/000_20200114_0000_20200114_0600/attempt-1/output/domain_runtime_swiss_20200114_0000_2020-01-14_00-00-00.nc",
+        "checkpoint": "/scratch/mch/olifu/icon_hicar/swiss-200m-linard-12h.5Aq0y1/campaign-candidate/winter/000_20200114_0000_20200114_0600/attempt-1/restart/domain_runtime_swiss_20200114_0000_2020-01-14_06-00-00.nc",
+        "checkpoint_bytes": 35547789628,
+        "sustained_wind_maxima_m_s": {
+          "limit_ms": 60.0,
+          "wind10m_10min_max_ms": 24.058151245117188,
+          "wind50m_10min_max_ms": 23.964550018310547
+        }
+      },
+      {
+        "job_id": "443938",
+        "nodes": 12,
+        "active_seconds": 882,
+        "submit_start_end_cet": [
+          "2026-11-26T01:43:37",
+          "2026-11-26T01:44:18",
+          "2026-11-26T01:59:00"
+        ],
+        "output_records": 6,
+        "outputs_bytes": 2997513623,
+        "output": "/scratch/mch/olifu/icon_hicar/swiss-200m-linard-12h.5Aq0y1/campaign-candidate/winter/001_20200114_0600_20200114_1200/attempt-1/output/domain_runtime_swiss_20200114_0000_2020-01-14_06-00-00.nc",
+        "checkpoint": "/scratch/mch/olifu/icon_hicar/swiss-200m-linard-12h.5Aq0y1/campaign-candidate/winter/001_20200114_0600_20200114_1200/attempt-1/restart/domain_runtime_swiss_20200114_0000_2020-01-14_12-00-00.nc",
+        "checkpoint_bytes": 35547789628,
+        "sustained_wind_maxima_m_s": {
+          "limit_ms": 60.0,
+          "wind10m_10min_max_ms": 19.358556747436523,
+          "wind50m_10min_max_ms": 20.114545822143555
+        }
+      }
+    ],
+    "summed_active_seconds": 1763,
+    "model_timers_seconds": {
+      "total": 1479.895,
+      "init": 175.543,
+      "input": 30.607,
+      "output": 7.189,
+      "physics": 1266.555,
+      "advection": 694.29,
+      "microphysics": 123.225,
+      "radiation": 130.437,
+      "LSM": 33.474,
+      "PBL": 80.517,
+      "halo-exchange(wait)": 296.444,
+      "winds": 32.552
+    },
+    "per_node_gpu_counts": {
+      "compute": 4,
+      "io_ranks": 1
+    },
+    "allocated_gpu_types": {
+      "NVIDIA A100-SXM4-80GB (81920 MiB)": 44,
+      "NVIDIA PG506-232 (98304 MiB)": 4
+    },
+    "minimum_sampled_gpu_headroom_mib": 905,
+    "minimum_headroom_sample": {
+      "gpu_count": 48,
+      "minimum_headroom": {
+        "gpu": 0,
+        "node": "nid002296",
+        "total_mib": 81920,
+        "used_mib": 81015
+      },
+      "time_unix": 1795654118
+    },
+    "restart_handoff_validation": "passed",
+    "restart_receipt": {
+      "created_at": "2026-11-26T00:59:59.298352+00:00",
+      "restart": {
+        "predecessor_terminal": {
+          "path": "/scratch/mch/olifu/icon_hicar/swiss-200m-linard-12h.5Aq0y1/campaign-candidate/winter/000_20200114_0000_20200114_0600/attempt-1/restart/domain_runtime_swiss_20200114_0000_2020-01-14_06-00-00.nc",
+          "sha256": "ec2890a5c31b46f1be568a9366f472500929f7711c098a1fa383723bb0c73e68",
+          "size_bytes": 35547789628
+        },
+        "successor_input_link": {
+          "path": "/scratch/mch/olifu/icon_hicar/swiss-200m-linard-12h.5Aq0y1/campaign-candidate/winter/001_20200114_0600_20200114_1200/attempt-1/restart/domain_runtime_swiss_20200114_0000_2020-01-14_06-00-00.nc",
+          "resolved_target": "/scratch/mch/olifu/icon_hicar/swiss-200m-linard-12h.5Aq0y1/campaign-candidate/winter/000_20200114_0000_20200114_0600/attempt-1/restart/domain_runtime_swiss_20200114_0000_2020-01-14_06-00-00.nc"
+        }
+      },
+      "schema": "hicar.restart-transition/v1",
+      "source": {
+        "attestor_commit": "1289304b9f884b76f83db781db0abd73c42f4e39",
+        "campaign_coordinator_commit": "1289304b9f884b76f83db781db0abd73c42f4e39"
+      },
+      "transition": {
+        "checkpoint_time": "2020-01-14T06:00:00",
+        "predecessor": {
+          "attempt": "attempt-1",
+          "end": "2020-01-14T06:00:00",
+          "index": 0,
+          "segment": "000_20200114_0000_20200114_0600",
+          "segment_json_sha256": "8c5daa0b26788253b964d304e903be2656a97ee17677051ab0871ef7c22326af",
+          "start": "2020-01-14T00:00:00"
+        },
+        "season": "winter",
+        "successor": {
+          "attempt": "attempt-1",
+          "end": "2020-01-14T12:00:00",
+          "index": 1,
+          "segment": "001_20200114_0600_20200114_1200",
+          "segment_json_sha256": "4405f7ad5de4b4fdbe7749ba6693a6bbf8dc1e0834d91f8c3ec07ea73435e086",
+          "start": "2020-01-14T06:00:00"
+        }
+      }
+    }
+  },
+  "station_comparison": {
+    "sites": 149,
+    "hours": 12,
+    "scores": {
+      "HICAR": {
+        "pairs": 1788,
+        "speed_rmse_m_s": 1.9172208447632708,
+        "vector_rmse_m_s": 2.51189791895219,
+        "direction_mae_degrees": 31.69683385555464
+      },
+      "REA-L-CH1": {
+        "pairs": 1788,
+        "speed_rmse_m_s": 2.136688061295441,
+        "vector_rmse_m_s": 2.659677056400907,
+        "direction_mae_degrees": 33.11446468787034
+      }
+    },
+    "direction_threshold_m_s": 2.5,
+    "reference_time_support": "mean of bracketing hourly ICON endpoints"
+  },
+  "validation": {
+    "land_runtime_fields_reproduced_exactly": 24,
+    "observation_land_run_job_id": "443681",
+    "full_forcing_precheck_job_id": "443732",
+    "restart_affinity_probe_job_id": "443739",
+    "nccl_two_node_probe_job_id": "443751",
+    "candidate_build_job_id": "443779",
+    "postprocess_job_id": "443939",
+    "postprocess_checks": [
+      "restart_attestation 0",
+      "full_forcing_validation 0",
+      "wind_station_match 0",
+      "matched_wind_vs_native 0",
+      "warm_output_compression 0"
+    ]
+  },
+  "compression": {
+    "compression_ratio": 1.363534018017627,
+    "compression_seconds": 28.711465102998773,
+    "deflate_level": 1,
+    "input": "/scratch/mch/olifu/icon_hicar/swiss-200m-linard-12h.5Aq0y1/campaign-candidate/winter/001_20200114_0600_20200114_1200/attempt-1/output/domain_runtime_swiss_20200114_0000_2020-01-14_06-00-00.nc",
+    "input_bytes": 2997513623,
+    "input_mib_per_second": 99.56481653158043,
+    "input_sha256": "080160ebe480db36a69bea42c92f6ab08b5db9f679594338ae8b0d7be80f30da",
+    "output": "/scratch/mch/olifu/icon_hicar/swiss-200m-linard-12h.5Aq0y1/postprocess/continuation-deflate1.nc",
+    "output_bytes": 2198341650,
+    "output_sha256": "fa165a9bf7d6f8b925eee37a3699e779a6aef36bcd08e8cdb24d36a371212b86",
+    "schema_version": 1,
+    "shuffle": true,
+    "status": "pass",
+    "verification_seconds": 20.00250023300032,
+    "verified_variables": [
+      "u_agl_mean_1h",
+      "v_agl_mean_1h",
+      "wind_speed_agl_mean_1h",
+      "wind_speed_agl_10min_max_1h",
+      "u10m_mean_1h",
+      "v10m_mean_1h",
+      "wind_speed_10m_mean_1h",
+      "wind_speed_10m_10min_max_1h"
+    ]
+  },
+  "twenty_year_planning_extrapolation": {
+    "active_gpu_job_days": 298.11840277777776,
+    "gpu_node_hours": 85858.1,
+    "raw_output_tb_same_file_layout": 87.58734806406,
+    "compressed_output_tb_same_file_layout_and_ratio": 64.235543013,
+    "scope": "Linear extrapolation of this single winter case. Calendar throughput, compression, and memory headroom require sampling other regimes."
+  }
+}
