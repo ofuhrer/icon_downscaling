@@ -32,6 +32,7 @@ TIME_TOLERANCE_SECONDS = 0.5
 # 0.005 m/s. Allow for their combined error and float32 accumulation roundoff.
 WIND_INVARIANT_WARNING_M_S = 0.02
 WIND_INVARIANT_BLOCK_M_S = 0.25
+DRY_AIR_GAMMA_R = 1.4 * 287.05
 
 
 def atomic_json_dump(path: Path, payload: dict) -> None:
@@ -76,7 +77,8 @@ def equivalent(left: np.ma.MaskedArray, right: np.ma.MaskedArray) -> bool:
 
 
 def validate_file(
-    path: Path, *, cold_start: bool = True, minimum_records: int = 2, core_only: bool = False
+    path: Path, *, cold_start: bool = True, minimum_records: int = 2, core_only: bool = False,
+    maximum_mach: float | None = None,
 ) -> tuple[dict, list[datetime]]:
     """Check the mask and physical invariants of every hourly record."""
     failures: list[str] = []
@@ -85,8 +87,12 @@ def validate_file(
     terminal_finite_fraction = {}
     invariant_counts = {}
     maxima = {"wind10m_10min_max_ms": 0.0, "wind50m_10min_max_ms": 0.0}
+    peak_mach = 0.0
     with netCDF4.Dataset(path) as dataset:
-        missing = sorted(set(("time", "height_agl", *VARIABLES)) - set(dataset.variables))
+        required = {"time", "height_agl", *VARIABLES}
+        if maximum_mach is not None:
+            required.add("taix")
+        missing = sorted(required - set(dataset.variables))
         if missing:
             return {"path": str(path.resolve()), "failures": [f"missing variables: {missing}"]}, []
         decoded = times(dataset)
@@ -124,17 +130,26 @@ def validate_file(
                 failures.append(f"{prefix} hourly wind components have incompatible dimensions")
                 continue
             spatial_dims = tuple(dim for dim in dims if dim != "time")
+            spatial_shape = tuple(
+                size for dim, size in zip(dims, variables[0].shape) if dim != "time"
+            )
             height_axis = spatial_dims.index("height_agl") if prefix == "agl" else None
+            if maximum_mach is not None:
+                temperature = dataset["taix"]
+                if (temperature.dimensions != tuple(dim for dim in dims if dim != "height_agl")
+                        or getattr(temperature, "units", "") != "K"):
+                    failures.append(f"{prefix} wind requires matching 2 m air temperature in K")
+                    continue
+            selection = tuple(
+                slice(3, -3) if core_only and dim != "height_agl" and size > 6 else slice(None)
+                for dim, size in zip(spatial_dims, spatial_shape)
+            )
             for index, valid_time in enumerate(decoded):
                 values = []
                 complete = True
                 for variable in variables:
                     value = time_slice(variable, index)
-                    if core_only and not (cold_start and index == 0):
-                        selection = tuple(
-                            slice(3, -3) if dim != "height_agl" and size > 6 else slice(None)
-                            for dim, size in zip(spatial_dims, value.shape)
-                        )
+                    if not (cold_start and index == 0):
                         value = value[selection]
                     mask = np.ma.getmaskarray(value)
                     if cold_start and index == 0:
@@ -155,8 +170,30 @@ def validate_file(
                 if not complete or (cold_start and index == 0):
                     continue
                 u, v, mean, maximum = values
+                vector_speed = np.hypot(u, v)
+                if maximum_mach is not None:
+                    surface_selection = tuple(
+                        cut for dim, cut in zip(spatial_dims, selection) if dim != "height_agl"
+                    )
+                    air_temperature = time_slice(temperature, index)[surface_selection]
+                    kelvin = air_temperature.astype(np.float32).filled(np.nan)
+                    if not np.isfinite(kelvin).all() or np.any(kelvin <= 0):
+                        failures.append(f"{valid_time.isoformat()}: invalid 2 m air temperature")
+                        continue
+                    sound_speed = np.sqrt(DRY_AIR_GAMMA_R * kelvin)
+                    if height_axis is not None:
+                        sound_speed = np.expand_dims(sound_speed, height_axis)
+                    observed = max(
+                        float(np.max(speed / sound_speed)) for speed in (vector_speed, mean, maximum)
+                    )
+                    peak_mach = max(peak_mach, observed)
+                    if observed > maximum_mach:
+                        failures.append(
+                            f"{valid_time.isoformat()}: {prefix} estimated wind Mach {observed:.4f} "
+                            f"exceeds {maximum_mach:g}"
+                        )
                 discrepancies = (
-                    ("scalar mean below vector magnitude", np.hypot(u, v) - mean),
+                    ("scalar mean below vector magnitude", vector_speed - mean),
                     ("ten-minute maximum below hourly mean", mean - maximum),
                 )
                 warning_counts = []
@@ -167,13 +204,14 @@ def validate_file(
                         continue
                     severe_count = int(np.count_nonzero(difference > WIND_INVARIANT_BLOCK_M_S))
                     detail = f"{valid_time.isoformat()}: {prefix} {check}, maximum gap {difference.max():.6g} m/s"
-                    if severe_count:
+                    if severe_count and maximum_mach is None:
                         failures.append(f"{detail}; {severe_count} values exceed {WIND_INVARIANT_BLOCK_M_S:g} m/s")
                     else:
                         warnings.append(f"{detail}; {warning_count} values exceed {WIND_INVARIANT_WARNING_M_S:g} m/s")
                 negative_values = int(np.count_nonzero(mean < 0) + np.count_nonzero(maximum < 0))
                 if negative_values:
-                    failures.append(f"{valid_time.isoformat()}: {prefix} has {negative_values} negative speeds")
+                    findings = failures if maximum_mach is None else warnings
+                    findings.append(f"{valid_time.isoformat()}: {prefix} has {negative_values} negative speeds")
                 if index == len(decoded) - 1:
                     invariant_counts[prefix] = {
                         "finite_count": int(mean.size),
@@ -196,6 +234,7 @@ def validate_file(
         "terminal_finite_fraction": terminal_finite_fraction,
         "invariants": invariant_counts,
         "sustained_speed_maxima_ms": maxima,
+        **({"estimated_peak_mach": peak_mach} if maximum_mach is not None else {}),
     }, decoded
 
 

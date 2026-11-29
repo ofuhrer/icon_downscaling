@@ -35,6 +35,13 @@ in its work directory. It maps reviewed months to a higher hard ceiling at
 and still blocks at 50 m. The segment report retains both limits and any
 advisories.
 
+The optional `hourly-wind-mach-ceilings.json` maps reviewed months to a hard
+wind ceiling expressed as a fraction of the speed of sound. The check uses
+the 2 m air temperature at the end of each hour to estimate the speed of
+sound in each column for all retained wind heights. Fixed speed limits and
+finite wind-statistic inconsistencies become advisories. Missing and
+nonfinite wind values still fail validation.
+
 ## SwissMetNet verification
 
 `validation/compare_wind_climatology_to_smn.py` compares the retained 10 m

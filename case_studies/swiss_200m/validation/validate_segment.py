@@ -148,20 +148,34 @@ def require_hourly_wind_outputs(
     cold_start: datetime | None,
     maximum_speed_ms: float | None,
     maximum_speed_10m_ms: float | None = None,
+    maximum_mach: float | None = None,
 ) -> dict:
     maxima = {"wind10m_10min_max_ms": 0.0, "wind50m_10min_max_ms": 0.0}
     warnings = []
+    peak_mach = 0.0
     for path, times in file_times.items():
         report, _ = validate_file(
-            path, cold_start=times[0] == cold_start, minimum_records=1, core_only=True
+            path, cold_start=times[0] == cold_start, minimum_records=1, core_only=True,
+            maximum_mach=maximum_mach,
         )
         if report["failures"]:
             raise SegmentValidationError(f"{path}: " + "; ".join(report["failures"][:20]))
         warnings.extend(report["warnings"])
+        peak_mach = max(peak_mach, report.get("estimated_peak_mach", 0.0))
         for key, value in report["sustained_speed_maxima_ms"].items():
             maxima[key] = max(maxima[key], value)
     bounds = {"limit_ms": maximum_speed_ms}
-    if maximum_speed_10m_ms is not None:
+    if maximum_mach is not None:
+        bounds.update(
+            limit_ms=None, mach_limit=maximum_mach, estimated_peak_mach=peak_mach,
+            sound_speed_temperature="hourly endpoint 2 m air temperature (taix)",
+            advisory_ms=maximum_speed_ms,
+        )
+        if maximum_speed_ms is not None and max(maxima.values()) > maximum_speed_ms:
+            warnings.append(
+                f"ten-minute sustained wind exceeds the {maximum_speed_ms:g} m/s advisory threshold: {maxima}"
+            )
+    elif maximum_speed_10m_ms is not None:
         bounds["wind10m_limit_ms"] = maximum_speed_10m_ms
         speed_10m = maxima["wind10m_10min_max_ms"]
         speed_50m = maxima["wind50m_10min_max_ms"]
@@ -276,6 +290,8 @@ def main() -> int:
                         help="bound the maximum ten-minute mean at 10 m and 50 m")
     parser.add_argument("--max-sustained-wind-speed-10m-ms", type=float,
                         help="raise the 10 m ceiling and retain the shared ceiling as a warning at 10 m")
+    parser.add_argument("--max-hourly-wind-mach", type=float,
+                        help="use estimated Mach as the hard wind ceiling and fixed speeds as advisories")
     parser.add_argument("--radiation-update-interval", type=float, default=600.0)
     parser.add_argument(
         "--radiation-scheme", choices=("rrtmgp", "rrtmg"), default="rrtmgp"
@@ -333,6 +349,10 @@ def main() -> int:
         raise SystemExit("the 10 m wind ceiling must be finite and above the shared ceiling")
     if not hourly_wind and args.max_sustained_wind_speed_ms is not None:
         raise SystemExit("the sustained wind ceiling requires wind_climatology output")
+    if args.max_hourly_wind_mach is not None and (
+        not hourly_wind or not 0 < args.max_hourly_wind_mach <= 1
+    ):
+        raise SystemExit("the Mach limit requires wind_climatology and a fraction in (0, 1]")
     if not start < restart_time <= end:
         raise SystemExit("restart time must be inside the integrated segment")
 
@@ -358,6 +378,7 @@ def main() -> int:
             cold_start=None if args.continued else start,
             maximum_speed_ms=args.max_sustained_wind_speed_ms,
             maximum_speed_10m_ms=args.max_sustained_wind_speed_10m_ms,
+            maximum_mach=args.max_hourly_wind_mach,
         )
     elif args.max_wind_speed_ms is not None:
         wind_speed_bounds = require_bounded_output_winds(output_files, args.max_wind_speed_ms)
@@ -433,7 +454,9 @@ def main() -> int:
         "missing_domain_height_provenance": missing_domain_height_provenance,
         "output_profile": args.output_profile,
         "wind_invariant_warning_ms": WIND_INVARIANT_WARNING_M_S if hourly_wind else None,
-        "wind_invariant_block_ms": WIND_INVARIANT_BLOCK_M_S if hourly_wind else None,
+        "wind_invariant_block_ms": (
+            WIND_INVARIANT_BLOCK_M_S if hourly_wind and args.max_hourly_wind_mach is None else None
+        ),
         "validation_warnings": warnings,
         "wind_speed_bounds": wind_speed_bounds,
         "sustained_wind_speed_bounds": sustained_wind_speed_bounds,

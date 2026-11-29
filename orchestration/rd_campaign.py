@@ -348,6 +348,7 @@ FORCING_OPTIMIZATION_KEYS = (
     "input_pressure_backend", "input_reuse_pressure_terms", "input_omit_derived_fields",
 )
 WIND_10M_CEILING_KEY = "max_sustained_wind_speed_10m_ms_by_season"
+WIND_MACH_CEILING_KEY = "max_hourly_wind_mach_by_season"
 
 
 def retains_season_definitions(previous: list[dict], selected: list[dict]) -> bool:
@@ -561,6 +562,13 @@ class Campaign:
                 f"{WIND_10M_CEILING_KEY} must map configured seasons "
                 "to finite ceilings above the shared ceiling"
             )
+        self.wind_mach_ceilings = self.config.get(WIND_MACH_CEILING_KEY, {})
+        if not isinstance(self.wind_mach_ceilings, dict) or any(
+            name not in season_names or self.output_profile != "wind_climatology"
+            or type(limit) not in (int, float) or not 0 < limit <= 1
+            for name, limit in self.wind_mach_ceilings.items()
+        ):
+            raise ValueError(f"{WIND_MACH_CEILING_KEY} requires wind_climatology and fractions in (0, 1]")
         if self.input_column_workers > self.input_cpus:
             raise ValueError("input_column_workers must not exceed input_cpus")
         if self.input_rbf_threads > self.input_cpus:
@@ -639,6 +647,7 @@ class Campaign:
                 "input_lookahead_chains", "preemptible_overflow",
                 "streaming_start_records", "max_preemptible_models",
                 WIND_10M_CEILING_KEY,
+                WIND_MACH_CEILING_KEY,
                 *FORCING_OPTIMIZATION_KEYS,
             }
             if allow_repo_relocation:
@@ -990,6 +999,7 @@ class Campaign:
                     "HICAR_MAX_SUSTAINED_WIND_SPEED_10M_MS": str(
                         self.wind_10m_ceilings.get(season.name, "")
                     ),
+                    "HICAR_MAX_HOURLY_WIND_MACH": str(self.wind_mach_ceilings.get(season.name, "")),
                     "HICAR_ALLOW_MISSING_RESTART_DOMAIN_PROVENANCE": (
                         "1"
                         if self.config.get("allow_missing_restart_domain_provenance", False)
