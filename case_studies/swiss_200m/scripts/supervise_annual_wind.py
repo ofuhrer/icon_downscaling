@@ -20,8 +20,9 @@ SOURCE = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(SOURCE))
 from orchestration.cleanup_campaign_payloads import CleanupSafetyError, apply_plan, build_plan, query_active_jobs  # noqa: E402
 from orchestration.rd_campaign import (  # noqa: E402
-    FORCING_OPTIMIZATION_KEYS, WIND_10M_CEILING_KEY, Campaign, WatchControllerLock,
-    retains_season_definitions, segments, source_identity, validate_partition,
+    FORCING_OPTIMIZATION_KEYS, WIND_10M_CEILING_KEY, Campaign, SubmissionDeadlineReached,
+    WatchControllerLock, active_slurm_jobs, retains_season_definitions, segments,
+    source_identity, submissions_closed, validate_partition,
 )
 from orchestration.wind_archive_receipts import file_sha256, wind_archive_inventory  # noqa: E402
 from scripts.evaluate_interpolation_only_wind_control import (  # noqa: E402
@@ -282,14 +283,18 @@ class StationControl:
                                   'u10m_ms': u.tolist(), 'v10m_ms': v.tolist()})
 
 
-def maintain(campaign, control, status):
+def maintain(campaign, control, status, *, refill=True):
     for marker in campaign.root.glob('*/[0-9]*_[0-9]*_[0-9]*/attempt-*/archive/archive.ready'):
         publish_wind(marker.parent.parent, campaign)
     backfill_campaign(CONFIG, SOURCE)
     # Archive publication and checkpoint hashing can outlast an active
     # producer. Refill slots before the station sampling and cleanup pass.
-    campaign.prepare_inputs()
-    campaign.submit_segments()
+    if refill:
+        try:
+            campaign.prepare_inputs()
+            campaign.submit_segments()
+        except SubmissionDeadlineReached:
+            pass
     try:
         cleaned = cleanup_validated_payloads(campaign, control, status)
     except CleanupSafetyError as error:
@@ -383,7 +388,7 @@ def finish(config, assignment=None):
     return True
 
 
-def rollover():
+def rollover(stop_at=None):
     parent = os.environ['SLURM_JOB_ID']
     validate_partition('pp-long')
     command = ['sbatch', '--parsable', '--job-name=swiss2020-control', '--partition=pp-long',
@@ -391,6 +396,8 @@ def rollover():
                '--no-requeue', f'--dependency=afterany:{parent}', f'--chdir={WORK}',
                f'--output={WORK}/logs/controller-%j.out', f'--error={WORK}/logs/controller-%j.err',
                str(SOURCE / 'case_studies/swiss_200m/scripts/supervise_annual_wind.sbatch')]
+    if submissions_closed(stop_at):
+        raise SubmissionDeadlineReached
     job = subprocess.check_output(command, text=True).strip().split(';')[0]
     path = WORK / 'supervisor.job.partial'
     path.write_text(job + '\n')
@@ -415,7 +422,7 @@ def validate_month_release(previous, config):
                 raise ValueError(f'Cannot release {month}; existing work found under {directory}')
 
 
-def initialize_campaign(config, assignment=None):
+def initialize_campaign(config, assignment=None, *, stop_at=None):
     allow_season_subset = assignment is not None and assignment.is_primary
     if CONFIG.exists():
         previous_config = json.loads(CONFIG.read_text())
@@ -442,7 +449,31 @@ def initialize_campaign(config, assignment=None):
             allow_repo_relocation=True, allow_season_subset=allow_season_subset,
         )
         staged.replace(CONFIG)
-    return Campaign(CONFIG)
+    return Campaign(CONFIG, submission_stop_at=stop_at)
+
+
+def read_submission_stop(path):
+    try:
+        stop_at = datetime.fromisoformat(path.read_text().strip())
+    except FileNotFoundError:
+        return None
+    if stop_at.utcoffset() is None:
+        raise ValueError(f'{path}: the submission cutoff requires an explicit UTC offset')
+    return stop_at
+
+
+def has_active_campaign_jobs(root):
+    active = active_slurm_jobs()
+    return any(
+        record.read_text().strip() in active
+        for pattern in (
+            '*/*/attempt-*.job',
+            'input_jobs/*/*/attempt-*.job',
+            '*/*/attempt-*/archive_jobs/attempt-*.job',
+            '*/*/attempt-*/monthly_restart_jobs/attempt-*.job',
+        )
+        for record in root.glob(pattern)
+    )
 
 
 def main():
@@ -461,12 +492,13 @@ def main():
     assignment = ClusterAssignment.read(args.assignment, args.cluster) if args.assignment else None
     if assignment is not None:
         DURABLE = DURABLE.parent / assignment.campaign
+    stop_at = read_submission_stop(DURABLE / 'meta/submission_stop_at')
     config = create_config(assignment)
     started = time.monotonic()
     with WatchControllerLock(Path(config['root']), CONFIG):
         if assignment is not None:
             assignment.check_primary_assignment()
-        campaign = initialize_campaign(config, assignment)
+        campaign = initialize_campaign(config, assignment, stop_at=stop_at)
         control = StationControl(config)
         metadata = DURABLE / 'meta' if assignment is None else assignment.metadata
         if assignment is not None and assignment.is_primary:
@@ -480,19 +512,30 @@ def main():
             'cluster': args.cluster,
             'max_preemptible_models': campaign.max_preemptible_models,
             WIND_10M_CEILING_KEY: campaign.wind_10m_ceilings,
+            'submission_stop_at': stop_at.isoformat() if stop_at else None,
             **{key: config[key] for key in FORCING_OPTIMIZATION_KEYS},
         })
         last_maintenance = None
         previous = None
         local_finished = False
         while True:
-            if not local_finished:
-                campaign.prepare_inputs()
-                campaign.submit_wind_archive()
-                campaign.submit_monthly_checkpoint()
-                campaign.submit_segments()
+            if not local_finished and not submissions_closed(stop_at):
+                try:
+                    campaign.prepare_inputs()
+                    campaign.submit_wind_archive()
+                    campaign.submit_monthly_checkpoint()
+                    campaign.submit_segments()
+                except SubmissionDeadlineReached:
+                    pass
+            closed = submissions_closed(stop_at)
+            drained = closed and not has_active_campaign_jobs(campaign.root)
             status = campaign.status()
             published = {'job': os.environ['SLURM_JOB_ID'], 'months': status}
+            if stop_at:
+                published['submission_stop_at'] = stop_at.isoformat()
+                published['submission_state'] = (
+                    'stopped' if drained else 'draining' if closed else 'open'
+                )
             if assignment is not None:
                 published['assignment'] = assignment.document
                 if assignment.is_primary:
@@ -503,17 +546,27 @@ def main():
             complete = local_finished or campaign.complete()
             now = time.monotonic()
             maintained = local_finished
-            if not local_finished and (complete or last_maintenance is None or now - last_maintenance >= 900):
-                maintained = maintain(campaign, control, status)
+            if not local_finished and (drained or complete or last_maintenance is None or now - last_maintenance >= 900):
+                maintained = maintain(campaign, control, status, refill=not closed)
                 last_maintenance = time.monotonic()
             if complete and maintained:
                 if finish(config, assignment):
                     return
                 local_finished = True
-            if now - started >= 23 * 3600:
-                rollover()
+            if drained:
+                print(f'Submissions stopped at {stop_at.isoformat()}; submitted jobs drained', flush=True)
                 return
-            time.sleep(60)
+            if now - started >= 23 * 3600:
+                if not closed:
+                    try:
+                        rollover(stop_at)
+                    except SubmissionDeadlineReached:
+                        continue
+                return
+            delay = 60 if not stop_at or closed else min(
+                60, max(0, (stop_at - datetime.now(timezone.utc)).total_seconds())
+            )
+            time.sleep(delay)
 
 
 if __name__ == '__main__':

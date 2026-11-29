@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import hashlib
 import json
@@ -60,6 +60,26 @@ def test_fractional_segment_length() -> None:
         (datetime(2020, 2, 10, 0, 0), datetime(2020, 2, 10, 1, 30)),
         (datetime(2020, 2, 10, 1, 30), datetime(2020, 2, 10, 2, 0)),
     ]
+
+
+def test_scheduled_cutoff_blocks_slurm_submission(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(rd_campaign, "validate_partition", lambda _: {})
+    commands = []
+
+    def fake_run(command):
+        commands.append(command)
+        return "45123"
+
+    monkeypatch.setattr(rd_campaign, "run", fake_run)
+    now = datetime.now(timezone.utc)
+    script = tmp_path / "segment.sbatch"
+    with pytest.raises(rd_campaign.SubmissionDeadlineReached):
+        rd_campaign.submit(script, {}, "segment", partition="normal", stop_at=now)
+    assert not commands
+    assert rd_campaign.submit(
+        script, {}, "segment", partition="normal", stop_at=now + timedelta(hours=1),
+    ) == "45123"
+    assert commands[0][0] == "sbatch"
 
 
 def test_hicar_runtime_asset_preflight_rejects_missing_ignored_support(

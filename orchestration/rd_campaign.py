@@ -6,7 +6,7 @@ from __future__ import annotations
 import argparse
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import fcntl
 import hashlib
 import json
@@ -33,6 +33,14 @@ OVERFLOW_PREEMPTION_BACKOFF_SECONDS = 1800
 
 class ControllerLockError(RuntimeError):
     """Raised when another watch controller owns a campaign."""
+
+
+class SubmissionDeadlineReached(RuntimeError):
+    """The campaign has reached its scheduled submission cutoff."""
+
+
+def submissions_closed(stop_at: datetime | None) -> bool:
+    return stop_at is not None and datetime.now(timezone.utc) >= stop_at
 
 
 def atomic_write_text(path: Path, text: str) -> None:
@@ -306,9 +314,12 @@ def submit(
     *,
     partition: str,
     sbatch_options: tuple[str, ...] = (),
+    stop_at: datetime | None = None,
 ) -> str:
     validate_partition(partition)
     exports = ["ALL", *(f"{key}={value}" for key, value in environment.items())]
+    if submissions_closed(stop_at):
+        raise SubmissionDeadlineReached
     return run(
         [
             "sbatch",
@@ -348,9 +359,10 @@ def retains_season_definitions(previous: list[dict], selected: list[dict]) -> bo
 
 
 class Campaign:
-    def __init__(self, config_path: Path):
+    def __init__(self, config_path: Path, *, submission_stop_at: datetime | None = None):
         self.config_path = config_path.resolve()
         self.config = json.loads(config_path.read_text())
+        self.submission_stop_at = submission_stop_at
         self.root = Path(self.config["root"])
         self.repo = Path(self.config["repo_root"])
         self.forcing = Path(self.config["forcing_dir"])
@@ -674,6 +686,16 @@ class Campaign:
                 return False
         return True
 
+    def submit_job(
+        self, script: Path, environment: dict[str, str], job_name: str, *,
+        partition: str, sbatch_options: tuple[str, ...] = (),
+    ) -> str:
+        options = {} if self.submission_stop_at is None else {"stop_at": self.submission_stop_at}
+        return submit(
+            script, environment, job_name, partition=partition,
+            sbatch_options=sbatch_options, **options,
+        )
+
     def input_candidates(self, *, bounded: bool = True) -> Iterator[tuple[Season, datetime, Path]]:
         """Yield unbounded or segment-bounded input work in deterministic order."""
         if self.input_lookahead_segments is None or not bounded:
@@ -776,7 +798,7 @@ class Campaign:
             )
             if partition is None:
                 continue
-            job = submit(
+            job = self.submit_job(
                 self.repo
                 / "case_studies/swiss_200m/scripts/produce_hicarprep_target_record_balfrin.sbatch",
                 {
@@ -979,7 +1001,7 @@ class Campaign:
                     "HICAR_GPU_METRICS_INTERVAL_SECONDS": str(self.gpu_metrics_interval_seconds),
                     "HICAR_GPU_MIN_MEMORY_MIB": str(self.model_gpu_min_memory_mib),
                 }
-                job = submit(
+                job = self.submit_job(
                     self.repo
                     / "case_studies/swiss_200m/scripts/run_rea_l_stream_chunk_balfrin.sbatch",
                     environment,
@@ -1026,7 +1048,7 @@ class Campaign:
                 number = 1 if previous is None else previous[0] + 1
                 if number > self.max_attempts:
                     raise RuntimeError(f"wind archiving failed {self.max_attempts} times: {attempt}")
-                job = submit(
+                job = self.submit_job(
                     self.repo / "case_studies/swiss_200m/scripts/archive_wind_segment_balfrin.sbatch",
                     {
                         "REPO_ROOT": str(self.repo), "HICAR_PYTHON": self.config["python"],
@@ -1068,7 +1090,7 @@ class Campaign:
                 number = 1 if previous is None else previous[0] + 1
                 if number > self.max_attempts:
                     raise RuntimeError(f"monthly checkpoint archiving failed {self.max_attempts} times: {attempt}")
-                job = submit(
+                job = self.submit_job(
                     self.repo / "case_studies/swiss_200m/scripts/archive_monthly_restart_balfrin.sbatch",
                     {
                         "REPO_ROOT": str(self.repo), "HICAR_PYTHON": self.config["python"],

@@ -429,6 +429,24 @@ def test_annual_cleanup_uses_published_config_after_handoff(tmp_path, monkeypatc
     assert plan["campaign_config_sha256"] == file_sha256(previous.config_path)
 
 
+def test_annual_submission_stop_uses_explicit_offset_and_tracks_drain(tmp_path, monkeypatch) -> None:
+    cutoff = tmp_path / "submission_stop_at"
+    assert annual.read_submission_stop(cutoff) is None
+    cutoff.write_text("2026-11-30T07:00:00\n")
+    with pytest.raises(ValueError, match="explicit UTC offset"):
+        annual.read_submission_stop(cutoff)
+    cutoff.write_text("2026-11-30T07:00:00+01:00\n")
+    assert annual.read_submission_stop(cutoff).isoformat() == "2026-11-30T07:00:00+01:00"
+
+    job = tmp_path / "2020-02/segment/attempt-1/archive_jobs/attempt-1.job"
+    job.parent.mkdir(parents=True)
+    job.write_text("12345\n")
+    monkeypatch.setattr(annual, "active_slurm_jobs", lambda: {"12345": ("PENDING", "pp-long")})
+    assert annual.has_active_campaign_jobs(tmp_path)
+    monkeypatch.setattr(annual, "active_slurm_jobs", lambda: {"99999": ("RUNNING", "normal")})
+    assert not annual.has_active_campaign_jobs(tmp_path)
+
+
 def test_annual_assignment_reuses_shared_inputs_and_waits_for_linard(tmp_path, monkeypatch) -> None:
     assignment_path = annual.SOURCE / "case_studies/swiss_200m/config/swiss_2020_wind_cluster_assignment.json"
     primary = tmp_path / "swiss_200m_wind_2020_monthly_v2"
