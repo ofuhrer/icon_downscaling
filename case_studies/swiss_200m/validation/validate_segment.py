@@ -147,6 +147,7 @@ def require_hourly_wind_outputs(
     *,
     cold_start: datetime | None,
     maximum_speed_ms: float | None,
+    maximum_speed_10m_ms: float | None = None,
 ) -> dict:
     maxima = {"wind10m_10min_max_ms": 0.0, "wind50m_10min_max_ms": 0.0}
     warnings = []
@@ -159,9 +160,24 @@ def require_hourly_wind_outputs(
         warnings.extend(report["warnings"])
         for key, value in report["sustained_speed_maxima_ms"].items():
             maxima[key] = max(maxima[key], value)
-    if maximum_speed_ms is not None and max(maxima.values()) > maximum_speed_ms:
+    bounds = {"limit_ms": maximum_speed_ms}
+    if maximum_speed_10m_ms is not None:
+        bounds["wind10m_limit_ms"] = maximum_speed_10m_ms
+        speed_10m = maxima["wind10m_10min_max_ms"]
+        speed_50m = maxima["wind50m_10min_max_ms"]
+        if speed_10m > maximum_speed_10m_ms or speed_50m > maximum_speed_ms:
+            raise SegmentValidationError(
+                f"ten-minute sustained wind exceeds its ceiling "
+                f"({maximum_speed_10m_ms:g} m/s at 10 m, {maximum_speed_ms:g} m/s at 50 m): {maxima}"
+            )
+        if speed_10m > maximum_speed_ms:
+            warnings.append(
+                f"ten-minute sustained wind at 10 m reached {speed_10m:.2f} m/s, "
+                f"above the {maximum_speed_ms:g} m/s advisory threshold"
+            )
+    elif maximum_speed_ms is not None and max(maxima.values()) > maximum_speed_ms:
         raise SegmentValidationError(f"ten-minute sustained wind exceeds {maximum_speed_ms:g} m s-1: {maxima}")
-    return {"limit_ms": maximum_speed_ms, **maxima, "warnings": warnings}
+    return {**bounds, **maxima, "warnings": warnings}
 
 
 def require_restart_state(dataset: netCDF4.Dataset) -> None:
@@ -258,6 +274,8 @@ def main() -> int:
                         choices=("station", "evaluation", "wind_climatology", "debug"))
     parser.add_argument("--max-sustained-wind-speed-ms", type=float,
                         help="bound the maximum ten-minute mean at 10 m and 50 m")
+    parser.add_argument("--max-sustained-wind-speed-10m-ms", type=float,
+                        help="raise the 10 m ceiling and retain the shared ceiling as a warning at 10 m")
     parser.add_argument("--radiation-update-interval", type=float, default=600.0)
     parser.add_argument(
         "--radiation-scheme", choices=("rrtmgp", "rrtmg"), default="rrtmgp"
@@ -307,6 +325,12 @@ def main() -> int:
             raise SystemExit("invalid wind speed limit")
     if hourly_wind and (args.output_interval != 3600 or args.max_wind_speed_ms is not None):
         raise SystemExit("wind_climatology requires hourly output and the sustained wind ceiling")
+    if args.max_sustained_wind_speed_10m_ms is not None and (
+        args.max_sustained_wind_speed_ms is None
+        or not math.isfinite(args.max_sustained_wind_speed_10m_ms)
+        or args.max_sustained_wind_speed_10m_ms <= args.max_sustained_wind_speed_ms
+    ):
+        raise SystemExit("the 10 m wind ceiling must be finite and above the shared ceiling")
     if not hourly_wind and args.max_sustained_wind_speed_ms is not None:
         raise SystemExit("the sustained wind ceiling requires wind_climatology output")
     if not start < restart_time <= end:
@@ -333,6 +357,7 @@ def main() -> int:
             file_times,
             cold_start=None if args.continued else start,
             maximum_speed_ms=args.max_sustained_wind_speed_ms,
+            maximum_speed_10m_ms=args.max_sustained_wind_speed_10m_ms,
         )
     elif args.max_wind_speed_ms is not None:
         wind_speed_bounds = require_bounded_output_winds(output_files, args.max_wind_speed_ms)

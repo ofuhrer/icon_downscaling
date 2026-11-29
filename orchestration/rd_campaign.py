@@ -336,6 +336,7 @@ class Season:
 FORCING_OPTIMIZATION_KEYS = (
     "input_pressure_backend", "input_reuse_pressure_terms", "input_omit_derived_fields",
 )
+WIND_10M_CEILING_KEY = "max_sustained_wind_speed_10m_ms_by_season"
 
 
 def retains_season_definitions(previous: list[dict], selected: list[dict]) -> bool:
@@ -534,6 +535,20 @@ class Campaign:
             or self.max_sustained_wind_speed_ms <= 0.0
         ):
             raise ValueError("max_sustained_wind_speed_ms must be finite and positive")
+        self.wind_10m_ceilings = self.config.get(WIND_10M_CEILING_KEY, {})
+        season_names = {season.name for season in self.seasons}
+        if not isinstance(self.wind_10m_ceilings, dict) or any(
+            name not in season_names
+            or self.max_sustained_wind_speed_ms is None
+            or type(limit) not in (int, float)
+            or not math.isfinite(limit)
+            or limit <= self.max_sustained_wind_speed_ms
+            for name, limit in self.wind_10m_ceilings.items()
+        ):
+            raise ValueError(
+                f"{WIND_10M_CEILING_KEY} must map configured seasons "
+                "to finite ceilings above the shared ceiling"
+            )
         if self.input_column_workers > self.input_cpus:
             raise ValueError("input_column_workers must not exceed input_cpus")
         if self.input_rbf_threads > self.input_cpus:
@@ -611,6 +626,7 @@ class Campaign:
                 "gpu_metrics_interval_seconds", "input_lookahead_segments",
                 "input_lookahead_chains", "preemptible_overflow",
                 "streaming_start_records", "max_preemptible_models",
+                WIND_10M_CEILING_KEY,
                 *FORCING_OPTIMIZATION_KEYS,
             }
             if allow_repo_relocation:
@@ -948,6 +964,9 @@ class Campaign:
                     "HICAR_MAX_SUSTAINED_WIND_SPEED_MS": (
                         "" if self.max_sustained_wind_speed_ms is None
                         else str(self.max_sustained_wind_speed_ms)
+                    ),
+                    "HICAR_MAX_SUSTAINED_WIND_SPEED_10M_MS": str(
+                        self.wind_10m_ceilings.get(season.name, "")
                     ),
                     "HICAR_ALLOW_MISSING_RESTART_DOMAIN_PROVENANCE": (
                         "1"

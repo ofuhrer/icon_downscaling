@@ -20,8 +20,8 @@ SOURCE = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(SOURCE))
 from orchestration.cleanup_campaign_payloads import CleanupSafetyError, apply_plan, build_plan, query_active_jobs  # noqa: E402
 from orchestration.rd_campaign import (  # noqa: E402
-    FORCING_OPTIMIZATION_KEYS, Campaign, WatchControllerLock, retains_season_definitions,
-    segments, source_identity, validate_partition,
+    FORCING_OPTIMIZATION_KEYS, WIND_10M_CEILING_KEY, Campaign, WatchControllerLock,
+    retains_season_definitions, segments, source_identity, validate_partition,
 )
 from orchestration.wind_archive_receipts import file_sha256, wind_archive_inventory  # noqa: E402
 from scripts.evaluate_interpolation_only_wind_control import (  # noqa: E402
@@ -194,6 +194,9 @@ def create_config(assignment=None):
     }
     if assignment is not None and not assignment.is_primary:
         config.update(input_lookahead_chains=4, max_preemptible_models=2)
+    wind_ceilings = WORK / 'sustained-wind-10m-ceilings.json'
+    if wind_ceilings.is_file():
+        config[WIND_10M_CEILING_KEY] = json.loads(wind_ceilings.read_text())
     return config
 
 
@@ -419,6 +422,7 @@ def initialize_campaign(config, assignment=None):
         allowed = {
             'repo_root', 'input_partitions', 'max_active_inputs',
             'input_cpus', 'input_column_workers', 'input_memory',
+            WIND_10M_CEILING_KEY,
             *FORCING_OPTIMIZATION_KEYS,
         }
         if allow_season_subset:
@@ -475,6 +479,7 @@ def main():
             'max_active_inputs': config['max_active_inputs'],
             'cluster': args.cluster,
             'max_preemptible_models': campaign.max_preemptible_models,
+            WIND_10M_CEILING_KEY: campaign.wind_10m_ceilings,
             **{key: config[key] for key in FORCING_OPTIMIZATION_KEYS},
         })
         last_maintenance = None

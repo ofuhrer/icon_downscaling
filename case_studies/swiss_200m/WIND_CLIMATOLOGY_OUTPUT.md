@@ -29,6 +29,12 @@ extrapolation. A cell/height is missing when the model column does not bracket
 the requested height. Components are grid-relative; downstream products must
 rotate the vector mean to Earth coordinates before deriving direction.
 
+The annual controller accepts an optional `sustained-wind-10m-ceilings.json`
+in its work directory. It maps reviewed months to a higher hard ceiling at
+10 m. The shared ceiling then becomes an advisory at 10 m for those months
+and still blocks at 50 m. The segment report retains both limits and any
+advisories.
+
 ## SwissMetNet verification
 
 `validation/compare_wind_climatology_to_smn.py` compares the retained 10 m

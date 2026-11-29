@@ -352,6 +352,25 @@ def test_hourly_segment_cli_publishes_validated_wind_and_rejects_duplicate_times
     report = json.loads(completed.stdout)
     assert report["wind_speed_bounds"] is None
     assert report["sustained_wind_speed_bounds"]["wind50m_10min_max_ms"] == 6.0
+    reviewed = command + ["--max-sustained-wind-speed-10m-ms", "80"]
+    with netCDF4.Dataset(output_dir / "model.nc", "r+") as output:
+        output["wind_speed_10m_10min_max_1h"][1, 2, 2] = 72
+    completed = subprocess.run(reviewed, capture_output=True, text=True)
+    assert completed.returncode == 0, completed.stderr
+    report = json.loads(completed.stdout)
+    assert report["sustained_wind_speed_bounds"]["wind10m_limit_ms"] == 80
+    assert "above the 60 m/s advisory threshold" in report["validation_warnings"][0]
+    with netCDF4.Dataset(output_dir / "model.nc", "r+") as output:
+        output["wind_speed_10m_10min_max_1h"][1, 2, 2] = 81
+    completed = subprocess.run(reviewed, capture_output=True, text=True)
+    assert completed.returncode == 42
+    assert "80 m/s at 10 m" in completed.stderr
+    with netCDF4.Dataset(output_dir / "model.nc", "r+") as output:
+        output["wind_speed_10m_10min_max_1h"][1, 2, 2] = 72
+        output["wind_speed_agl_10min_max_1h"][1, 2, 0, 2] = 61
+    completed = subprocess.run(reviewed, capture_output=True, text=True)
+    assert completed.returncode == 42
+    assert "60 m/s at 50 m" in completed.stderr
     write_output(output_dir / "duplicate.nc")
     completed = subprocess.run(command, capture_output=True, text=True)
     assert completed.returncode == 42

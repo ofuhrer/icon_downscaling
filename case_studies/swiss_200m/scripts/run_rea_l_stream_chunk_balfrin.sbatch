@@ -63,6 +63,7 @@ allow_missing_domain_height_provenance=${HICAR_ALLOW_MISSING_RESTART_DOMAIN_PROV
 alpha_const=${HICAR_ALPHA_CONST:-1.0}
 max_wind_speed_ms=${HICAR_MAX_WIND_SPEED_MS:-}
 max_sustained_wind_speed_ms=${HICAR_MAX_SUSTAINED_WIND_SPEED_MS:-}
+max_sustained_wind_speed_10m_ms=${HICAR_MAX_SUSTAINED_WIND_SPEED_10M_MS:-}
 allow_input_superset=${HICAR_ALLOW_INPUT_SUPERSET:-0}
 acc_synchronous=${HICAR_ACC_SYNCHRONOUS:-0}
 defer_uploads=${HICAR_DEFER_UPLOADS:-0}
@@ -160,6 +161,9 @@ if test -n "$max_wind_speed_ms"; then
 fi
 if test -n "$max_sustained_wind_speed_ms"; then
   wind_validation_args+=(--max-sustained-wind-speed-ms "$max_sustained_wind_speed_ms")
+fi
+if test -n "$max_sustained_wind_speed_10m_ms"; then
+  wind_validation_args+=(--max-sustained-wind-speed-10m-ms "$max_sustained_wind_speed_10m_ms")
 fi
 static_identity_args=()
 if test -n "$static_sha256"; then

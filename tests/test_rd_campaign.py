@@ -182,6 +182,8 @@ def campaign(
     max_active_models=None,
     model_max_partition_fraction=None,
     max_wind_speed_ms=None,
+    max_sustained_wind_speed_ms=None,
+    max_sustained_wind_speed_10m_ms_by_season=None,
     allow_missing_restart_domain_provenance=False,
     acc_synchronous=False,
     defer_uploads=False,
@@ -237,6 +239,10 @@ def campaign(
         config["model_max_partition_fraction"] = model_max_partition_fraction
     if max_wind_speed_ms is not None:
         config["max_wind_speed_ms"] = max_wind_speed_ms
+    if max_sustained_wind_speed_ms is not None:
+        config["max_sustained_wind_speed_ms"] = max_sustained_wind_speed_ms
+    if max_sustained_wind_speed_10m_ms_by_season is not None:
+        config[rd_campaign.WIND_10M_CEILING_KEY] = max_sustained_wind_speed_10m_ms_by_season
     if input_lookahead_segments is not None:
         config["input_lookahead_segments"] = input_lookahead_segments
     path = tmp_path / "campaign.json"
@@ -551,12 +557,19 @@ def test_campaign_rejects_invalid_static_publication_digest(tmp_path) -> None:
         )
 
 
-def test_regular_relaxation_submits_segment_without_boundary_list(tmp_path, monkeypatch) -> None:
+@pytest.mark.parametrize("wind_10m_ceilings", ({}, {"autumn": 80.0}))
+def test_regular_relaxation_submits_segment_without_boundary_list(
+    tmp_path, monkeypatch, wind_10m_ceilings,
+) -> None:
     configured = campaign(
         tmp_path,
         full_season_input_lists=False,
         use_sparse_lbc=False,
         segment_hours=1,
+        output_profile="wind_climatology",
+        output_interval=3600,
+        max_sustained_wind_speed_ms=60.0,
+        max_sustained_wind_speed_10m_ms_by_season=wind_10m_ceilings,
         seasons=[
             {
                 "name": "autumn",
@@ -581,6 +594,10 @@ def test_regular_relaxation_submits_segment_without_boundary_list(tmp_path, monk
     monkeypatch.setattr(rd_campaign, "submit", fake_submit)
     assert configured.submit_segments() == 1
     assert submitted[0]["SPARSE_LBC_FILE_LIST"] == ""
+    assert submitted[0]["HICAR_MAX_SUSTAINED_WIND_SPEED_MS"] == "60.0"
+    assert submitted[0]["HICAR_MAX_SUSTAINED_WIND_SPEED_10M_MS"] == str(
+        wind_10m_ceilings.get("autumn", "")
+    )
     segment = configured.root / "autumn" / "000_20201002_0000_20201002_0100"
     assert (segment / "forcing.txt").is_file()
     assert not (segment / "lbc.txt").exists()
