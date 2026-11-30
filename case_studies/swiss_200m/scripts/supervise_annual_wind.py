@@ -182,7 +182,8 @@ def create_config(assignment=None):
         'input_omit_derived_fields': True,
         'input_exclusive': True, 'input_memory': '384G', 'input_time': '01:00:00',
         'model_partition': 'normal', 'model_nodes': 11, 'model_gpu_min_memory_mib': 81920,
-        'model_time': '02:00:00', 'max_active_models': 2, 'model_max_partition_fraction': 0.5,
+        'model_time': os.environ.get('HICAR_ANNUAL_MODEL_TIME', '02:00:00'),
+        'max_active_models': 2, 'model_max_partition_fraction': 0.5,
         'preemptible_overflow': True, 'streaming_start_records': 8, 'rrtmgp_block_n': 160,
         'acc_synchronous': True, 'defer_uploads': False, 'gpu_metrics_interval_seconds': 10,
         'output_profile': 'wind_climatology', 'output_interval': 3600,
@@ -432,7 +433,7 @@ def initialize_campaign(config, assignment=None, *, stop_at=None):
         previous_config = json.loads(CONFIG.read_text())
         allowed = {
             'repo_root', 'input_partitions', 'max_active_inputs',
-            'input_cpus', 'input_column_workers', 'input_memory',
+            'input_cpus', 'input_column_workers', 'input_memory', 'model_time',
             WIND_10M_CEILING_KEY,
             WIND_MACH_CEILING_KEY,
             *FORCING_OPTIMIZATION_KEYS,
@@ -516,6 +517,7 @@ def main():
             'max_active_inputs': config['max_active_inputs'],
             'cluster': args.cluster,
             'max_preemptible_models': campaign.max_preemptible_models,
+            'model_time': campaign.model_time,
             WIND_10M_CEILING_KEY: campaign.wind_10m_ceilings,
             WIND_MACH_CEILING_KEY: campaign.wind_mach_ceilings,
             'submission_stop_at': stop_at.isoformat() if stop_at else None,

@@ -479,6 +479,8 @@ def test_annual_assignment_reuses_shared_inputs_and_waits_for_linard(tmp_path, m
     assert config["input_lookahead_chains"] == 4
     assert config["input_pressure_backend"] == "numba-batched"
     assert all(Path(month["static"]).is_relative_to(primary) for month in config["seasons"])
+    monkeypatch.setenv("HICAR_ANNUAL_MODEL_TIME", "03:00:00")
+    assert annual.create_config(assignment)["model_time"] == "03:00:00"
 
 
 def test_month_release_refuses_existing_forcing_jobs(tmp_path, monkeypatch) -> None:
