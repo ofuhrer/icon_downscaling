@@ -428,12 +428,20 @@ def validate_month_release(previous, config):
 
 
 def initialize_campaign(config, assignment=None, *, stop_at=None):
+    if (fraction := config.get('model_max_partition_fraction')) is not None:
+        partition = config['model_partition']
+        total_nodes = int(validate_partition(partition)['TotalNodes'])
+        slots = int(total_nodes * fraction // config['model_nodes'])
+        if slots < 1:
+            raise RuntimeError(f'{partition} cannot fit one model job within the {fraction:.0%} node limit')
+        config = {**config, 'max_active_models': min(config['max_active_models'], slots)}
     allow_season_subset = assignment is not None and assignment.is_primary
     if CONFIG.exists():
         previous_config = json.loads(CONFIG.read_text())
         allowed = {
             'repo_root', 'input_partitions', 'max_active_inputs',
             'input_cpus', 'input_column_workers', 'input_memory', 'model_time',
+            'max_active_models',
             WIND_10M_CEILING_KEY,
             WIND_MACH_CEILING_KEY,
             *FORCING_OPTIMIZATION_KEYS,
@@ -516,6 +524,7 @@ def main():
             'input_partitions': config['input_partitions'],
             'max_active_inputs': config['max_active_inputs'],
             'cluster': args.cluster,
+            'max_active_models': campaign.max_active_models,
             'max_preemptible_models': campaign.max_preemptible_models,
             'model_time': campaign.model_time,
             WIND_10M_CEILING_KEY: campaign.wind_10m_ceilings,

@@ -429,6 +429,31 @@ def test_annual_cleanup_uses_published_config_after_handoff(tmp_path, monkeypatc
     assert plan["campaign_config_sha256"] == file_sha256(previous.config_path)
 
 
+@pytest.mark.parametrize(("total_nodes", "expected_slots"), [(42, 1), (44, 2)])
+def test_annual_resume_fits_live_normal_partition(
+    tmp_path, monkeypatch, total_nodes, expected_slots
+) -> None:
+    previous = configured_campaign(tmp_path)
+    config = {
+        **previous.config,
+        "input_partitions": ["postproc"],
+        "model_partition": "normal",
+        "model_nodes": 11,
+        "max_active_models": 2,
+        "model_max_partition_fraction": 0.5,
+    }
+    previous.config_path.write_text(json.dumps(config))
+    monkeypatch.setattr(annual, "WORK", tmp_path)
+    monkeypatch.setattr(annual, "CONFIG", previous.config_path)
+    monkeypatch.setattr(annual, "validate_partition", lambda _: {"TotalNodes": str(total_nodes)})
+    monkeypatch.setattr(Campaign, "initialize", lambda self, **kwargs: None)
+
+    resumed = annual.initialize_campaign(config)
+
+    assert resumed.max_active_models == expected_slots
+    assert json.loads(previous.config_path.read_text())["max_active_models"] == expected_slots
+
+
 def test_annual_submission_stop_uses_explicit_offset_and_tracks_drain(tmp_path, monkeypatch) -> None:
     cutoff = tmp_path / "submission_stop_at"
     assert annual.read_submission_stop(cutoff) is None
