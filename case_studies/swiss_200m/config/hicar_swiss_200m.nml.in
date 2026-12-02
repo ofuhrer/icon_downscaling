@@ -181,7 +181,7 @@
   smooth_wind_distance = 500.0
   alpha_const = @ALPHA_CONST@
   update_frequency = 1
-  wind_iterations = 2
+  wind_iterations = @WIND_ITERATIONS@
   wind_solver_iterations = 2500
   thermal = .False.
   linear_theory = .False.

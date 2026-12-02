@@ -349,6 +349,7 @@ FORCING_OPTIMIZATION_KEYS = (
 )
 WIND_10M_CEILING_KEY = "max_sustained_wind_speed_10m_ms_by_season"
 WIND_MACH_CEILING_KEY = "max_hourly_wind_mach_by_season"
+WIND_ITERATIONS_KEY = "wind_iterations_by_season"
 
 
 def retains_season_definitions(previous: list[dict], selected: list[dict]) -> bool:
@@ -570,6 +571,12 @@ class Campaign:
             for name, limit in self.wind_mach_ceilings.items()
         ):
             raise ValueError(f"{WIND_MACH_CEILING_KEY} requires wind_climatology and fractions in (0, 1]")
+        self.wind_iterations = self.config.get(WIND_ITERATIONS_KEY, {})
+        if not isinstance(self.wind_iterations, dict) or any(
+            name not in season_names or type(count) is not int or count < 1
+            for name, count in self.wind_iterations.items()
+        ):
+            raise ValueError(f"{WIND_ITERATIONS_KEY} must map configured seasons to positive integers")
         if self.input_column_workers > self.input_cpus:
             raise ValueError("input_column_workers must not exceed input_cpus")
         if self.input_rbf_threads > self.input_cpus:
@@ -655,6 +662,7 @@ class Campaign:
                 "streaming_start_records", "max_preemptible_models",
                 WIND_10M_CEILING_KEY,
                 WIND_MACH_CEILING_KEY,
+                WIND_ITERATIONS_KEY,
                 *FORCING_OPTIMIZATION_KEYS,
             }
             if allow_repo_relocation:
@@ -911,6 +919,8 @@ class Campaign:
         eligible_chains = 0
         for season in self.seasons:
             previous_restart: Path | None = None
+            previous_wind_iterations = 2
+            wind_iterations = self.wind_iterations.get(season.name, 2)
             for index, (start, end) in enumerate(
                 segments(season.start, season.end, self.segment_hours)
             ):
@@ -920,6 +930,7 @@ class Campaign:
                 if completed:
                     report = json.loads((completed / "segment.json").read_text())
                     previous_restart = Path(report["restart"])
+                    previous_wind_iterations = report.get("wind_iterations") or 2
                     continue
                 if segment_validation_failure(segment_root):
                     break
@@ -981,6 +992,16 @@ class Campaign:
                     "SEGMENT_END": end.strftime(TIME),
                     "SEGMENT_RUN_DIR": str(run_dir),
                     "RESTART_INPUT": str(previous_restart or ""),
+                    "HICAR_WIND_ITERATIONS": (
+                        str(wind_iterations)
+                        if season.name in self.wind_iterations or previous_wind_iterations != wind_iterations
+                        else ""
+                    ),
+                    "HICAR_PREVIOUS_WIND_ITERATIONS": (
+                        str(previous_wind_iterations)
+                        if previous_restart is not None and previous_wind_iterations != wind_iterations
+                        else ""
+                    ),
                     "OUTPUT_PROFILE": self.output_profile,
                     "OUTPUT_INTERVAL": str(self.output_interval),
                     "HICAR_RADIATION_UPDATE_INTERVAL": str(self.radiation_update_interval),

@@ -264,10 +264,12 @@ def test_renderer_restart_override_is_explicit_and_default_off(tmp_path: Path) -
     result = render()
     assert result.returncode == 0, result.stderr
     assert "override_check = .False." in (tmp_path / "input.nml").read_text()
+    assert "wind_iterations = 2" in (tmp_path / "input.nml").read_text()
 
-    result = render("--restart-override-check")
+    result = render("--restart-override-check", "--wind-iterations", "3")
     assert result.returncode == 0, result.stderr
     assert "override_check = .True." in (tmp_path / "input.nml").read_text()
+    assert "wind_iterations = 3" in (tmp_path / "input.nml").read_text()
 
     wrapper = SEGMENT_WRAPPER.read_text()
     assert "HICAR_RESTART_OVERRIDE_CHECK" in wrapper

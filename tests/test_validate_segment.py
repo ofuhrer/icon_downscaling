@@ -5,6 +5,7 @@ from tempfile import TemporaryDirectory
 
 import netCDF4
 import numpy as np
+import pytest
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -96,6 +97,25 @@ def test_legacy_domain_height_exception_is_exact_and_explicit() -> None:
     wrong = {"domain.height_lowest_level": {"actual": "25.0", "expected": 20.0}}
     assert not VALIDATOR.allow_legacy_missing_domain_height(wrong, allowed=True)
     assert "domain.height_lowest_level" in wrong
+
+
+def test_wind_iteration_transition_allows_only_the_requested_config_change(tmp_path) -> None:
+    with (
+        netCDF4.Dataset(tmp_path / "previous.nc", "w") as previous,
+        netCDF4.Dataset(tmp_path / "current.nc", "w") as current,
+    ):
+        for dataset, count in ((previous, 2), (current, 3)):
+            dataset.setncattr("wind.wind_iterations", str(count))
+            dataset.setncattr("wind.alpha_const", "1")
+            dataset.setncattr("forcing.sparse_lbc_first", f"forcing-{count}.nc")
+            dataset.setncattr("restart.restart_folder", f"attempt-{count}")
+        VALIDATOR.require_wind_iterations(current, 3)
+        VALIDATOR.require_wind_iteration_transition(previous, current, 2)
+        with pytest.raises(VALIDATOR.SegmentValidationError, match="wind.wind_iterations"):
+            VALIDATOR.require_wind_iteration_transition(previous, current, 1)
+        current.setncattr("wind.alpha_const", "0.5")
+        with pytest.raises(VALIDATOR.SegmentValidationError, match="wind.alpha_const"):
+            VALIDATOR.require_wind_iteration_transition(previous, current, 2)
 
 
 def test_output_wind_bound_checks_10m_and_50m(tmp_path) -> None:

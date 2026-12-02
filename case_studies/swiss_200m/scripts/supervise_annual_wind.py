@@ -20,7 +20,7 @@ SOURCE = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(SOURCE))
 from orchestration.cleanup_campaign_payloads import CleanupSafetyError, apply_plan, build_plan, query_active_jobs  # noqa: E402
 from orchestration.rd_campaign import (  # noqa: E402
-    FORCING_OPTIMIZATION_KEYS, WIND_10M_CEILING_KEY, WIND_MACH_CEILING_KEY,
+    FORCING_OPTIMIZATION_KEYS, WIND_10M_CEILING_KEY, WIND_ITERATIONS_KEY, WIND_MACH_CEILING_KEY,
     Campaign, SubmissionDeadlineReached,
     WatchControllerLock, active_slurm_jobs, retains_season_definitions, segments,
     source_identity, submissions_closed, validate_partition,
@@ -205,6 +205,9 @@ def create_config(assignment=None):
     mach_ceilings = WORK / 'hourly-wind-mach-ceilings.json'
     if mach_ceilings.is_file():
         config[WIND_MACH_CEILING_KEY] = json.loads(mach_ceilings.read_text())
+    wind_iterations = WORK / 'wind-iterations.json'
+    if wind_iterations.is_file():
+        config[WIND_ITERATIONS_KEY] = json.loads(wind_iterations.read_text())
     return config
 
 
@@ -448,6 +451,7 @@ def initialize_campaign(config, assignment=None, *, stop_at=None):
             'max_active_models', 'model_partition_target_nodes',
             WIND_10M_CEILING_KEY,
             WIND_MACH_CEILING_KEY,
+            WIND_ITERATIONS_KEY,
             *FORCING_OPTIMIZATION_KEYS,
         }
         if allow_season_subset:
@@ -534,6 +538,7 @@ def main():
             'model_time': campaign.model_time,
             WIND_10M_CEILING_KEY: campaign.wind_10m_ceilings,
             WIND_MACH_CEILING_KEY: campaign.wind_mach_ceilings,
+            WIND_ITERATIONS_KEY: campaign.wind_iterations,
             'submission_stop_at': stop_at.isoformat() if stop_at else None,
             **{key: config[key] for key in FORCING_OPTIMIZATION_KEYS},
         })

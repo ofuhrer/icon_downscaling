@@ -256,6 +256,38 @@ def allow_legacy_missing_domain_height(
     return False
 
 
+WIND_ITERATION_ATTR = "wind.wind_iterations"
+# options_t%generate_config_string excludes these session fields from restart checks.
+RESTART_SESSION_ATTRS = {
+    "forcing.sparse_lbc_first", "forcing.sparse_lbc_count",
+    "general.debug", "general.interactive", "general.comment",
+    "lt.read_LUT", "lt.write_LUT", "lt.u_LUT_Filename", "lt.v_LUT_Filename",
+    "lt.overwrite_lt_lut",
+}
+
+
+def require_wind_iterations(restart: netCDF4.Dataset, expected: int) -> None:
+    actual = getattr(restart, WIND_ITERATION_ATTR, None)
+    if str(actual) != str(expected):
+        raise SegmentValidationError(f"restart {WIND_ITERATION_ATTR} is {actual!r}, expected {expected}")
+
+
+def require_wind_iteration_transition(
+    previous: netCDF4.Dataset, current: netCDF4.Dataset, previous_iterations: int,
+) -> None:
+    require_wind_iterations(previous, previous_iterations)
+    keys = set(previous.ncattrs()) | set(current.ncattrs())
+    changed = sorted(
+        key for key in keys - RESTART_SESSION_ATTRS - {WIND_ITERATION_ATTR}
+        if "." in key and not key.startswith(("output.", "restart."))
+        and getattr(previous, key, None) != getattr(current, key, None)
+    )
+    if changed:
+        raise SegmentValidationError(
+            "unexpected restart configuration changes: " + ", ".join(changed)
+        )
+
+
 def expected_output_times(
     start: datetime, end: datetime, interval_seconds: int, *, continued: bool
 ) -> list[datetime]:
@@ -314,6 +346,9 @@ def main() -> int:
         help="accept one ordered campaign-wide list that brackets this segment",
     )
     parser.add_argument("--continued", action="store_true")
+    parser.add_argument("--wind-iterations", type=int)
+    parser.add_argument("--previous-restart", type=Path)
+    parser.add_argument("--previous-wind-iterations", type=int)
     parser.add_argument(
         "--allow-missing-domain-height-provenance",
         action="store_true",
@@ -323,6 +358,12 @@ def main() -> int:
         ),
     )
     args = parser.parse_args()
+    if args.previous_restart is not None or args.previous_wind_iterations is not None:
+        if (
+            args.previous_restart is None or args.previous_wind_iterations is None
+            or args.wind_iterations is None or args.previous_wind_iterations == args.wind_iterations
+        ):
+            parser.error("a wind iteration transition requires the prior restart and both iteration counts")
 
     start = datetime.fromisoformat(args.start.replace("T", " ").replace("Z", ""))
     end = datetime.fromisoformat(args.end.replace("T", " ").replace("Z", ""))
@@ -391,6 +432,11 @@ def main() -> int:
     with netCDF4.Dataset(args.restart) as restart:
         required_physics = expected_physics(args.radiation_scheme)
         require_restart_state(restart)
+        if args.wind_iterations is not None:
+            require_wind_iterations(restart, args.wind_iterations)
+        if args.previous_restart is not None:
+            with netCDF4.Dataset(args.previous_restart) as previous:
+                require_wind_iteration_transition(previous, restart, args.previous_wind_iterations)
         mismatches = {
             name: {"actual": str(getattr(restart, name, "")), "expected": expected_value}
             for name, expected_value in required_physics.items()
@@ -450,6 +496,8 @@ def main() -> int:
         "boundary_records": len(boundaries) if boundaries is not None else 0,
         "boundary_relaxation": "sparse_lbc" if boundaries is not None else "regular_forcing",
         "radiation_scheme": args.radiation_scheme,
+        "wind_iterations": args.wind_iterations,
+        "previous_wind_iterations": args.previous_wind_iterations,
         "input_list_policy": "bracketing_superset" if args.allow_input_superset else "exact_segment",
         "missing_domain_height_provenance": missing_domain_height_provenance,
         "output_profile": args.output_profile,

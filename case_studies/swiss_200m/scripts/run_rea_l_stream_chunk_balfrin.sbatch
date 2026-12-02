@@ -59,6 +59,8 @@ if [[ ${HICAR_BATCH_ADVECTION:-0} == 1 ]]; then
   sensitivity_args+=(--batch-advection)
 fi
 restart_override_check=${HICAR_RESTART_OVERRIDE_CHECK:-0}
+wind_iterations=${HICAR_WIND_ITERATIONS:-}
+previous_wind_iterations=${HICAR_PREVIOUS_WIND_ITERATIONS:-}
 allow_missing_domain_height_provenance=${HICAR_ALLOW_MISSING_RESTART_DOMAIN_PROVENANCE:-0}
 alpha_const=${HICAR_ALPHA_CONST:-1.0}
 max_wind_speed_ms=${HICAR_MAX_WIND_SPEED_MS:-}
@@ -112,6 +114,18 @@ if test -n "$restart_input"; then
   validation_restart_args=(--continued)
 fi
 restart_override_args=()
+wind_iteration_args=()
+if [[ -n "$wind_iterations" ]]; then
+  wind_iteration_args=(--wind-iterations "$wind_iterations")
+fi
+if [[ -n "$previous_wind_iterations" ]]; then
+  if [[ -z "$restart_input" || -z "$wind_iterations" || "$previous_wind_iterations" == "$wind_iterations" ]]; then
+    echo "Wind iteration transition requires a restart and different iteration counts" >&2
+    exit 2
+  fi
+  restart_override_check=1
+  validation_restart_args+=(--previous-restart "$restart_input" --previous-wind-iterations "$previous_wind_iterations")
+fi
 if [[ "$restart_override_check" == 1 ]]; then
   test -n "$restart_input" || {
     echo "HICAR_RESTART_OVERRIDE_CHECK=1 requires RESTART_INPUT" >&2; exit 2;
@@ -198,6 +212,7 @@ fi
 "$python" "$renderer" "${forcing_render_args[@]}" "${streaming_args[@]}" \
   --output-profile "$profile" \
   --cfl-reduction-factor "$cfl_reduction" \
+  "${wind_iteration_args[@]}" \
   --alpha-const "$alpha_const" \
   --sx-dmax "$sx_dmax" \
   --output-deflate-level "$output_deflate_level" \
@@ -373,6 +388,7 @@ if "$python" "$repo_root/case_studies/swiss_200m/validation/validate_segment.py"
   --radiation-update-interval "$radiation_update_interval" \
   --alpha-const "$alpha_const" \
   "${wind_validation_args[@]}" \
+  "${wind_iteration_args[@]}" \
   "${boundary_validation_args[@]}" "${validation_restart_args[@]}" \
   "${restart_provenance_args[@]}" \
   "${input_validation_args[@]}" \

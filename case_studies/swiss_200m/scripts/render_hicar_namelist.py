@@ -157,6 +157,7 @@ def main() -> int:
         help="fixed wind-solver alpha in 0.01..1, or -1 for dynamic Froude alpha",
     )
     parser.add_argument("--cfl-reduction-factor", type=float, default=1.6)
+    parser.add_argument("--wind-iterations", type=int, default=2)
     parser.add_argument(
         "--require-land-climatology",
         action="store_true",
@@ -170,6 +171,8 @@ def main() -> int:
         parser.error("--streaming-start-records must be at least two")
     if args.rrtmgp_block_n <= 0:
         parser.error("--rrtmgp-block-n must be positive")
+    if args.wind_iterations < 1:
+        parser.error("--wind-iterations must be positive")
     if args.validate_forcing_only:
         validate_input_sequence(args, start, end)
         return 0
@@ -361,6 +364,7 @@ def main() -> int:
         "@SX@": ".False." if args.disable_sx else ".True.",
         "@SX_DMAX@": str(args.sx_dmax),
         "@ALPHA_CONST@": str(args.alpha_const),
+        "@WIND_ITERATIONS@": str(args.wind_iterations),
         "@CFL_REDUCTION_FACTOR@": str(args.cfl_reduction_factor),
         "@SNOW_TEMPERATURE_LINE@": snow_temperature_line,
         "@LAND_CLIMATOLOGY_LINES@": "\n".join(land_climatology_lines),
