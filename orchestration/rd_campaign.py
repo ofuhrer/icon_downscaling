@@ -499,6 +499,7 @@ class Campaign:
         self.model_max_partition_fraction = (
             None if model_fraction is None else float(model_fraction)
         )
+        self.model_partition_target_nodes = self.config.get("model_partition_target_nodes")
         if (
             self.segment_hours <= 0
             or self.max_attempts <= 0
@@ -582,6 +583,12 @@ class Campaign:
             and not 0 < self.model_max_partition_fraction <= 1
         ):
             raise ValueError("model_max_partition_fraction must be in (0, 1]")
+        if self.model_partition_target_nodes is not None and (
+            type(self.model_partition_target_nodes) is not int
+            or self.model_partition_target_nodes <= 0
+            or self.model_max_partition_fraction is None
+        ):
+            raise ValueError("model_partition_target_nodes requires a positive integer and a partition fraction")
         self.monthly_windows = {
             season.name: tuple(monthly_segments(season.start, season.end, self.segment_hours))
             for season in self.seasons
@@ -642,7 +649,7 @@ class Campaign:
                 "max_attempts", "input_partitions", "max_active_inputs", "input_memory",
                 "input_cpus", "input_column_workers",
                 "input_time", "input_exclusive", "model_partition", "model_time",
-                "max_active_models", "model_max_partition_fraction",
+                "max_active_models", "model_max_partition_fraction", "model_partition_target_nodes",
                 "gpu_metrics_interval_seconds", "input_lookahead_segments",
                 "input_lookahead_chains", "preemptible_overflow",
                 "streaming_start_records", "max_preemptible_models",
@@ -872,12 +879,14 @@ class Campaign:
         if self.model_max_partition_fraction is None:
             return
         fields = validate_partition(self.model_partition)
-        try:
-            total_nodes = int(fields["TotalNodes"])
-        except (KeyError, ValueError) as error:
-            raise RuntimeError(
-                f"cannot determine node capacity of {self.model_partition}"
-            ) from error
+        total_nodes = self.model_partition_target_nodes
+        if total_nodes is None:
+            try:
+                total_nodes = int(fields["TotalNodes"])
+            except (KeyError, ValueError) as error:
+                raise RuntimeError(
+                    f"cannot determine node capacity of {self.model_partition}"
+                ) from error
         requested = self.model_nodes * self.max_active_models
         allowed = total_nodes * self.model_max_partition_fraction
         if requested > allowed:

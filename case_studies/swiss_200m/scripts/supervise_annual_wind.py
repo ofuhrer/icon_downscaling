@@ -197,6 +197,8 @@ def create_config(assignment=None):
     }
     if assignment is not None and not assignment.is_primary:
         config.update(input_lookahead_chains=4, max_preemptible_models=2)
+    else:
+        config['model_partition_target_nodes'] = 44
     wind_ceilings = WORK / 'sustained-wind-10m-ceilings.json'
     if wind_ceilings.is_file():
         config[WIND_10M_CEILING_KEY] = json.loads(wind_ceilings.read_text())
@@ -430,7 +432,9 @@ def validate_month_release(previous, config):
 def initialize_campaign(config, assignment=None, *, stop_at=None):
     if (fraction := config.get('model_max_partition_fraction')) is not None:
         partition = config['model_partition']
-        total_nodes = int(validate_partition(partition)['TotalNodes'])
+        total_nodes = config.get('model_partition_target_nodes')
+        if total_nodes is None:
+            total_nodes = int(validate_partition(partition)['TotalNodes'])
         slots = int(total_nodes * fraction // config['model_nodes'])
         if slots < 1:
             raise RuntimeError(f'{partition} cannot fit one model job within the {fraction:.0%} node limit')
@@ -441,7 +445,7 @@ def initialize_campaign(config, assignment=None, *, stop_at=None):
         allowed = {
             'repo_root', 'input_partitions', 'max_active_inputs',
             'input_cpus', 'input_column_workers', 'input_memory', 'model_time',
-            'max_active_models',
+            'max_active_models', 'model_partition_target_nodes',
             WIND_10M_CEILING_KEY,
             WIND_MACH_CEILING_KEY,
             *FORCING_OPTIMIZATION_KEYS,
@@ -525,6 +529,7 @@ def main():
             'max_active_inputs': config['max_active_inputs'],
             'cluster': args.cluster,
             'max_active_models': campaign.max_active_models,
+            'model_partition_target_nodes': campaign.model_partition_target_nodes,
             'max_preemptible_models': campaign.max_preemptible_models,
             'model_time': campaign.model_time,
             WIND_10M_CEILING_KEY: campaign.wind_10m_ceilings,

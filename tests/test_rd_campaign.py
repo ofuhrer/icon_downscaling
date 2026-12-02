@@ -959,6 +959,26 @@ def test_model_partition_fraction_fails_closed(tmp_path, monkeypatch) -> None:
         raise AssertionError("model partition fraction limit was not enforced")
 
 
+def test_model_partition_fraction_uses_configured_target(tmp_path, monkeypatch) -> None:
+    configured = campaign(
+        tmp_path,
+        full_season_input_lists=False,
+        model_partition="normal",
+        max_active_models=2,
+        model_max_partition_fraction=0.5,
+    )
+    config = {**configured.config, "model_nodes": 11, "model_partition_target_nodes": 44}
+    configured.config_path.write_text(json.dumps(config))
+    configured = Campaign(configured.config_path)
+    monkeypatch.setattr(rd_campaign, "validate_partition", lambda _: {"TotalNodes": "42"})
+
+    configured.validate_model_partition_capacity()
+
+    configured.max_active_models = 3
+    with pytest.raises(RuntimeError, match="33/44"):
+        configured.validate_model_partition_capacity()
+
+
 def test_ready_marker_requires_nonempty_payload(tmp_path) -> None:
     configured = campaign(tmp_path, full_season_input_lists=False, use_sparse_lbc=False)
     forcing, boundary = configured.paths(configured.seasons[0], configured.seasons[0].start)
