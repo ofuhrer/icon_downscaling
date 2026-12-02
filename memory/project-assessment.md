@@ -192,6 +192,13 @@ variables bitwise against the Linard reference, with zero validation warnings.
 The first optimized forcing record for each Balfrin month passed full
 validation after publication.
 
+On Linard, three runs with two adjoint wind-projection passes hit the same
+conservation limit at 06:00 UTC on 8 September 2020. Restarting from the
+validated 00:00 UTC checkpoint with a third pass reduced the residual from
+`2.1278e-5` to `1.3787e-5` against the `2.0000e-5` limit. Job `461757`
+validated all 12 hourly outputs and the 12:00 UTC checkpoint without warnings.
+The campaign uses three passes for the rest of September.
+
 The national wind archive retains the full hourly wind profile for Switzerland
 plus 5 km (1.224 million cells), packs winds in 0.01 m/s steps, and keeps the
 six surface diagnostics at six-hour cadence. On the warm winter segment,
