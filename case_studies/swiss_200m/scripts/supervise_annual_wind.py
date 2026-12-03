@@ -63,6 +63,8 @@ def month_plan(work: Path):
 
 @dataclass(frozen=True)
 class ClusterAssignment:
+    """Month ownership identifies the retained work directory, independent of execution host."""
+
     campaign: str
     months: dict[str, list[str]]
     cluster: str
@@ -149,7 +151,9 @@ def prepare_plan(build_root: Path):
     (WORK / 'logs').mkdir(exist_ok=True)
 
 
-def create_config(assignment=None):
+def create_config(assignment=None, *, execution_cluster=None, shared_cluster=False):
+    if execution_cluster is None:
+        execution_cluster = 'linard' if assignment is None else assignment.cluster
     plan_root = WORK if assignment is None else assignment.primary_work
     build = Path((plan_root / 'runtime-build.path').read_text().strip())
     months = json.loads((plan_root / 'months.json').read_text())
@@ -195,10 +199,13 @@ def create_config(assignment=None):
                          'wind_step_ms': 0.01, 'diagnostic_hours': 6, 'deflate': 1},
         'seasons': months,
     }
-    if assignment is not None and not assignment.is_primary:
+    if execution_cluster == 'balfrin':
         config.update(input_lookahead_chains=4, max_preemptible_models=2)
     else:
         config['model_partition_target_nodes'] = 44
+    if shared_cluster:
+        config.update(max_active_models=1, max_preemptible_models=1,
+                      max_active_inputs=3, input_lookahead_chains=2)
     wind_ceilings = WORK / 'sustained-wind-10m-ceilings.json'
     if wind_ceilings.is_file():
         config[WIND_10M_CEILING_KEY] = json.loads(wind_ceilings.read_text())
@@ -432,7 +439,7 @@ def validate_month_release(previous, config):
                 raise ValueError(f'Cannot release {month}; existing work found under {directory}')
 
 
-def initialize_campaign(config, assignment=None, *, stop_at=None):
+def initialize_campaign(config, assignment=None, *, stop_at=None, shared_cluster=False):
     if (fraction := config.get('model_max_partition_fraction')) is not None:
         partition = config['model_partition']
         total_nodes = config.get('model_partition_target_nodes')
@@ -441,6 +448,8 @@ def initialize_campaign(config, assignment=None, *, stop_at=None):
         slots = int(total_nodes * fraction // config['model_nodes'])
         if slots < 1:
             raise RuntimeError(f'{partition} cannot fit one model job within the {fraction:.0%} node limit')
+        if shared_cluster and slots < 2:
+            raise RuntimeError(f'{partition} cannot fit both shards within the {fraction:.0%} node limit')
         config = {**config, 'max_active_models': min(config['max_active_models'], slots)}
     allow_season_subset = assignment is not None and assignment.is_primary
     if CONFIG.exists():
@@ -448,7 +457,8 @@ def initialize_campaign(config, assignment=None, *, stop_at=None):
         allowed = {
             'repo_root', 'input_partitions', 'max_active_inputs',
             'input_cpus', 'input_column_workers', 'input_memory', 'model_time',
-            'max_active_models', 'model_partition_target_nodes',
+            'max_active_models', 'model_partition_target_nodes', 'max_preemptible_models',
+            'input_lookahead_chains',
             WIND_10M_CEILING_KEY,
             WIND_MACH_CEILING_KEY,
             WIND_ITERATIONS_KEY,
@@ -505,22 +515,28 @@ def main():
                         help='write the 2020 monthly land plan for this published build and exit')
     parser.add_argument('--assignment', type=Path, help='run the months assigned to this cluster')
     parser.add_argument('--cluster', choices=('linard', 'balfrin'), default='linard')
+    parser.add_argument('--shard', choices=('linard', 'balfrin'),
+                        help='use a retained shard on Balfrin after a cluster handover')
+    parser.add_argument('--share-cluster', action='store_true',
+                        help='reserve half the campaign job slots for the other shard on Balfrin')
     args = parser.parse_args()
     if args.plan_build_root is not None:
         prepare_plan(args.plan_build_root)
         return
     if args.cluster == 'balfrin' and args.assignment is None:
         parser.error('Balfrin requires a shared month assignment')
-    assignment = ClusterAssignment.read(args.assignment, args.cluster) if args.assignment else None
+    if (args.shard or args.share_cluster) and args.cluster != 'balfrin':
+        parser.error('shard selection and sharing require Balfrin')
+    assignment = ClusterAssignment.read(args.assignment, args.shard or args.cluster) if args.assignment else None
     if assignment is not None:
         DURABLE = DURABLE.parent / assignment.campaign
     stop_at = read_submission_stop(DURABLE / 'meta/submission_stop_at')
-    config = create_config(assignment)
+    config = create_config(assignment, execution_cluster=args.cluster, shared_cluster=args.share_cluster)
     started = time.monotonic()
     with WatchControllerLock(Path(config['root']), CONFIG):
         if assignment is not None:
             assignment.check_primary_assignment()
-        campaign = initialize_campaign(config, assignment, stop_at=stop_at)
+        campaign = initialize_campaign(config, assignment, stop_at=stop_at, shared_cluster=args.share_cluster)
         control = StationControl(config)
         metadata = DURABLE / 'meta' if assignment is None else assignment.metadata
         if assignment is not None and assignment.is_primary:
@@ -532,6 +548,7 @@ def main():
             'input_partitions': config['input_partitions'],
             'max_active_inputs': config['max_active_inputs'],
             'cluster': args.cluster,
+            'shard': assignment.cluster if assignment else args.cluster,
             'max_active_models': campaign.max_active_models,
             'model_partition_target_nodes': campaign.model_partition_target_nodes,
             'max_preemptible_models': campaign.max_preemptible_models,

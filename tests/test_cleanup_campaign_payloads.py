@@ -491,8 +491,6 @@ def test_annual_assignment_reuses_shared_inputs_and_waits_for_linard(tmp_path, m
     build = tmp_path / "shared-build"
     (primary / "runtime-build.path").write_text(str(build) + "\n")
     for month in months:
-        if month["name"] not in assignment.months["balfrin"]:
-            continue
         static = Path(month["static"])
         static.parent.mkdir(parents=True, exist_ok=True)
         static.touch()
@@ -508,6 +506,36 @@ def test_annual_assignment_reuses_shared_inputs_and_waits_for_linard(tmp_path, m
     assert all(Path(month["static"]).is_relative_to(primary) for month in config["seasons"])
     monkeypatch.setenv("HICAR_ANNUAL_MODEL_TIME", "03:00:00")
     assert annual.create_config(assignment)["model_time"] == "03:00:00"
+
+    def shared_config(shard, work):
+        monkeypatch.setattr(annual, "WORK", work)
+        retained = annual.ClusterAssignment.read(assignment_path, shard)
+        return annual.create_config(retained, execution_cluster="balfrin", shared_cluster=True)
+
+    original = shared_config("balfrin", secondary)
+    migrated = shared_config("linard", primary)
+    for config, work, shard in (
+        (original, secondary, "balfrin"),
+        (migrated, primary, "linard"),
+    ):
+        assert config["root"] == str(work / "run")
+        assert [month["name"] for month in config["seasons"]] == assignment.months[shard]
+        assert "model_partition_target_nodes" not in config
+        assert config["max_active_models"] == 1
+        assert config["max_preemptible_models"] == 1
+        assert config["max_active_inputs"] == 3
+
+
+def test_annual_shared_cluster_requires_room_for_both_normal_workers(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(annual, "validate_partition", lambda _: {"TotalNodes": "42"})
+    config = {
+        "model_partition": "normal",
+        "model_nodes": 11,
+        "model_max_partition_fraction": 0.5,
+        "max_active_models": 1,
+    }
+    with pytest.raises(RuntimeError, match="cannot fit both shards"):
+        annual.initialize_campaign(config, shared_cluster=True)
 
 
 def test_month_release_refuses_existing_forcing_jobs(tmp_path, monkeypatch) -> None:

@@ -16,5 +16,9 @@ export SBATCH_OUTPUT="$work/logs/%x-%j.out" SBATCH_ERROR="$work/logs/%x-%j.err" 
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 args=(--cluster "$cluster")
 test -z "${HICAR_ANNUAL_ASSIGNMENT:-}" || args+=(--assignment "$HICAR_ANNUAL_ASSIGNMENT")
+test -z "${HICAR_ANNUAL_SHARD:-}" || args+=(--shard "$HICAR_ANNUAL_SHARD")
+if [[ ${HICAR_ANNUAL_SHARE_CLUSTER:-0} == 1 ]]; then
+  args+=(--share-cluster)
+fi
 exec "$SCRATCH/icon_hicar/seasonal_8day_alpha1_sxoff_rrtmgp_v1/venv/bin/python" -u \
   "$source_root/case_studies/swiss_200m/scripts/supervise_annual_wind.py" "${args[@]}"
