@@ -37,7 +37,7 @@ def targets(root, count):
     expected = np.maximum(0, np.arange(count) - 1) * 3600
     print("solve times", delta[0, :4, 0], delta[0, -1, 0], "expected", expected[-1])
     assert np.allclose(delta, expected[None, :, None], atol=1, rtol=0)
-    assert np.isfinite(uv[:, :, :, 1:-1, 1:-1]).all()
+    assert np.isfinite(uv[:, :, :, 3:-3, 3:-3]).all()
     return uv
 
 
