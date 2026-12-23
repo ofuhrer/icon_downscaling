@@ -68,6 +68,17 @@ Its pooled SwissMetNet critical success index above 8 m/s was 0.412 versus
 them dropped HICAR to 0.068 versus REA-L 0.219. Treat ridge and valley
 performance separately.
 
+[Directional verification](../analysis/wind2020/ridge/README.md) against
+[WSL Institute for Snow and Avalanche Research SLF](https://www.slf.ch/)
+[IMIS](https://doi.org/10.16904/envidat.406) covered 19 pairs and 17,202
+cross-ridge pair-hours. Windward rise and lee drop averaged 2.93 and
+2.94 m/s observed, 0.66 and 2.00 HICAR, 2.20 and 1.95 with SLF withheld
+from MLWind inference, and 0.33 and 0.58 REA-L. HICAR extends high winds
+too far onto these flanks. Only Costa–Preda had both masts in the original
+test split. No flank was closer than 523 m. Resolving the first 250 m
+requires a denser height-matched transect. Gaudergrat lidar is from May
+2022 and requires matching vector fields and beam geometry.
+
 Fourteen Swiss cells above 3,709 m account for 217 cell-hours above 60 m/s.
 The maximum at 46.09474 N, 7.86293 E on 11 February 02 UTC reached
 96.87 m/s hourly and 102.12 m/s for ten minutes. The 3 by 3 median was
