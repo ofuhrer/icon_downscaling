@@ -11,6 +11,21 @@ def run():
     roles = pd.read_csv(OUT / "sites.csv", index_col="id").role
     d = d[d.sector.isin(["windward", "lee"])].copy()
     extra = []
+    extra.extend(scores(d[(d.Oc >= 0.2) & (d.Os >= 0.2)], "noncalm"))
+    # Match the hourly vector-mean operator of REA-L. MLWind is scalar only.
+    obs = pd.read_pickle("obs2020.pkl")
+    vectors = d.copy()
+    for pair, v in d.groupby("pair"):
+        for suffix, site in zip("cs", pair.split("-")):
+            for k in "OH":
+                speed = abs(obs[site][k.lower() + "d"].loc[v.index])
+                vectors.loc[vectors.pair == pair, k + suffix] = speed.to_numpy()
+    vectors = vectors.dropna(subset=["Oc", "Os"])
+    extra.extend(
+        row
+        for row in scores(vectors, "vector_speed")
+        if row["source"] in {"IMIS", "HICAR", "REA-L"}
+    )
     # Approximate 10m sensitivity only. No assumed height correction in primary scores.
     scaled = d.copy()
     for q in ["Oc", "Os"]:
@@ -64,10 +79,6 @@ def run():
     pd.DataFrame(ev).to_csv(OUT / "event_scores.csv", index=False, float_format="%.4f")
 
 
-if __name__ == "__main__":
-    run()
-
-
 def balanced():
     d = pd.read_pickle("matches.pkl")
     d = d[d.sector.isin(["lee", "windward"])].copy()
@@ -101,4 +112,5 @@ def balanced():
 
 
 if __name__ == "__main__":
+    run()
     balanced()
