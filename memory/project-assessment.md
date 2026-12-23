@@ -105,8 +105,16 @@ Gaudergrat, including delivered 250 m WmeanH. At 14–15 UTC on 2 May,
 terrain over 100 m below the 1 km disk mean occupied 9.9% of the interior
 sample and held 37% of the fastest 5% of delivered points versus none
 for 250 m HICAR. By 19–20 UTC the delivered maximum was on high ground.
-Test daytime valley flow separately from crest shelter. The snapshot
-comparison establishes spatial disagreement only.
+The [41-hour valley replay](../case_studies/gaudergrat_2022/valley.md)
+at 200 m identifies the TPI multiplier as the largest common loss.
+For 2 May 14–15 UTC the 500-cell mean dropped from 3.93 to 1.96 m/s at
+the terrain step. Projection and the 10 m diagnostic left 1.99 m/s.
+Vertical extrapolation also weakened the prepared forcing in deep cells.
+The stock thermal switch on the separate-memory GPU build reproduced
+the control exactly. With explicit transfers the correction increased
+cross-valley flow and worsened vector errors at all three measured sites.
+Keep thermal off. Isolate the TPI multiplier with directional Sx retained
+before testing below-ground extrapolation separately.
 
 Fourteen Swiss cells above 3,709 m account for 217 cell-hours above 60 m/s.
 The maximum at 46.09474 N, 7.86293 E on 11 February 02 UTC reached
