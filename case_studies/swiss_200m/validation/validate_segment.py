@@ -317,7 +317,7 @@ def main() -> int:
     )
     parser.add_argument("--output-interval", type=int, required=True)
     parser.add_argument("--output-profile", default="evaluation",
-                        choices=("station", "evaluation", "wind_climatology", "debug"))
+                        choices=("station", "evaluation", "wind_climatology", "lidar", "debug"))
     parser.add_argument("--max-sustained-wind-speed-ms", type=float,
                         help="bound the maximum ten-minute mean at 10 m and 50 m")
     parser.add_argument("--max-sustained-wind-speed-10m-ms", type=float,

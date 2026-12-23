@@ -139,7 +139,7 @@ def main() -> int:
     )
     parser.add_argument(
         "--output-profile",
-        choices=("station", "evaluation", "wind_climatology", "debug"),
+        choices=("station", "evaluation", "wind_climatology", "lidar", "debug"),
         default="evaluation",
     )
     parser.add_argument("--model-debug", action="store_true")
@@ -335,6 +335,10 @@ def main() -> int:
             "'wind_speed_agl_10min_max_1h', 'u10m_mean_1h', 'v10m_mean_1h', "
             "'wind_speed_10m_mean_1h', 'wind_speed_10m_10min_max_1h', "
             "'psfc', 'taix', 'hus2m', 'ustar', 'sfc_Ri', 'hpbl'"
+        ),
+        "lidar": (
+            "'u', 'v', 'w', 'z', 'u10m', 'v10m', 'surface_roughness', "
+            "'ustar', 'sfc_Ri', 'snow_height', 'taix', 'psfc'"
         ),
         "debug": (
             "'u', 'v', 'w', 'pressure', 'temperature', 'potential_temperature', "
