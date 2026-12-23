@@ -47,9 +47,9 @@ def chunk(root, key, *idx):
             values.append(b[i : i + n].decode())
             i += n
         return np.array(values)
-    assert (
-        meta["codecs"][0]["name"] == "bytes"
-        and meta["codecs"][0]["configuration"]["endian"] == "little"
+    assert meta["codecs"][0]["name"] == "bytes" and (
+        np.dtype(meta["data_type"]).itemsize == 1
+        or meta["codecs"][0]["configuration"]["endian"] == "little"
     )
     arr = np.frombuffer(buf, dtype=meta["data_type"]).reshape(shape)
     if key == "time":
