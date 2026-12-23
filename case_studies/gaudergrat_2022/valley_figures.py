@@ -149,7 +149,7 @@ def summary(dest, stage):
             ax.annotate(
                 f"{val:.2f}",
                 (k, val),
-                xytext=(0, offset),
+                xytext=(0, (-16 if region == "point" else 10) if k == 2 else offset),
                 textcoords="offset points",
                 color=c,
                 ha="center",

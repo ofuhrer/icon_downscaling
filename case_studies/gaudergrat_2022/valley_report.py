@@ -65,6 +65,7 @@ def traces(d, surf, runs, masks):
     v = masks["corridor"]
     axis = np.linalg.eigh(np.cov([x[v], y[v]]))[1][:, -1]
     axis *= np.sign(axis[0])
+    normal = np.array([-axis[1], axis[0]])
     print("Corridor unit vector east/north", axis)
     for region, mask in masks.items():
         sel = mask[INNER]
@@ -77,6 +78,7 @@ def traces(d, surf, runs, masks):
             )
             row["rea10"] = hourly_speed[h - 1].mean()
             row["rea10_along"] = axis @ ref[h - 1].mean(-1)
+            row["rea10_cross_abs"] = np.abs(normal @ ref[h - 1]).mean()
             if h - 1 in lookup and h in lookup:
                 pair = np.stack([lookup[h - 1], lookup[h]])
                 for i, key in enumerate(["native_low", "horizontal"]):
@@ -92,9 +94,9 @@ def traces(d, surf, runs, masks):
                 for name, f, m in [("mass", run["model"], sel), ("final", run["surface"], mask)]:
                     a = f[12 * (h - 1) : 12 * h + 1, :, m]
                     if name == "final":
-                        row[key + "_along"] = axis @ np.average(
-                            a, axis=0, weights=[0.5] + [1] * 11 + [0.5]
-                        ).mean(-1)
+                        vector = np.average(a, axis=0, weights=[0.5] + [1] * 11 + [0.5])
+                        row[key + "_along"] = axis @ vector.mean(-1)
+                        row[key + "_cross_abs"] = np.abs(normal @ vector).mean()
                     row[key + "_" + name + "_ends"] = speed(a[::12]).mean()
                     row[key + "_" + name] = np.average(
                         speed(a), axis=0, weights=[0.5] + [1] * 11 + [0.5]
