@@ -1,6 +1,6 @@
 """Directional comparisons with matched hour and station-pair weighting."""
 
-from sample import OUT, reference, SITES, CONV, wrap
+from sample import OUT, reference, SITES, CONV, wrap, covered
 import pandas as pd
 import numpy as np
 import pickle
@@ -89,6 +89,7 @@ def triple():
     with open("obs2020.pkl", "rb") as f:
         data = pickle.load(f)
     c = "FAE1"
+    assert covered(SITES.loc[[c, "ADE3", "FAE2"]]).all()
     ref = reference(data, c)
     a = abs(wrap(ref.direction - SITES.axis[c] - CONV[c]))
     # Positive LV95 normal points southeast (ADE3). Require true inflow

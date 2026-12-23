@@ -154,12 +154,18 @@ def sample_models(data):
     return ar
 
 
+def covered(points):
+    """Do not substitute distant pixels across the Swiss mask boundary."""
+    return (points.Hdist <= 150) & (points.Mdist <= 180)
+
+
 def pairs(data):
-    for key in sorted(data):
+    inside = sorted(set(data) & set(SITES.index[covered(SITES)]))
+    for key in inside:
         if S.station_type[key] != "WIND" or SITES.relief[key] < 150:
             continue
         dx, dy = S.x - S.x[key], S.y - S.y[key]
-        for other in sorted(data):
+        for other in inside:
             if S.station_type[other] == "WIND":
                 continue
             distance = np.hypot(dx[other], dy[other])
@@ -220,6 +226,8 @@ def compare(data, ar):
         ref["pair"] = c + "-" + flank
         allpairs.append(ref)
         inds = P[P.id == c].sort_values("offset")
+        if not covered(inds).all():
+            continue
         if abs(wrap(angle - SITES.axis[c])) > 90:
             inds = inds.iloc[::-1]
         for sect in ["windward", "lee", "oblique", "along"]:
