@@ -14,7 +14,7 @@ def run():
     extra.extend(scores(d[(d.Oc >= 0.2) & (d.Os >= 0.2)], "noncalm"))
     # Match the hourly vector-mean operator of REA-L. MLWind is scalar only.
     obs = pd.read_pickle("obs2020.pkl")
-    vectors = d.copy()
+    vectors = d.astype({"Hc": float, "Hs": float})
     for pair, v in d.groupby("pair"):
         for suffix, site in zip("cs", pair.split("-")):
             for k in "OH":
