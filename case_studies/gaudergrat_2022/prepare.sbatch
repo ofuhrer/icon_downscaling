@@ -47,20 +47,44 @@ if test -e "$DOMAIN_CONFIG"; then cmp "$DOMAIN_CONFIG" "$TMPDIR/domain.json"; el
 export BASE_STATIC=$STATIC_DIR/domain_static_swiss_200m.nc
 if ! test -e "$BASE_STATIC.ready"; then bash "$jobs/prepare_static_domain.sh" --execute; fi
 export HICAR_STATIC_TEMPLATE=$STATIC_DIR/domain_static_swiss_200m_terrain_radiation.nc
-if ! test -s "$HICAR_STATIC_TEMPLATE"; then
+if ! test -f "$HICAR_STATIC_TEMPLATE.ready"; then
   DRIVING_TOPOGRAPHY=$BOUNDARY_TOPO TERRAIN_RADIATION_DIR=$STATIC_DIR bash "$jobs/prepare_terrain_radiation_geometry_balfrin.sbatch"
 fi
 export HICAR_EXTERNAL_PARAMETERS=$STATIC_DIR/domain_external_swiss_200m.nc
 export HICARPREP_RBF_WEIGHTS=$STATIC_DIR/rea_l_weights.nc HICAR_RUNTIME_DOMAIN_OUTPUT=$work/domain.nc
 VALID_TIME=2022-05-02T00:00:00 bash "$jobs/prepare_hicarprep_land_balfrin.sbatch"
 export HICAR_STATIC_DOMAIN=$work/domain.nc HICARPREP_COLUMN_WORKERS=4
-for ((h=0;h<=${END_HOUR:-2};h++)); do
+maxjobs=${PARALLEL_HOURS:-1}
+end=${END_HOUR:-2}
+[[ $maxjobs =~ ^[1-4]$ && $end =~ ^[1-9][0-9]?$ ]]
+((maxjobs * HICARPREP_COLUMN_WORKERS <= SLURM_CPUS_PER_TASK))
+((end <= 48))
+pids=()
+finish_batch() {
+  local pid rc=0
+  for pid in "${pids[@]}"; do wait "$pid" || rc=1; done
+  pids=()
+  return "$rc"
+}
+for ((h=0;h<=end;h++)); do
   valid=$(date -u -d "2022-05-02 00:00 UTC +$h hours" +%FT%T)
   record="$work/forcing/${valid//[-:]/}.nc"
   echo "$valid $(date -u)"
-  VALID_TIME=$valid HICAR_FORCING_OUTPUT=$record bash "$jobs/produce_hicarprep_target_record_balfrin.sbatch"
-  test -f "$record.ready"
+  # Separate per-hour logs keep FDB and uenv messages from clobbering job output.
+  (
+    VALID_TIME=$valid HICAR_FORCING_OUTPUT=$record bash "$jobs/produce_hicarprep_target_record_balfrin.sbatch"
+    test -f "$record.ready"
+  ) >"$TMPDIR/hour-$h.log" 2>&1 &
+  pids+=("$!")
   printf '"%s"\n' "$record" >> "$TMPDIR/forcing.txt"
+  if (( ${#pids[@]} == maxjobs )); then finish_batch; fi
 done
-mv "$TMPDIR/forcing.txt" "$work/forcing-${END_HOUR:-2}.txt"
+finish_batch
+test "$(wc -l < "$TMPDIR/forcing.txt")" -eq "$((end+1))"
+if test -e "$work/forcing-$end.txt"; then
+  cmp "$TMPDIR/forcing.txt" "$work/forcing-$end.txt"
+else
+  mv "$TMPDIR/forcing.txt" "$work/forcing-$end.txt"
+fi
+touch "$work/forcing-$end.txt.ready"
 du -sh static domain.nc forcing
