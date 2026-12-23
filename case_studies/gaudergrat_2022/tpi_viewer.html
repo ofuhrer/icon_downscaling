@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gaudergrat · TPI wind experiment</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;padding:30px 3.6vw 60px;max-width:1510px;background:#f6f8f5;color:#142e3c;font:16px/1.46 -apple-system,BlinkMacSystemFont,Arial,sans-serif;font-variant-numeric:tabular-nums}
+h1,h2,p{margin:0 0 .55em}h1{font-size:clamp(28px,3vw,42px);letter-spacing:-.035em;line-height:1.1}h2{font-size:25px;letter-spacing:-.025em;margin-top:1.4em}
+.eyebrow{letter-spacing:.09em;font-size:13px;font-weight:700;color:#00695e;margin-bottom:12px}
+p{color:#476171;max-width:95ch}strong,a{color:#00695e}
+.bar,.scale,.title{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.bar{margin:20px 0 10px}button,select{font:inherit;font-weight:600;color:#163642;background:white;border:1px solid #b7c9c7;border-radius:6px;min-height:42px;padding:6px 11px}
+button{min-width:44px;cursor:pointer}button:disabled{opacity:.4}input[type=range]{flex:1;min-width:120px;accent-color:#00695e}
+.scale{color:#4a6773;font-size:14px;margin:14px 0}.gradient{width:min(37vw,370px);height:11px;border-radius:2px}
+.note{margin-left:auto}.maps{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+section{background:white;border:1px solid #d1dfdc;border-radius:10px;overflow:hidden}
+.title{justify-content:space-between;font-weight:700;padding:10px 13px;font-size:clamp(15px,1.45vw,21px)}
+canvas,img{display:block;width:100%;height:auto}
+.readout{font-size:15px;padding:9px 13px;display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.caption{font-size:14px;margin-top:10px}.columns{display:grid;grid-template-columns:1fr 1fr;gap:28px}
+table{border-collapse:collapse;width:100%;font-size:15px;background:white}th,td{padding:9px 12px;text-align:right;border-bottom:1px solid #dfe7e5;white-space:nowrap}th{color:#42606b;background:#ebf1ee;font-size:14px}th:first-child,td:first-child{text-align:left;font-weight:650}
+.scroll{overflow-x:auto}details{margin-top:14px}summary{color:#00695e;font-weight:600;cursor:pointer;padding:6px 0}
+#ridge{max-width:1050px;margin:22px auto}.sub{margin:0 0 12px;display:flex;align-items:center;gap:8px;min-height:42px}
+#coord{font-variant-numeric:tabular-nums}.lt{font-size:14px;color:#526d78}
+@media(max-width:960px){.columns{display:block}.maps{gap:8px}.title,.readout{padding:7px 9px}.note{margin:0}}
+@media(max-width:740px){body{padding:18px 14px;font-size:15px}.maps{grid-template-columns:1fr}.title{font-size:18px}.bar{gap:7px}.bar input[type=range]{order:4;flex-basis:100%}th,td{font-size:13px;padding:8px}.title,.readout{padding:10px 12px}h2{font-size:22px}.scale{gap:8px}}
+@media print{body{background:white;padding:0}.maps{grid-template-columns:repeat(3,1fr)}.bar button,.bar input,details{display:none}img,table,section{break-inside:avoid}}
+</style>
+<body>
+<div class="eyebrow">GAUDERGRAT &nbsp; / &nbsp; 2–3 MAY 2022</div>
+<h1>How much wind does TPI remove?</h1>
+<p>Two 200 m HICAR runs differ only in the topographic position index (TPI) speed multiplier. Both keep directional Sx sheltering on and thermal winds off.</p>
+<div class="bar">
+<button id="back" aria-label="Previous hour">←</button><select id="time" aria-label="Hourly interval"></select><button id="forward" aria-label="Next hour">→</button>
+<input id="slide" aria-label="Hour" type="range" min="1" max="41" step="1" value="15">
+<button id="reset">Original hour</button>
+</div>
+<div class="scale"><b>10 m wind speed</b> 0 <span class="gradient"></span> 7+ m/s <span class="note">16 × 16 km &nbsp; · &nbsp; North up &nbsp; · &nbsp; △ Gaudergrat &nbsp; · &nbsp; White outline is the valley sample</span></div>
+<div class="maps"></div>
+<p class="caption" id="coord">Move over a map or tap to compare a location. Use the arrow keys on a focused map to move by 200 m.</p>
+<div class="columns">
+<div><h2>Selected hour</h2><div class="sub" id="stamp"></div><div class="scroll"><table><thead><tr><th>Site</th><th>Mast</th><th>Obs.</th><th>REA-L</th><th>TPI on</th><th>TPI off</th></tr></thead><tbody id="sites"></tbody></table></div></div>
+<div><h2>Mean absolute speed error</h2><div class="sub"><select id="period" aria-label="Station verification period"><option value="DAY">09–17 UTC · 16 hours</option><option value="ALL">All 41 hours</option><option value="OTHER">Other 25 hours</option></select><span class="lt">Lower is better</span></div>
+<div class="scroll"><table><thead><tr><th>Site</th><th>REA-L</th><th>TPI on</th><th>TPI off</th><th>Off − on</th></tr></thead><tbody id="skill"></tbody></table></div></div>
+</div>
+<p class="caption">Speeds and errors in m/s. No mast height adjustment. SRS is outside the displayed interior, in the terrain blend. WFJ is on high ground. REA-L is sampled at the nearest native cell. The valley mean covers 500 cells below or at 1,100 m.</p>
+<p><strong>Daytime valley winds nearly doubled.</strong> Across both days, the valley mean rose from 1.28 to 2.50 m/s. Davos improved in all 16 daytime hours. At MMSAS the run without damping overshot the observed peak on 2 May.</p>
+<details><summary>See the original hour and station time series</summary><img src="data:image/png;base64,@@Valley@@" alt="Day and night wind speed comparisons at MMSAS, DAV and SRS"></details>
+<h2>Does the wind weaken behind the crest?</h2>
+<p>All 17 lidar crossings, independent of the hour selected above. Flow is named by the direction it travels. The model is sampled at the lidar gates. A positive drop means the signed radial wind weakens between the crest and 270 m downwind.</p>
+<div class="scroll"><table><thead><tr><th>Toward</th><th>Source</th><th>Windward</th><th>Crest</th><th>Lee</th><th>Drop</th></tr></thead><tbody>@@ROWS@@</tbody></table></div>
+<p><strong>The two model curves almost coincide.</strong> For southeastward flow, the lidar shows a mean drop of 0.575 m/s while HICAR accelerates slightly in the lee. For northwestward flow both simulations get the crest direction wrong on every crossing. Each direction was sampled on a single day.</p>
+<img id="ridge" src="data:image/png;base64,@@Ridge@@" alt="Lidar and simulated radial profiles with individual crest minus lee contrasts for 12 southeastward and five northwestward scans">
+<p class="caption">Station data from SEK WmeanH and <a href="https://opendatadocs.meteoswiss.ch/a-data-groundbased/a1-automatic-weather-stations">MeteoSwiss SwissMetNet</a>. Gaudergrat lidar from <a href="https://doi.org/10.16904/envidat.481">Reynolds et al. (2024), EnviDat 481</a>. HICAR e0ad6194 · coordinator 8b6ce0b · runs 6011637 and 6011638.</p>
+<script>
+const D=@@DATA@@;
+const el=id=>document.getElementById(id), decode=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const arrays=D.fields.map(x=>new Uint16Array(decode(x).buffer)),mask=decode(D.mask);
+const span=81,at=(i,j)=>j*span+i,fmt=x=>x.toFixed(2);
+let hour=15,px=40,py=10;
+const titles=['REA-L','HICAR · TPI on','HICAR · TPI off'];
+const maps=titles.map((label,k)=>{
+ const s=document.createElement('section');
+ s.innerHTML='<div class="title">'+label+'<strong id="point'+k+'"></strong></div><canvas width="800" height="800" tabindex="0" aria-label="'+label+' wind speed, north up"></canvas><div class="readout">Valley mean <strong id="mean'+k+'"></strong></div>';
+ document.querySelector('.maps').append(s);
+ const c=s.querySelector('canvas');
+ function locate(ev){
+   const r=c.getBoundingClientRect();
+   px=Math.max(0,Math.min(80,Math.round((ev.clientX-r.left)*80/r.width)));
+   py=Math.max(0,Math.min(80,Math.round((ev.clientY-r.top)*80/r.height)));
+   redraw();
+ }
+ c.onpointerdown=locate;c.onpointermove=ev=>{if(ev.pointerType==='mouse') locate(ev)};
+ c.onkeydown=e=>{const d={ArrowRight:[1,0],ArrowLeft:[-1,0],ArrowDown:[0,1],ArrowUp:[0,-1]}[e.key];if(!d)return;e.preventDefault();px=Math.max(0,Math.min(80,px+d[0]));py=Math.max(0,Math.min(80,py+d[1]));redraw()};
+ return c.getContext('2d');
+});
+document.querySelector('.gradient').style.background='linear-gradient(to right,'+D.palette.map(v=>'rgb('+v.join(',')+')').join(',')+')';
+const buffers=maps.map(()=>Object.assign(document.createElement('canvas'),{width:800,height:800}));
+function paint(k){
+ const ctx=buffers[k].getContext('2d'),a=arrays[k],base=(hour-1)*span*span;
+ const img=Object.assign(document.createElement('canvas'),{width:span,height:span}),p=img.getContext('2d'),bits=p.createImageData(span,span);
+ for(let i=0;i<mask.length;i++){
+   const color=D.palette[Math.min(255,Math.floor(a[base+i]*256/7000))];bits.data.set(color,4*i);bits.data[i*4+3]=255;
+ }
+ p.putImageData(bits,0,0);ctx.imageSmoothingEnabled=false;ctx.drawImage(img,-5,-5,810,810);
+ ctx.beginPath();
+ for(let j=0;j<span;j++)for(let i=0;i<span;i++){
+   if(mask[at(i,j)]===0)continue;
+   for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+     if(mask[at(i+dx,j+dy)])continue;
+     const x=i*10+dx*5,y=j*10+dy*5;ctx.moveTo(x-dy*5,y-dx*5);ctx.lineTo(x+dy*5,y+dx*5);
+   }
+ }
+ ctx.strokeStyle='#153044';ctx.lineWidth=4;ctx.stroke();ctx.strokeStyle='white';ctx.lineWidth=2;ctx.stroke();
+ ctx.strokeStyle='#142e3c';ctx.fillStyle='white';ctx.lineWidth=4;ctx.font='bold 22px sans-serif';ctx.lineJoin='round';
+ for(const st of D.stations){
+   const x=400+st.x/20,y=400-st.y/20;if(x<0||y<0||x>800||y>800)continue;
+   ctx.beginPath();ctx.arc(x,y,6,0,Math.PI*2);ctx.stroke();ctx.fill();ctx.strokeText(st.name,x+10,y+7);ctx.fillText(st.name,x+10,y+7);
+ }
+ ctx.beginPath();ctx.moveTo(400,388);ctx.lineTo(410,408);ctx.lineTo(390,408);ctx.closePath();ctx.stroke();ctx.fill();
+}
+function redraw(){
+ for(let k=0;k<3;k++){
+   const ctx=maps[k];ctx.drawImage(buffers[k],0,0);
+   ctx.beginPath();ctx.arc(px*10,py*10,10,0,Math.PI*2);ctx.lineWidth=6;ctx.strokeStyle='#152b3d';ctx.stroke();ctx.lineWidth=3;ctx.strokeStyle='white';ctx.stroke();
+   el('point'+k).textContent=fmt(arrays[k][(hour-1)*span*span+at(px,py)]/1000)+' m/s';
+ }
+ el('coord').textContent='Point relative to Gaudergrat · '+((px-40)/5).toFixed(1)+' km east, '+((40-py)/5).toFixed(1)+' km north. Move or tap to compare. Arrow keys step by 200 m.';
+}
+const pad=n=>String(n).padStart(2,'0');
+const date=n=>(2+Math.floor((n-1)/24))+' May  ·  '+pad((n-1)%24)+'–'+pad((n-1)%24+1)+' UTC';
+for(let h=1;h<=41;h++)el('time').add(new Option(date(h),h));
+const cells=vs=>vs.map(v=>'<td>'+v+'</td>').join('');
+function show(h){
+ hour=h>=1&&h<=41&&Number.isInteger(h)?h:15;
+ el('time').value=el('slide').value=hour;el('back').disabled=hour===1;el('forward').disabled=hour===41;
+ el('stamp').textContent=date(hour)+' · scalar mean speed (m/s)';
+ for(let k=0;k<3;k++){paint(k);el('mean'+k).textContent=fmt(D.means[hour-1][k])+' m/s'}
+ redraw();
+ el('sites').innerHTML=D.stations.map(s=>'<tr>'+cells([s.name,s.height+' m',...s.values[hour-1].map(fmt)])+'</tr>').join('');
+ const period=el('period').value;
+ el('skill').innerHTML=D[period].map((row,i)=>{const change=row[2]-row[1];return '<tr>'+cells([D.stations[i].name,...row.map(fmt),(change>0?'+':'')+fmt(change)])+'</tr>'}).join('');
+ const hash='#hour='+hour+'&period='+period;
+ if(location.hash!==hash)history.replaceState(null,'',hash);
+}
+function restore(){const q=new URLSearchParams(location.hash.slice(1)),p=q.get('period');el('period').value=['DAY','ALL','OTHER'].includes(p)?p:'DAY';show(Number(q.get('hour')))}
+el('time').onchange=e=>show(+e.target.value);el('slide').oninput=e=>show(+e.target.value);el('period').onchange=()=>show(hour);
+el('back').onclick=()=>show(hour-1);el('forward').onclick=()=>show(hour+1);el('reset').onclick=()=>{px=40;py=10;show(15)};
+window.onhashchange=restore;restore();
+</script>
+</body></html>
