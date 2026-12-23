@@ -44,18 +44,19 @@ def predict(label, folder):
     torch.manual_seed(123)
     cfg = yaml.safe_load((folder / "model_config.yaml").read_text())
     data = np.load(label + "-context.npz")
-    assert not set(data["ids"]) & set(data["context"]) and len(data["context"]) == 685
+    nc, nt = len(data["context"]), len(data["ids"])
+    assert nc > 0 and nt > 0 and not set(data["ids"]) & set(data["context"])
     # Only load the frozen scaler from the trusted SEK model directory.
     with (folder / "x_transformer.pkl").open("rb") as f:
         scaler = pickle.load(f)
     names = cfg["features"]["all"]
-    x = torch.empty(len(data["t"]), 768, len(names))
+    x = torch.empty(len(data["t"]), nc + nt, len(names))
     for i, k in enumerate(names):
         x[:, :, i] = torch.from_numpy(data[k])
     x = scaler.transform(x)
     trans = ows.QuantileFittedTransformer(**cfg["data_transformations"]["obs_transform_params"])
     y = trans.transform(torch.from_numpy(data["y"]))
-    gp = model(folder, x[:1, :685], y[:1], cfg, trans)
+    gp = model(folder, x[:1, :nc], y[:1], cfg, trans)
     print("inference", len(y), torch.__version__, gpytorch.__version__, flush=True)
     result = []
     start = time.monotonic()
@@ -66,7 +67,7 @@ def predict(label, folder):
     ):
         for i in range(0, len(y), 8):
             batch = x[i : i + 8]
-            posterior = gp.predict_posterior(batch[:, :685], y[i : i + 8], batch[:, 685:])
+            posterior = gp.predict_posterior(batch[:, :nc], y[i : i + 8], batch[:, nc:])
             result.append(torch.stack([posterior.mean, posterior.stddev], dim=-1).numpy())
             if i % 400 == 0:
                 print(i, round(time.monotonic() - start, 1), flush=True)
@@ -78,7 +79,7 @@ def predict(label, folder):
     pred = sum(
         wi * a / (c + np.exp(-b * (mu + np.sqrt(2) * qi * sd))) for qi, wi in zip(q, w)
     ) / np.sqrt(np.pi)
-    assert pred.shape == (len(y), 83)
+    assert pred.shape == (len(y), nt)
     np.savez(
         label + "-" + folder.name + ".npz", pred=pred, mu=mu, sd=sd, ids=data["ids"], t=data["t"]
     )
