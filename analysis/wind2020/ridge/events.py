@@ -8,6 +8,7 @@ from score import labels, scores
 
 def run():
     d = pd.read_pickle("matches.pkl")
+    roles = pd.read_csv(OUT / "sites.csv", index_col="id").role
     d = d[d.sector.isin(["windward", "lee"])].copy()
     extra = []
     # Approximate 10m sensitivity only. No assumed height correction in primary scores.
@@ -20,9 +21,7 @@ def run():
         scores(d[(d.ridge.map(alt).abs() <= 100) & (d.flank.map(alt).abs() <= 100)], "within_100m")
     )
     extra.extend(
-        scores(
-            d[d.ridge.map(SITES.role).eq("test") & d.flank.map(SITES.role).eq("test")], "test_only"
-        )
+        scores(d[d.ridge.map(roles).eq("test") & d.flank.map(roles).eq("test")], "test_only")
     )
     extra.extend(scores(d[(d.ref > 5) & (d.coherence > 0.95)], "coherent"))
     extra.extend(scores(d[d.oc > 1], "forward_crest"))
@@ -48,7 +47,7 @@ def run():
     rng = np.random.default_rng(2020)
     for sector, v in q[q.n >= 3].groupby("sector"):
         draw = rng.integers(0, len(v), (1500, len(v)))
-        for k in "OHMR":
+        for k in "OHMRB":
             gain = (v[k + "c"] - v[k + "s"]).to_numpy()
             lo, hi = np.percentile(gain[draw].mean(1), [2.5, 97.5])
             ev.append(
@@ -67,3 +66,39 @@ def run():
 
 if __name__ == "__main__":
     run()
+
+
+def balanced():
+    d = pd.read_pickle("matches.pkl")
+    d = d[d.sector.isin(["lee", "windward"])].copy()
+    # Keep a fixed set with at least 50 hours in each direction.
+    counts = pd.crosstab(d.pair, d.sector)
+    use = counts.index[counts.min(axis=1) >= 50]
+    v = (
+        d[d.pair.isin(use)]
+        .groupby(["sector", "pair"])[[k + j for k in "OHMRB" for j in "cs"]]
+        .mean()
+    )
+    rows = []
+    for sector in ["windward", "lee"]:
+        w = v.loc[sector]
+        for k in "OHMRB":
+            flank = w[k + "s"]
+            crest = w[k + "c"]
+            rows.append(
+                dict(
+                    sector=sector,
+                    pairs=len(w),
+                    model=labels[k],
+                    crest=crest.mean(),
+                    flank=flank.mean(),
+                    contrast=(crest - flank).mean(),
+                    mean_flank_ratio=(flank / crest).mean(),
+                    pair_ids=" ".join(use),
+                )
+            )
+    pd.DataFrame(rows).to_csv(OUT / "balanced.csv", index=False, float_format="%.4f")
+
+
+if __name__ == "__main__":
+    balanced()

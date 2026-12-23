@@ -23,7 +23,7 @@ def scores(d, group):
                 source=name,
                 n=len(u),
                 pairs=u.pair.nunique(),
-                days=u.index.normalize().nunique(),
+                days=(u.hour // 24).nunique(),
                 upstream=u.ref.mean(),
                 crest=c.mean(),
                 flank=s.mean(),
@@ -55,7 +55,7 @@ def bootstrap(d):
         def sums(a):
             return np.bincount(block, weights=np.asarray(a, float), minlength=122)
 
-        for k in "OHMR":
+        for k in "OHMRB":
             c = sub[k + "c"]
             s = sub[k + "s"]
             vals = {
@@ -66,7 +66,7 @@ def bootstrap(d):
                 "contrast_bias": (c - s - sub.Oc + sub.Os, np.ones(len(c))),
                 "MAE_contrast": (abs(c - s - sub.Oc + sub.Os), np.ones(len(c))),
             }
-            if role == "lee" and k != "M":
+            if role == "lee" and k in "OHR":
                 sel = sub.os.notna() & sub.oc.notna() & (sub.oc >= 1)
                 vals["reverse_pct"] = (100 * ((sub[k.lower() + "s"] <= -1) & sel), sel)
             for metric, (v, den) in vals.items():
@@ -106,7 +106,7 @@ def triple():
                     up=up,
                     down=down,
                     n=use.sum(),
-                    days=x.index.normalize().nunique(),
+                    days=(x.index - pd.Timedelta(hours=1)).normalize().nunique(),
                     model=labels[k],
                     approach=x.mean(),
                     crest=y.mean(),
