@@ -99,6 +99,15 @@ from 0.90 at 250 m to 0.88 at 100 m and 0.92 m/s at 50 m. Retain the
 250 m production reference. A height-matched near-surface transect
 would test the simulated shelter independently.
 
+The [snapshot terrain check](../case_studies/gaudergrat_2022/terrain_check.py)
+at e85369e places the daytime MLWind maxima in the valley north of
+Gaudergrat, including delivered 250 m WmeanH. At 14–15 UTC on 2 May,
+terrain over 100 m below the 1 km disk mean occupied 9.9% of the interior
+sample and held 37% of the fastest 5% of delivered points versus none
+for 250 m HICAR. By 19–20 UTC the delivered maximum was on high ground.
+Test daytime valley flow separately from crest shelter. The snapshot
+comparison establishes spatial disagreement only.
+
 Fourteen Swiss cells above 3,709 m account for 217 cell-hours above 60 m/s.
 The maximum at 46.09474 N, 7.86293 E on 11 February 02 UTC reached
 96.87 m/s hourly and 102.12 m/s for ten minutes. The 3 by 3 median was
