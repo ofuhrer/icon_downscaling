@@ -29,7 +29,16 @@ export HICAR_TARGET_DX=${DX_M:-200}
 case "$HICAR_TARGET_DX" in 50|100|200|250) ;; *) exit 2;; esac
 export SLEVE_RADIUS_CELLS=$((1000/HICAR_TARGET_DX))
 work=$s/gaudergrat_2022_v1/${extent}km_${HICAR_TARGET_DX}m
-export STATIC_DIR=$work/static TMPDIR=$work/tmp/$SLURM_JOB_ID
+export STATIC_DIR=$work/static
+day=${START_DAY:-02}
+case "$day" in
+  02) ;;
+  01) test -e "$STATIC_DIR/domain_static_swiss_200m_terrain_radiation.nc.ready"
+      test -s "$STATIC_DIR/rea_l_weights.nc"
+      work=$work/start01 ;;
+  *) exit 2 ;;
+esac
+export TMPDIR=$work/tmp/$SLURM_JOB_ID
 mkdir -p "$STATIC_DIR" "$TMPDIR" "$work/forcing"
 cd "$work"
 exec 9>prep.lock
@@ -55,7 +64,7 @@ if ! test -f "$HICAR_STATIC_TEMPLATE.ready"; then
 fi
 export HICAR_EXTERNAL_PARAMETERS=$STATIC_DIR/domain_external_swiss_200m.nc
 export HICARPREP_RBF_WEIGHTS=$STATIC_DIR/rea_l_weights.nc HICAR_RUNTIME_DOMAIN_OUTPUT=$work/domain.nc
-VALID_TIME=2022-05-02T00:00:00 bash "$jobs/prepare_hicarprep_land_balfrin.sbatch"
+VALID_TIME=2022-05-${day}T00:00:00 bash "$jobs/prepare_hicarprep_land_balfrin.sbatch"
 export HICAR_STATIC_DOMAIN=$work/domain.nc HICARPREP_COLUMN_WORKERS=4
 maxjobs=${PARALLEL_HOURS:-1}
 end=${END_HOUR:-2}
@@ -70,7 +79,7 @@ finish_batch() {
   return "$rc"
 }
 for ((h=0;h<=end;h++)); do
-  valid=$(date -u -d "2022-05-02 00:00 UTC +$h hours" +%FT%T)
+  valid=$(date -u -d "2022-05-$day 00:00 UTC +$h hours" +%FT%T)
   record="$work/forcing/${valid//[-:]/}.nc"
   echo "$valid $(date -u)"
   # Separate per-hour logs keep FDB and uenv messages from clobbering job output.

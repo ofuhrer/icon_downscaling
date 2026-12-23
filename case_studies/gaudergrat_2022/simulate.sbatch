@@ -16,6 +16,8 @@ export HICAR_TARGET_DX=${DX_M:-200}
 case "$HICAR_TARGET_DX" in 50|100|200|250) ;; *) exit 2;; esac
 export SLEVE_RADIUS_CELLS=$((1000/HICAR_TARGET_DX))
 work=$s/gaudergrat_2022_v1/${EXTENT_KM:-32}km_${HICAR_TARGET_DX}m
+day=${START_DAY:-02}
+case "$day" in 01) work=$work/start01 ;; 02) ;; *) exit 2 ;; esac
 build=$s/swiss2020-stream-qualification.ipX5gi/build
 export HICAR_EXE=$build/HICAR_gpu HICAR_BUILD_PROVENANCE=$build/hicar_build_provenance.txt
 grep -Fx 'source_commit=0294a983bcd7077d8f5ca605cce19d2755deed83' "$HICAR_BUILD_PROVENANCE"
@@ -24,8 +26,8 @@ echo "1a3e6eae2b0f7a8f37907f964109aad7cab9504eee037c5aabb4901a677f698e  $HICAR_E
 export HICAR_SUPPORT_DIR=$s/seasonal_8day_alpha1_sxoff_rrtmgp_v1/runtime_support
 export HICAR_PYTHON=$s/alpine-bridge-walkthrough-20261125.XI8nvB/venv/bin/python
 export HICAR_STATIC_FILE=$work/domain.nc FORCING_FILE_LIST=$work/forcing-${END_HOUR:-2}.txt
-export SEGMENT_START=2022-05-02T00:00:00
-export SEGMENT_END=$(date -u -d "2022-05-02 00:00 UTC +${END_HOUR:-2} hours" +%FT%T)
+export SEGMENT_START=2022-05-${day}T00:00:00
+export SEGMENT_END=$(date -u -d "2022-05-$day 00:00 UTC +${END_HOUR:-2} hours" +%FT%T)
 export SEGMENT_RUN_DIR=$work/run-$SLURM_JOB_ID
 mkdir "$SEGMENT_RUN_DIR"
 cd "$SEGMENT_RUN_DIR"
