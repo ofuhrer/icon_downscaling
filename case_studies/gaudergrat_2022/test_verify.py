@@ -3,9 +3,26 @@ import numpy as np
 import pandas as pd
 
 from verify import metrics, evaluate, BINS
+from contrasts import contrast
 
 
 class ScoreTest(unittest.TestCase):
+    def test_omit_hour(self):
+        rows = []
+        for time, value in [("13:09", 1), ("13:39", 2), ("14:09", 6), ("15:09", 20)]:
+            for x in BINS:
+                if time != "15:09" or x != 90:
+                    rows.append(
+                        dict(
+                            event="2022-05-02 " + time, offset_m=x, a=value if x == 270 else 0, b=0
+                        )
+                    )
+        stats = contrast(pd.DataFrame(rows), "a", "b")
+        self.assertEqual(stats["scans"], 3)
+        self.assertEqual(stats["deficit"], -3)
+        self.assertEqual(stats["omit_hour_min"], -6)
+        self.assertEqual(stats["omit_hour_max"], -1.5)
+
     def test_width(self):
         p = metrics([0.0, 0.0, 1.0, 2.0, 1.0, 0.0, 0.0])
         self.assertEqual(p["width_m"], 180)
