@@ -159,3 +159,19 @@ cores=(core-6011061-6011062.npz core-6011059-6011060.npz core-6011065-6011066.np
 ```
 
 Compare the signed component following each actual horizontal sightline at the scan time. Sample the two surface components at 10 m, the first mass level, and interpolated levels 30, 60 and 100 m above model ground. Keep the horizontal location, the valid sample set and the averaging procedure fixed. The script reproduces the signed velocity of the measured beam and the count in every original bin before reporting differences. The other heights are model diagnostics. Only the actual beam has collocated observations.
+
+### Four matched maps of the full domain
+
+Use the same classified episodes, taking 14–15, 16–17 and 19–20 UTC on 2 May and 12–13 UTC on 3 May. These are scalar hourly mean speeds at 10 m, with no temporal averaging between the four maps. For HICAR use 13 five-minute samples per hour and half weights at the endpoints. The map interpolates no speeds between neighbouring cells. Each plotted pixel takes the native cell containing its centre. The reference map coordinate system is the 32 km HICAR square in the azimuthal equidistant projection. The larger LV95 extraction accounts for grid convergence at the four corners.
+
+For a fresh extraction use snapshot_inputs.sbatch on a live-checked CPU partition in two jobs, with REPO_ROOT pointing to a pushed checkout and KIND set to grid and speed respectively. The original jobs were 6011531 at e53813a for the buffered predictors and 6011533 at 8e72db3 for HICAR. The 50 m run used the experimental correction documented above. All 493 rounded timestamps are checked before selecting the four hours. Download grid.npz, terrain.npz and speed-*.npz from the completed job directories after checking their ready files. Stage these in a separate folder together with the original context.npz. CORES below points to the original private analysis folder with the four matching core files and the original 4 km mlwind-*.npz. Inference at 8e72db3 used the same runtime, model and 15 km conditioning exclusion as the ridge verification.
+
+```bash
+export PYTHONPATH="$OWS:$REPO_ROOT/analysis/wind2020"
+for dx in 250 200 100 50; do
+    "$TORCH_PY" "$study/ml_map.py" "$MODEL" "$dx" --domain
+done
+MPLBACKEND=Agg "$PY" "$study/snapshots.py" "$OUT/Snapshots" "$CORES"
+```
+
+The full-network 250 m map uses delivered WmeanH. The deterministic reproduction differs by 0.0457 m/s MAE over the buffered 134 × 134 grid and four hours. Full-network maps at finer spacings and all station-withheld maps are new predictions. All overlaps with earlier 4 km MLWind reconstructions must agree to 0.0001 m/s. The central 8 km HICAR speed maps are checked against the earlier reductions. The PDF and PNG files use one 0–6 m/s scale with saturation above 6. Explore.html embeds the actual fields to 0.001 m/s and allows inspecting high values, altering the range and showing the unblended interior. Area-statistics.csv uses equal-area 25 m sampling of the entire square, including the blended terrain. The last column gives the percentage at or above 4 m/s. These are descriptions of model fields and do not estimate skill.

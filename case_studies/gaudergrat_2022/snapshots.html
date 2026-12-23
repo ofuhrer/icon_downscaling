@@ -1,0 +1,179 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gaudergrat · Hourly wind maps</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f3;color:#142e3a;font:14px/1.4 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1640px;padding:22px 3vw;margin:auto}header,nav,.tools,.scale,.cap,.legend,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header,.scale,.cap,footer{justify-content:space-between}
+h1{font-size:clamp(25px,2.2vw,34px);letter-spacing:-1.1px;margin:1px 0}small{font-weight:730;font-size:11px;letter-spacing:1.4px;color:#006962}
+nav{gap:5px}button,select{font:inherit;font-size:13px;background:white;border:1px solid #bdceca;border-radius:6px;color:#142e3a;padding:7px 10px;cursor:pointer}
+button:hover,select:hover{border-color:#007369}button[aria-pressed=true]{background:#006860;color:white;border-color:#006860}
+button:disabled{opacity:.45;cursor:default}#note{margin:8px 0 12px;color:#435e69}#note strong{color:#122e3d}
+.tools{gap:10px;border-top:1px solid #c8d5d2;padding:12px 0 6px}label{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:590}
+#zoom{display:flex;gap:4px;margin-left:auto}#zoom button{min-width:35px}input{accent-color:#006860}
+.scale{padding:5px 0 10px;color:#44606b;font-size:13px}.legend{gap:7px;flex-wrap:nowrap}
+#ramp{width:clamp(190px,26vw,390px);height:10px;border-radius:2px}#width{color:#006860;font-weight:700}
+#grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+article{min-width:0;border:1px solid #d8e1dd;border-radius:9px;overflow:hidden;background:white}
+.cap{font-weight:700;padding:9px 11px;gap:3px;font-size:clamp(12px,1.1vw,17px)}
+.cap span{color:#59727c;font-weight:500;font-size:.92em}.cap b{color:#006860}
+.layer{position:relative;aspect-ratio:1;cursor:crosshair;touch-action:none;overflow:hidden}
+canvas{width:100%;height:100%;display:block;position:absolute;inset:0}
+.point{position:absolute;display:none;width:13px;height:13px;border:2px solid white;box-shadow:0 0 0 1px #122e3d,inset 0 0 0 1px #122e3d;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none}
+footer{font-size:13px;color:#425e69;margin:12px 0}details{color:#435e69;line-height:1.55;font-size:13px;border-top:1px solid #cedad7;padding:10px 0}summary{font-weight:680;cursor:pointer;color:#174253}details p{max-width:105ch;margin:6px 0}
+@media(max-width:880px){#grid{grid-template-columns:1fr 1fr;gap:8px}nav{display:grid;grid-template-columns:1fr 1fr;width:100%}#zoom{margin-left:0}#note{min-height:3em}.cap{padding:7px;flex-wrap:wrap}.cap b{font-size:12px}main{padding:13px 2vw}button,select{padding:8px 7px}.tools{gap:7px}#ramp{width:52vw}.scale{gap:5px}footer{gap:4px}.cap span{display:block}}
+</style></head><body><main>
+<header><div><small>GAUDERGRAT &nbsp; / &nbsp; 2–3 MAY 2022</small><h1>Hourly wind speed at 10 m</h1></div><nav aria-label="UTC interval"></nav></header>
+<p id="note" aria-live="polite">Loading maps…</p>
+<div class="tools">
+<label>MLWind <select id="network"><option value="1">Full network</option><option value="2">11 stations withheld</option></select></label>
+<label>Palette <select id="palette"></select></label>
+<label>Scale <select id="max"><option value="6">0–6 m/s</option><option value="3">0–3 m/s</option><option value="9">0–9 m/s</option><option value="12">0–12 m/s</option></select></label>
+<label><input id="places" type="checkbox" checked>Places</label>
+<label><input id="guide" type="checkbox">16 km interior</label>
+<div id="zoom"><button id="minus" aria-label="Zoom out">−</button><button id="plus" aria-label="Zoom in">+</button><button id="reset">Full extent</button></div></div>
+<div class="scale"><div class="legend"><span>0</span><div id="ramp"></div><span id="high"></span></div>
+<div><span id="width"></span> &nbsp; · &nbsp; North up &nbsp; · &nbsp; ▲ Gaudergrat</div></div>
+<div id="grid"></div>
+<footer><span>Point or tap for values. Drag to pan. Scroll over a map to zoom.</span><span id="source"></span></footer>
+<details><summary>Data, timing and caveats</summary>
+<p>Each square covers the same ground. HICAR’s outer 8 km use blended terrain. Turn on the interior guide to outline the central unblended area in both rows. Place markers use station locations. The triangle marks the central crest.</p>
+<p>HICAR/SCHNAPS uses 13 five-minute samples, with half weight on the two endpoints of each UTC hour. Its 50 m run uses an experimental numerical correction in the wind projection. All four grids passed conservation checks.</p>
+<p>Full-network MLWind uses SEK’s delivered WmeanH at 250 m. The finer fields are new predictions using the frozen model and updated terrain predictors. Those spacings are outside the validated product. The withheld view reruns every spacing without the 11 conditioning stations within 15 km of Gaudergrat. Training includes 2022.</p>
+<p>Colours stop at the selected maximum. Readouts retain higher values. Maps use the nearest native cell with no smoothing. Lidar notes refer to individual scans with file times read as UTC. These scalar speed maps cannot establish a reversal. Data from MeteoSwiss REA-L, MLWind and HICAR, with scan context from Reynolds et al. (2024), EnviDat 481.</p></details>
+</main><script>
+const D=__DATA__;
+</script>
+<script>
+"use strict";
+const el=id=>document.getElementById(id), dxs=[250,200,100,50], maps=[];
+let page=0,scale=1,x0=0,y0=0,ready=false,pending=false,tracking=null;
+function build(){
+  for(const [i,c] of D.cases.entries()){
+    const b=document.createElement('button'); b.textContent=c[0]+' · '+c[1]+' UTC';
+    b.onclick=()=>{page=i;draw()};el('note').previousElementSibling.querySelector('nav').append(b);
+  }
+  for(const k of Object.keys(D.colors))el('palette').add(new Option(k,k));
+  for(const dx of dxs)for(const row of [0,1]){
+    const node=document.createElement('article'),name=(row?'MLWind':'HICAR')+' · '+dx+' m';
+    node.innerHTML='<div class="cap"><div>'+(row?'MLWind':'HICAR')+' <span>'+dx+' m</span></div><b>—</b></div><div class="layer"><canvas></canvas><i class="point"></i></div>';
+    el('grid').append(node);
+    const canvas=node.querySelector('canvas');canvas.setAttribute('aria-label',name);
+    const m={node,canvas,dx,row,point:node.querySelector('i'),value:node.querySelector('b')};maps.push(m);events(m);
+  }
+}
+function source(m){return m.row?Number(el('network').value):0}
+function uv(x,y){
+  let a=x/16000,b=y/16000,aa=a*a,bb=b*b,t=[1,a,b,aa,a*b,bb,a*aa,aa*b,a*bb,b*bb],e=0,n=0;
+  for(let k=0;k<10;k++){e+=D.coef[k][0]*t[k];n+=D.coef[k][1]*t[k]}return [e,n]
+}
+function index(m,x,y){
+  const d=D.grids[m.dx],k=source(m),[ny,nx]=d.shape[k];
+  const pt=m.row?uv(x,y):[x,y],base=m.row?d.base:[-16000-m.dx/2,-16000-m.dx/2];
+  return (page*ny+Math.floor((pt[1]-base[1])/m.dx))*nx+Math.floor((pt[0]-base[0])/m.dx)
+}
+function cursor(pos){
+  if(!ready)return;
+  for(const m of maps){
+    m.point.style.display=pos?'block':'none';
+    if(!pos){m.value.textContent='—';continue}
+    m.point.style.left=pos[0]*100+'%';m.point.style.top=pos[1]*100+'%';
+    const i=index(m,x0+(pos[0]-.5)*32000/scale,y0+(.5-pos[1])*32000/scale);
+    m.value.textContent=(D.grids[m.dx].data[source(m)][i]/1000).toFixed(2)+' m/s';
+  }
+}
+function limit(v){const r=16000*(1-1/scale);return Math.max(-r,Math.min(r,v))}
+function zoom(f,p=[.5,.5]){
+  let old=scale;scale=Math.max(1,Math.min(32,scale*f));
+  x0=limit(x0+(p[0]-.5)*32000*(1/old-1/scale));y0=limit(y0+(.5-p[1])*32000*(1/old-1/scale));
+  draw();
+}
+function events(m){
+  const a=m.canvas;
+  function where(e){const r=a.getBoundingClientRect();return [(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height]}
+  a.onpointerdown=e=>{a.setPointerCapture(e.pointerId);tracking={id:e.pointerId,p:where(e),x:x0,y:y0};cursor(tracking.p)};
+  a.onpointermove=e=>{
+    const p=where(e);
+    if(tracking&&e.pointerId===tracking.id&&scale>1){
+      x0=limit(tracking.x+(tracking.p[0]-p[0])*32000/scale);
+      y0=limit(tracking.y+(p[1]-tracking.p[1])*32000/scale);draw();
+    }else cursor(p);
+  };
+  a.onpointerup=e=>{tracking=null;cursor(where(e))};a.onpointercancel=()=>{tracking=null};
+  a.onpointerleave=e=>{if(e.pointerType==='mouse'&&!tracking)cursor(null)};
+  a.addEventListener('wheel',e=>{if(e.ctrlKey||e.metaKey)return;e.preventDefault();zoom(Math.exp(-Math.sign(e.deltaY)*.18),where(e))},{passive:false});
+  a.ondblclick=e=>zoom(2,where(e))
+}
+function render(m,lookup){
+  const g=D.grids[m.dx],k=source(m),a=g.data[k],[ny,nx]=g.shape[k];
+  const c=m.canvas,N=Math.min(1400,Math.ceil(c.clientWidth*(devicePixelRatio||1)));
+  if(!N)return;
+  c.width=c.height=N;
+  const ctx=c.getContext('2d'), im=ctx.createImageData(N,N),buf=new Uint32Array(im.data.buffer);
+  const stride=32000/scale/N;
+  // Transform grid coordinates once per common display pixel. Reuse across resolutions.
+  const xx=m.row?pixels.e:pixels.x, yy=m.row?pixels.n:pixels.y;
+  const [bx,by]=m.row?g.base:[-16000-m.dx/2,-16000-m.dx/2];
+  for(let i=0;i<buf.length;i++){
+    const j=Math.floor((yy[i]-by)/m.dx),l=Math.floor((xx[i]-bx)/m.dx);
+    buf[i]=lookup[a[(page*ny+j)*nx+l]];
+  }
+  ctx.putImageData(im,0,0);const r=N/c.clientWidth;ctx.scale(r,r);
+  const w=c.clientWidth,s=w*scale/32000,px=x=>w/2+(x-x0)*s,py=y=>w/2-(y-y0)*s;
+  ctx.lineJoin='round';ctx.strokeStyle='#0c263c';ctx.fillStyle='white';
+  if(el('guide').checked){ctx.setLineDash([5,4]);ctx.lineWidth=2.5;ctx.strokeRect(px(-8000),py(8000),16000*s,16000*s);
+    ctx.strokeStyle='white';ctx.lineWidth=1.2;ctx.strokeRect(px(-8000),py(8000),16000*s,16000*s);ctx.setLineDash([])}
+  ctx.strokeStyle='#10293a';ctx.font='600 '+(w<230?9:11)+'px system-ui';
+  for(const [name,e,n] of D.marks){
+    let x=px(e),y=py(n);ctx.beginPath();
+    if(name==='Gaudergrat'){ctx.moveTo(x,y-6);ctx.lineTo(x-5,y+4);ctx.lineTo(x+5,y+4);ctx.closePath()}
+    else{if(!el('places').checked||x<0||x>w||y<0||y>w)continue;
+      ctx.arc(x,y,2.6,0,2*Math.PI);ctx.lineWidth=2.4;ctx.strokeText(name,x+5,y+3);ctx.fillText(name,x+5,y+3)}
+    ctx.lineWidth=1.3;ctx.fill();ctx.stroke()
+  }
+}
+let pixels={};
+function draw(){
+  if(!ready||pending)return;pending=true;requestAnimationFrame(()=>{
+    pending=false;cursor(null);
+    const c=D.cases[page];el('note').innerHTML='<strong>'+c[2]+'</strong> &nbsp; '+c[3];
+    document.querySelectorAll('nav button').forEach((b,i)=>b.setAttribute('aria-pressed',i===page));
+    const full=el('network').value==='1';
+    el('source').textContent=full?'MLWind 250 m is the delivered field. Finer grids use fresh predictions.':'All MLWind grids exclude nearby stations from conditioning.';
+    const max=Number(el('max').value),colors=D.colors[el('palette').value];
+    el('high').textContent=max+'+ m/s';
+    el('ramp').style.background='linear-gradient(to right,'+colors.map(a=>'rgb('+a.join(',')+')').join(',')+')';
+    el('width').textContent=Number((32/scale).toFixed(2))+' km per side';
+    el('minus').disabled=scale===1;el('plus').disabled=scale===32;
+    const lut=new Uint32Array(65536);
+    for(let i=0;i<lut.length;i++){const [a,b,c]=colors[Math.min(255,Math.floor(i*256/(max*1000)))];lut[i]=a|(b<<8)|(c<<16)|0xff000000}
+    const narrow=matchMedia('(max-width:880px)').matches;
+    for(const m of maps){
+      m.node.style.order=narrow?dxs.indexOf(m.dx)*2+m.row:m.row*4+dxs.indexOf(m.dx);
+      const N=Math.min(1400,Math.ceil(m.canvas.clientWidth*(devicePixelRatio||1)));
+      if(!N)continue;
+      const key=[N,scale,x0,y0].join('/');
+      if(key!==pixels.key){
+        const x=new Float64Array(N*N),y=new Float64Array(N*N),e=new Float64Array(N*N),n=new Float64Array(N*N);
+        for(let j=0;j<N;j++)for(let i=0;i<N;i++){
+          const s=j*N+i;x[s]=x0+((i+.5)/N-.5)*32000/scale;y[s]=y0+(.5-(j+.5)/N)*32000/scale;
+          [e[s],n[s]]=uv(x[s],y[s]);
+        }
+        pixels={key,x,y,e,n};
+      }
+      render(m,lut);
+    }
+  });
+}
+async function init(){
+  build();
+  for(const d of Object.values(D.grids))for(let k=0;k<3;k++){
+    const raw=Uint8Array.from(atob(d.data[k]),x=>x.charCodeAt(0));
+    const stream=new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate'));
+    d.data[k]=new Uint16Array(await new Response(stream).arrayBuffer());
+    if(d.data[k].length!==4*d.shape[k][0]*d.shape[k][1])throw Error("Incomplete map")
+  }
+  el('plus').onclick=()=>zoom(2);el('minus').onclick=()=>zoom(.5);el('reset').onclick=()=>zoom(0);
+  for(const id of ['places','guide','max','palette','network'])el(id).onchange=draw;
+  window.addEventListener('resize',draw);ready=true;draw()
+}
+init().catch(e=>{el('note').textContent='Unable to read the embedded maps. Open the PDF or try a current browser.';console.error(e)});
+</script></body></html>
