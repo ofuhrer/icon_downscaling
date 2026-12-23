@@ -101,8 +101,8 @@ def run(folder, dx, pilot, phase):
         gp = model(folder, xx[:1], yy[:1], cfg, tr)
         speed = np.empty(xt.shape[:2], dtype=np.float32)
         with torch.no_grad(), gpytorch.settings.memory_efficient(True), gpytorch.settings.max_cholesky_size(1000):
-            for l in range(0, len(h), 3):
-                z = slice(l, l + 3)
+            for begin in range(0, len(h), 3):
+                z = slice(begin, begin + 3)
                 for m in range(0, len(x), 1024):
                     u = slice(m, m + 1024)
                     post = gp.predict_posterior(xx[z], yy[z], xt[z, u])
