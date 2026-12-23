@@ -12,7 +12,7 @@ def collect(root, dst):
     result = {}
     for km in (32, 48, 64):
         base = root / f"{km}km_200m"
-        with nc.Dataset(base / "static/domain_external_swiss_200m.nc") as f:
+        with nc.Dataset(base / "static/domain_static_swiss_200m.nc") as f:
             for k in ("topo_highres", "topo_blend_weight", "topo_driving"):
                 a = np.asarray(f[k][:]).squeeze()
                 assert a.shape == (km * 5 + 1, km * 5 + 1) and np.isfinite(a).all()
