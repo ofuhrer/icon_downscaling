@@ -115,9 +115,9 @@ def subset(coord, centre, radius):
     return slice(i[0], i[-1] + 1)
 
 
-def grid():
+def grid(radius=16000):
     x, y = chunk(G, "x"), chunk(G, "y")
-    i, j = subset(x, 2779824, 16000), subset(y, 1192219, 16000)
+    i, j = subset(x, 2779824, radius), subset(y, 1192219, radius)
     with nc.Dataset(next(M.glob("WmeanH*20220501*.nc"))) as f:
         assert np.array_equal(f["E"][:], x) and np.array_equal(f["N"][:], y)
         assert np.array_equal(hours(f["time"][24:72], f["time"].units), t)
@@ -139,7 +139,7 @@ def grid():
     publish("grid", x=x[i], y=y[j], t=t, delivered=delivered, **data)
 
 
-def terrain():
+def terrain(radius=16500):
     p = B / "raw/topo/topo.zarr"
 
     def coord(k):
@@ -155,7 +155,7 @@ def terrain():
 
     x, y = coord("x"), coord("y")
     assert np.array_equal(coord("azimuth"), np.arange(0, 360, 5))
-    i, j = subset(x, 2779824, 16500), subset(y, 1192219, 16500)
+    i, j = subset(x, 2779824, radius), subset(y, 1192219, radius)
     assert i.start // 4096 == (i.stop - 1) // 4096 == 2
     assert j.start // 4096 == (j.stop - 1) // 4096 == 1
     ii = slice(i.start % 4096, i.stop % 4096)
