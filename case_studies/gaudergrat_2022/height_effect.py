@@ -36,8 +36,9 @@ def at_height(d, g):
     return g
 
 
-def profile(d, gates, reference):
-    name = "H" + str(int(d["dx"]))
+def profile(d, gates, reference, name=None):
+    if name is None:
+        name = "H" + str(int(d["dx"]))
     q = reference[
         (reference.test == "primary") & (reference["shift"] == 0) & reference["mode"].eq("RHE")
     ]

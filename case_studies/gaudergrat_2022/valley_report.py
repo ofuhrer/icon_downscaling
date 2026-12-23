@@ -164,7 +164,7 @@ def verify(d, surf, runs, context, crs):
     return pd.concat(stations, ignore_index=True)
 
 
-def metrics(stations):
+def metrics(stations, models=("rea10", "off", "stock", "sync")):
     out = []
     for site, all_rows in stations.groupby("station"):
         for when, mask in [
@@ -173,7 +173,7 @@ def metrics(stations):
             ("other", ~all_rows.daytime),
         ]:
             sample = all_rows[mask]
-            for name in ["rea10", "off", "stock", "sync"]:
+            for name in models:
                 delta = sample[name] - sample.obs
                 out.append(
                     dict(

@@ -20,8 +20,17 @@ day=${START_DAY:-02}
 case "$day" in 01) work=$work/start01 ;; 02) ;; *) exit 2 ;; esac
 unset HICAR_WIND_COLUMN_REFINEMENT
 mode=${COLUMN_MODE:-original}
-unset HICAR_ENABLE_THERMAL HICAR_THERMAL_TRANSFER HICAR_VALLEY_TRACE
+unset HICAR_ENABLE_THERMAL HICAR_THERMAL_TRANSFER HICAR_VALLEY_TRACE HICAR_DISABLE_TPI_FACTOR
 case "$mode" in
+  tpi-on|tpi-off)
+    [[ $HICAR_TARGET_DX == 200 && ${EXTENT_KM:-32} == 32 && $day == 02 && ${PASSES:-2} == 6 ]]
+    build=$s/gaudergrat_2022_v1/valley-build-6011623
+    revision=e0ad61941d6e4a02ea9cd2bf6d62d5beb37d435d
+    digest=ecd41150ca0aac0962d6cd4709763544d06f411901fc0bcfe60d9c157e6777a6
+    test -f "$build/hicar_build_provenance.txt.ready"
+    export HICAR_VALLEY_TRACE=1
+    if [[ $mode == tpi-off ]]; then export HICAR_DISABLE_TPI_FACTOR=1; fi
+    ;;
   valley-off|valley-stock|valley-sync)
     [[ $HICAR_TARGET_DX == 200 && ${EXTENT_KM:-32} == 32 && $day == 02 && ${PASSES:-2} == 6 ]]
     build=$s/gaudergrat_2022_v1/valley-build-6011541
@@ -61,7 +70,10 @@ cd "$SEGMENT_RUN_DIR"
 echo "$mode" > column_mode.txt
 if [[ $mode != original ]]; then
   bash "$REPO_ROOT/scripts/check_slurm_partition.sh" "$SLURM_JOB_PARTITION" >/dev/null
-  if [[ $mode == valley-* ]]; then
+  if [[ $mode == tpi-* ]]; then
+    wind_test=adjoint_projection
+    echo "2fe6e3efe5ca57b1933686ce0bc1d71f62cba066a21f7cc4a287537f0fa7dceb  $build/tests/HICAR-tester" | sha256sum -c -
+  elif [[ $mode == valley-* ]]; then
     wind_test=adjoint_projection
     echo "c79723ddfd88499a69206df552c0da6af3e080a8f5708cba6926767c989207da  $build/tests/HICAR-tester" | sha256sum -c -
   else

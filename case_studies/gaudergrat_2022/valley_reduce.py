@@ -46,9 +46,15 @@ def read(root):
     assert m["status"] == "complete" and not m["validation_warnings"] and m["wind_iterations"] == 6
     assert Path(m["restart"]).stat().st_size and m["restart_time"] == m["end"]
     name = (root / "column_mode.txt").read_text().strip()
-    assert m["hicar_commit"] == "09350c3c7f52c9950385442cec7f7a019fbad8d9"
+    if name in ("tpi-on", "tpi-off"):
+        assert m["hicar_commit"] == "e0ad61941d6e4a02ea9cd2bf6d62d5beb37d435d"
+    else:
+        assert name in ("valley-off", "valley-stock", "valley-sync")
+        assert m["hicar_commit"] == "09350c3c7f52c9950385442cec7f7a019fbad8d9"
     config = (root / "input.nml").read_text()
-    assert ("thermal = .True." if name != "valley-off" else "thermal = .False.") in config
+    assert (
+        "thermal = .True." if name in ("valley-stock", "valley-sync") else "thermal = .False."
+    ) in config
     assert "Sx = .True." in config
     count = m["forcing_records"]
     residual = np.array(
