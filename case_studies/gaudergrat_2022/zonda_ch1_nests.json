@@ -1,0 +1,163 @@
+{
+  "zonda": {
+    "request_name": "gaudergrat_ch1_nests",
+    "backend_tag": "v3.0",
+    "icontools_tag": "latest",
+    "extpar_tag": "latest"
+  },
+  "globals": {
+    "keep_basegrid_files": false,
+    "grid_root": 19,
+    "grid_level": 8,
+    "icorotation": 0,
+    "icopole_lat": 36,
+    "icopole_lon": 0,
+    "centre": 215,
+    "subcentre": 0
+  },
+  "domains": [
+    {
+      "domain_id": 1,
+      "input_grid": {
+        "filepath": "",
+        "institution": "mch",
+        "filename": "icon_grid_0001_R19B08_mch.nc"
+      }
+    },
+    {
+      "domain_id": 2,
+      "icontools": {
+        "parent_id": 1,
+        "region_type": 3,
+        "center_lat": 46.856781515,
+        "center_lon": 9.797038053,
+        "hwidth_lat": 0.719457,
+        "hwidth_lon": 1.052108,
+        "lrotate": false,
+        "pole_lat": 90,
+        "pole_lon": -180
+      },
+      "extpar": {
+        "use_array_cache": false,
+        "iaot_type": 1,
+        "ilu_type": 1,
+        "ialb_type": 1,
+        "isoil_type": 3,
+        "itopo_type": 2,
+        "it_cl_type": 2,
+        "tcorr_lapse_rate": 0.006,
+        "tcorr_offset": 1,
+        "iera_type": 1,
+        "iemiss_type": 2,
+        "lradtopo": true,
+        "enable_cdnc": false,
+        "enable_edgar": false,
+        "enable_art": false,
+        "enable_gfasclim": false,
+        "l_terra_urb": false,
+        "l_use_corine": false,
+        "infill_corine": false,
+        "radtopo_radius": 40000,
+        "nhori": 24,
+        "min_circ_cov": 2,
+        "itype_scaling": 2,
+        "ilookup_table_lu": 1
+      },
+      "extpar_plots": [
+        {
+          "variable_name": "topography_c"
+        }
+      ]
+    },
+    {
+      "domain_id": 3,
+      "icontools": {
+        "parent_id": 2,
+        "region_type": 3,
+        "center_lat": 46.856781515,
+        "center_lon": 9.797038053,
+        "hwidth_lat": 0.431674,
+        "hwidth_lon": 0.631265,
+        "lrotate": false,
+        "pole_lat": 90,
+        "pole_lon": -180
+      },
+      "extpar": {
+        "use_array_cache": false,
+        "iaot_type": 1,
+        "ilu_type": 1,
+        "ialb_type": 1,
+        "isoil_type": 3,
+        "itopo_type": 2,
+        "it_cl_type": 2,
+        "tcorr_lapse_rate": 0.006,
+        "tcorr_offset": 1,
+        "iera_type": 1,
+        "iemiss_type": 2,
+        "lradtopo": true,
+        "enable_cdnc": false,
+        "enable_edgar": false,
+        "enable_art": false,
+        "enable_gfasclim": false,
+        "l_terra_urb": false,
+        "l_use_corine": false,
+        "infill_corine": false,
+        "radtopo_radius": 40000,
+        "nhori": 24,
+        "min_circ_cov": 2,
+        "itype_scaling": 2,
+        "ilookup_table_lu": 1
+      },
+      "extpar_plots": [
+        {
+          "variable_name": "topography_c"
+        }
+      ]
+    },
+    {
+      "domain_id": 4,
+      "icontools": {
+        "parent_id": 3,
+        "region_type": 3,
+        "center_lat": 46.856781515,
+        "center_lon": 9.797038053,
+        "hwidth_lat": 0.287783,
+        "hwidth_lon": 0.420843,
+        "lrotate": false,
+        "pole_lat": 90,
+        "pole_lon": -180
+      },
+      "extpar": {
+        "use_array_cache": false,
+        "iaot_type": 1,
+        "ilu_type": 1,
+        "ialb_type": 1,
+        "isoil_type": 3,
+        "itopo_type": 2,
+        "it_cl_type": 2,
+        "tcorr_lapse_rate": 0.006,
+        "tcorr_offset": 1,
+        "iera_type": 1,
+        "iemiss_type": 2,
+        "lradtopo": true,
+        "enable_cdnc": false,
+        "enable_edgar": false,
+        "enable_art": false,
+        "enable_gfasclim": false,
+        "l_terra_urb": false,
+        "l_use_corine": false,
+        "infill_corine": false,
+        "radtopo_radius": 40000,
+        "nhori": 24,
+        "min_circ_cov": 2,
+        "itype_scaling": 2,
+        "ilookup_table_lu": 1
+      },
+      "extpar_plots": [
+        {
+          "variable_name": "topography_c"
+        }
+      ]
+    }
+  ]
+}
