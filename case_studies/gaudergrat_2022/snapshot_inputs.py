@@ -25,11 +25,13 @@ def speed(path, dx):
     times = HOURS[:, None] * 3600 + np.arange(-3600, 1, 300)
     chosen = set(times.ravel())
     records = {}
+    timeline = []
     for p in sorted((path / "output").glob("*.nc")):
         with nc.Dataset(p) as src:
             t = src["time"]
             sec = nc.date2num(nc.num2date(t[:], t.units), "seconds since 2022-05-02 00:00:00")
-            np.testing.assert_allclose(sec, np.rint(sec), atol=0.1, rtol=0)
+            # Same second rounding as compact.py, checked against the full timeline.
+            timeline.extend(np.rint(sec).astype(int))
             ix = [i for i, s in enumerate(np.rint(sec)) if s in chosen]
             if not ix:
                 continue
@@ -38,6 +40,7 @@ def speed(path, dx):
                 assert s not in records
                 u, v = [src[k][i].filled(np.nan) for k in ("u10m", "v10m")]
                 records[s] = np.hypot(u, v)
+    np.testing.assert_array_equal(timeline, np.arange(0, 41 * 3600 + 1, 300))
     assert set(records) == chosen
     out = np.stack(
         [

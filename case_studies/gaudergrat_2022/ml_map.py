@@ -65,7 +65,16 @@ def predictors(names, g, r, x, y, dx, h):
     return torch.from_numpy(result), g["delivered"][h[:, None], j, i]
 
 
-def run(folder, dx, pilot, phase):
+def domain_targets(dx):
+    # LV95 bounds include all four rotated corners, retaining the original lattice.
+    def centres(a, b):
+        return np.arange((a // dx) * dx, b, dx) + dx / 2
+
+    x, y = np.meshgrid(centres(2763000, 2796500), centres(1175500, 1209000))
+    return x.ravel(), y.ravel()
+
+
+def run(folder, dx, pilot, phase, domain=False):
     start = time.monotonic()
     torch.set_num_threads(4)
     torch.manual_seed(123)
@@ -85,6 +94,9 @@ def run(folder, dx, pilot, phase):
     assert np.array_equal(c["t"], g["t"])
     h = np.array([14, 17, 36]) if pilot else np.arange(48)
     x, y, near = targets(dx, c, phase)
+    if domain:
+        h = np.array([15, 17, 20, 37])
+        x, y = domain_targets(dx)
     xt, delivered = predictors(names, g, r, x, y, dx, h)
     xt = scaler.transform(xt)
     xc = torch.from_numpy(np.stack([np.broadcast_to(c[k], c["obs"].shape)[h]
@@ -122,6 +134,8 @@ def run(folder, dx, pilot, phase):
                 raise ValueError("Investigate baseline before extending")
     out["total_seconds"] = time.monotonic() - start
     suffix = f"-phase{phase:+d}" if phase else ""
+    if domain:
+        suffix = "-domain"
     path = Path(f"mlwind-{dx}{suffix}" + ("-pilot" if pilot else "") + ".npz")
     tmp = path.with_suffix(".partial.npz")
     np.savez(tmp, **out)
@@ -137,7 +151,10 @@ if __name__ == "__main__":
     parser.add_argument("dx", type=int, choices=[250, 200, 100, 50])
     parser.add_argument("--pilot", action="store_true")
     parser.add_argument("--phase", type=int, choices=[-25, 0, 25], default=0)
+    parser.add_argument("--domain", action="store_true")
     args = parser.parse_args()
+    if args.domain and (args.pilot or args.phase):
+        parser.error("Use native placement for domain maps")
     if args.phase and args.dx == 250:
         parser.error("Keep the delivered 250 m reference grid fixed")
-    run(args.model, args.dx, args.pilot, args.phase)
+    run(args.model, args.dx, args.pilot, args.phase, args.domain)
