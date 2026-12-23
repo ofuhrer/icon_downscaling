@@ -1,7 +1,6 @@
 """Render isolated CH1 input directories from the actual daily 780 templates."""
 import argparse
 from datetime import datetime, timedelta
-import os
 from pathlib import Path
 import re
 import subprocess

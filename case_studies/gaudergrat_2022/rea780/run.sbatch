@@ -14,6 +14,7 @@ umask 077
 cd "${1:?provide a prepared run directory}"
 test -f PREPARED
 read -r cycle minutes < cycle
+test ! -e FINISHED
 mkdir RUNNING
 ulimit -s unlimited
 source ./icon.env
@@ -30,5 +31,7 @@ if [[ "$minutes" == 1440 ]]; then
   next=$(date -u -d "${cycle:0:8} +1 day" +%Y%m%d00)
   test -s "out/lff$next"
   test -s out/lfff01000000
+  test -s out/lffm01000000
+  test "$(grep -c 'reading boundary data from file .*lbff.*nc' icon.log)" = 25
 fi
 mv RUNNING FINISHED
