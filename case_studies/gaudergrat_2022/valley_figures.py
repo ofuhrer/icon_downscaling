@@ -62,7 +62,7 @@ def summary(dest, stage):
             [
                 "REA-L    /    native 10 m",
                 "HICAR    /    thermal off",
-                "HICAR    /    thermal transferred",
+                "HICAR    /    thermal on (synced)",
             ],
             fields,
         )
@@ -205,7 +205,7 @@ def stations(dest, table):
         for k, c, desc in [
             ("rea10", REA, "REA-L"),
             ("off", OFF, "Thermal off"),
-            ("sync", SYNC, "Thermal transferred"),
+            ("sync", SYNC, "Thermal on (synced)"),
             ("obs", INK, "Measured"),
         ]:
             ax.plot(

@@ -17,6 +17,7 @@ SITES = ["MMSAS", "DAV", "GRDAP", "SRS", "WFJ"]
 
 
 def speed(a):
+    assert a.shape[1] == 2
     return np.hypot(a[:, 0], a[:, 1])
 
 
@@ -79,12 +80,15 @@ def traces(d, surf, runs, masks):
             if h - 1 in lookup and h in lookup:
                 pair = np.stack([lookup[h - 1], lookup[h]])
                 for i, key in enumerate(["native_low", "horizontal"]):
-                    row[key] = speed(pair[:, :, i, mask]).mean()
+                    row[key] = speed(pair[:, :, i][:, :, mask]).mean()
             row["prepared"] = speed(d["prepared"][h - 1 : h + 1, :, mask]).mean()
             for key, run in runs.items():
                 pair = run["uv"][h - 1 : h + 1]
                 for i, stage in enumerate(["base", "shelter", "thermal", "projection"]):
-                    row[key + "_" + stage] = speed(pair[:, i, :, sel]).mean()
+                    # Select the stage first so advanced indexing leaves time and component first.
+                    samples = pair[:, i][:, :, sel]
+                    assert samples.shape == (2, 2, sel.sum())
+                    row[key + "_" + stage] = speed(samples).mean()
                 for name, f, m in [("mass", run["model"], sel), ("final", run["surface"], mask)]:
                     a = f[12 * (h - 1) : 12 * h + 1, :, m]
                     if name == "final":
@@ -96,7 +100,10 @@ def traces(d, surf, runs, masks):
                         speed(a), axis=0, weights=[0.5] + [1] * 11 + [0.5]
                     ).mean()
             out.append(row)
-    return pd.DataFrame(out)
+    df = pd.DataFrame(out)
+    for k in runs:
+        np.testing.assert_allclose(df[k + "_projection"], df[k + "_mass_ends"], atol=0.0002, rtol=0)
+    return df
 
 
 def observations(key):
