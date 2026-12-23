@@ -113,8 +113,15 @@ Vertical extrapolation also weakened the prepared forcing in deep cells.
 The stock thermal switch on the separate-memory GPU build reproduced
 the control exactly. With explicit transfers the correction increased
 cross-valley flow and worsened vector errors at all three measured sites.
-Keep thermal off. Isolate the TPI multiplier with directional Sx retained
-before testing below-ground extrapolation separately.
+Keep thermal off. The [paired TPI experiment](../case_studies/gaudergrat_2022/tpi.md)
+at e0ad6194 retained Sx. Removing only the speed multiplier raised the
+daytime valley mean from 1.28 to 2.50 m/s. DAV speed MAE fell from 1.78 to
+0.84 m/s, but MMSAS rose from 0.87 to 1.10 and GRDAP from 0.38 to 0.71.
+The mean signed crest-minus-lee drop changed by at most 0.005 m/s in
+either direction. Both runs missed the observed SE lee slowdown and had
+the wrong crest sign for all five NW crossings. Test weaker damping and
+below-ground extrapolation separately. Diagnose SE lee flow separately
+from the NW direction error. Retain production settings for now.
 
 Fourteen Swiss cells above 3,709 m account for 217 cell-hours above 60 m/s.
 The maximum at 46.09474 N, 7.86293 E on 11 February 02 UTC reached
