@@ -99,7 +99,7 @@ Run these from the same private staging directory as the other steps. Early is t
 
 ```bash
 "$PY" "$study/ridge_geometry.py" "$OUT/episodes.csv" gates.csv.gz "$RAW/gg.tif" "$OUT/geometry" \
-  core-6011037-6011038.npz core-6010862-6010916.npz core-6011050-6011053.npz
+  core-6011037-6011038.npz core-6010862-6010916.npz core-6011050-6011053.npz core-6011183-6011184.npz
 "$PY" "$study/beam.py" core-6011043-6011044.npz gates.csv.gz Early
 "$PY" "$study/beam.py" core-6011051-6011052.npz gates.csv.gz P6
 for spec in Early=spinup P6=refinement; do
@@ -113,7 +113,8 @@ done
   D48=core-6011005-6011008.npz D64=core-6011017-6011020.npz \
   Early=core-6011043-6011044.npz P6=core-6011051-6011052.npz NoFilter=core-6010949-6010950.npz
 PY="$PY" bash "$study/matched.sh" "$OUT/matched" "$OUT/episodes.csv" "$RAW/obs" \
-  H250=core-6011061-6011062.npz H200=core-6011059-6011060.npz
+  H250=core-6011061-6011062.npz H200=core-6011059-6011060.npz \
+  H100=core-6011065-6011066.npz H50=core-6011202-6011203.npz
 ```
 
 Area comparisons use exact overlap weights for 250 m square cells on the common local projection. This preserves the entire central 8 km footprint. The 2 km subset is nested exactly. Scalar transects instead use the common LV95 mesh shared with MLWind. Observed and simulated radial velocity profiles retain the same gridded lidar samples. Exclude edge maxima when calculating peak displacement errors. Report paired width scores only if both widths are finite. In event_skill.csv, gain is the baseline absolute error minus the run's absolute error, positive for an improvement. Ranges omit one ending hour at a time. Direction-specific leave-one-day-out estimates are undefined with a single day per direction.
@@ -133,8 +134,10 @@ Run incoming.sbatch on a CPU partition after the validated 41-hour core for each
 ```bash
 # Set OUT to the study folder. Run matched.sh first, using the complete validated cores.
 # Write the CSV from costs.sbatch for these exact full runs to matched-cost.csv.
-for dx in 250 200 100 50; do
-    "$PY" "$study/incoming_score.py" input-"${dx}".npz gates.csv.gz "$OUT/episodes.csv" "$OUT/input-$dx" "H$dx"
+for spec in 250=6011061-6011062-6011071 200=6011059-6011060-6011067 \
+  100=6011065-6011066-6011204 50=6011202-6011203-6011205; do
+    dx=${spec%=*}
+    "$PY" "$study/incoming_score.py" "input-${spec#*=}.npz" gates.csv.gz "$OUT/episodes.csv" "$OUT/input-$dx" "H$dx"
     "$PY" "$study/driver_plot.py" "$OUT/input-$dx" "$dx"
 done
 "$PY" "$study/native_flow.py" native gates.csv.gz "$OUT"
@@ -143,13 +146,14 @@ done
   core-6011065-6011066.npz core-6011202-6011203.npz
 ```
 
-Here `input-<spacing>.npz` denotes the corresponding local copy of `input-<core ID>-<input job>.npz`. Use only available completed spacings in the loop and atlas. The scorecard uses all four MLWind grids and requires one entry in the cost file for each matched HICAR run. WFJ errors in the main column use predictions withholding nearby stations for MLWind. The separate full-network column describes the mapped product. HICAR time includes simulation and writing fields. MLWind time is four-thread inference elapsed on a 4 km tile plus stations, excluding setup. These are different workloads.
+Use only available completed spacings in the loop and atlas. The scorecard uses all four MLWind grids and requires one entry in the cost file for each matched HICAR run. WFJ errors in the main column use predictions withholding nearby stations for MLWind. The separate full-network column describes the mapped product. HICAR time includes simulation and writing fields. MLWind time is four-thread inference elapsed on a 4 km tile plus stations, excluding setup. These are different workloads.
 
 ### Paired sampling at multiple heights
 
 After matching the complete cores in descending spacing order, pass those same core files to the following diagnostic.
 
 ```bash
+cores=(core-6011061-6011062.npz core-6011059-6011060.npz core-6011065-6011066.npz core-6011202-6011203.npz)
 "$PY" "$study/height_effect.py" "$OUT/matched" gates.csv.gz "${cores[@]}"
 "$PY" "$study/height_plot.py" "$OUT/matched"
 ```

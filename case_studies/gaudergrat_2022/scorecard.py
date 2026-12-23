@@ -52,6 +52,40 @@ def scorecard(root, costs):
     return out.rename(columns={c: c.replace("wf_", "wfj_") for c in out if c.startswith("wf_")})
 
 
+def summit_pairs(folder):
+    """Positive values mean the finer grid reduces hourly scalar error."""
+    data = pd.read_csv(folder / "matched/summit_hours.csv")
+    rows = []
+    assert data.groupby("hour").obs.nunique().eq(1).all()
+    obs = data.drop_duplicates("hour").set_index("hour").obs
+    assert len(obs) == 18
+    for model in ("hicar", "ml_withheld", "ml_full"):
+        forecasts = data.pivot(index="hour", columns="dx", values=model)
+        errors = forecasts.subtract(obs, axis=0).abs()
+        assert errors.notna().all().all()
+        for coarse in errors:
+            for fine in errors:
+                if fine >= coarse:
+                    continue
+                gain = errors[coarse] - errors[fine]
+                omit = (gain.sum() - gain) / (len(gain) - 1)
+                rows.append(
+                    dict(
+                        model=model,
+                        coarse_m=coarse,
+                        fine_m=fine,
+                        hours=len(gain),
+                        improved=int((gain > 0).sum()),
+                        gain=gain.mean(),
+                        omit_min=omit.min(),
+                        omit_max=omit.max(),
+                        may2=gain[gain.index < 24].mean(),
+                        may3=gain[gain.index >= 24].mean(),
+                    )
+                )
+    return pd.DataFrame(rows)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path)
@@ -59,4 +93,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     scorecard(args.folder, args.costs).to_csv(
         args.folder / "scorecard.csv", index=False, float_format="%.6f"
+    )
+    summit_pairs(args.folder).to_csv(
+        args.folder / "matched/summit_pairs.csv", index=False, float_format="%.6f"
     )
