@@ -53,6 +53,30 @@ See `case_studies/swiss_200m/validation/swiss_200m_linard_11node_20261128.json`.
 
 ## 2020 Swiss wind campaign
 
+All 8,784 scored hours are archived. The 2020 comparison uses native
+200 m HICAR and 250 m MLWind, plus the SEK REA-L baseline. On 19 withheld
+SwissMetNet stations, equal-site hourly speed MAE was 1.193, 1.109 and
+1.183 m/s respectively. HICAR averaged 0.806 m/s too low. On 29 Swiss
+partner sites MAE was 1.487, 1.265 and 1.536 m/s. The production GP was
+conditioned on 685 other sites for verification. Do not use the production
+grids as independent station estimates.
+
+HICAR's 200 m grid reduced SwissMetNet MAE by 0.031 m/s versus averaging
+the same hourly fields to 1 km, but increased partner MAE by 0.023 m/s.
+Its pooled SwissMetNet critical success index above 8 m/s was 0.412 versus
+0.287 for REA-L. CHA, COV and PIL supplied 82% of exceedances. Excluding
+them dropped HICAR to 0.068 versus REA-L 0.219. Treat ridge and valley
+performance separately.
+
+Fourteen Swiss cells above 3,709 m account for 217 cell-hours above 60 m/s.
+The maximum at 46.09474 N, 7.86293 E on 11 February 02 UTC reached
+96.87 m/s hourly and 102.12 m/s for ten minutes. The 3 by 3 median was
+42.56 m/s. The 10 and 250 m vectors differed by 154 degrees while REA-L
+10 m speed was 64.84 m/s. Flag maxima pending an isolated sheltering and
+projection sensitivity test. The annual run used Sx, alpha 1 and HICAR
+`0294a983`. See `analysis/wind2020` through `f967cc7` and durable
+`swiss_200m/sek_comparison_2020_v1` for the products.
+
 The first annual wind campaign started on Linard on 28 November 2026.
 It covers 2020 with 12 independently initialized calendar months, each with
 48 hours of spin-up and 12-hour restart segments. The controller admits two
