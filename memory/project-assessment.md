@@ -81,11 +81,23 @@ requires a denser height-matched transect.
 [Gaudergrat lidar](https://doi.org/10.16904/envidat.481) in May 2022
 provided 43 complete lower sweeps with a clear sign aloft. Toward NW, the
 crest exceeded the mean of the two flanks at ±270 m by 0.23 m/s in the
-composite. The opposite sector depended strongly on 2 May. Test the
-2 May 16:39 and 3 May 12:39 radial sign changes with matched vector
-fields and beam geometry after resolving the one-hour clock ambiguity.
-The beam sampled approximately 36 m above crest terrain and over 120 m
-above the outer flanks. See analysis/wind2020/ridge through `13f71d7`.
+composite. The opposite sector depended strongly on 2 May. The beam
+sampled about 36 m above crest terrain and over 120 m above the outer
+flanks. See analysis/wind2020/ridge through `13f71d7`.
+
+The [matched Gaudergrat study](../case_studies/gaudergrat_2022/pilot.md)
+tested both clocks on 17 crossings on 2–3 May. Keep 32 km for this local
+test, 250 m as the reference and 100 m for near-ground sensitivity. On
+2 May the lidar recorded a 0.575 m/s crest-to-lee drop. The four HICAR
+grids gave increases of 0.10–0.13 m/s at beam height, despite about
+0.33 m/s of shelter at 10 m on the two finest grids. None reproduced
+either radial reversal candidate. On 3 May the closest native REA-L
+column already had the wrong crest sign in four of five cases. The
+experimental 50 m run used a separate projection correction and 8.18
+times the 100 m node-hours. Withheld MLWind WFJ speed MAE changed
+from 0.90 at 250 m to 0.88 at 100 m and 0.92 m/s at 50 m. Retain the
+250 m production reference. A height-matched near-surface transect
+would test the simulated shelter independently.
 
 Fourteen Swiss cells above 3,709 m account for 217 cell-hours above 60 m/s.
 The maximum at 46.09474 N, 7.86293 E on 11 February 02 UTC reached
