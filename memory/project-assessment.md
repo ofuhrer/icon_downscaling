@@ -76,8 +76,16 @@ cross-ridge pair-hours. Windward rise and lee drop averaged 2.93 and
 from MLWind inference, and 0.33 and 0.58 REA-L. HICAR extends high winds
 too far onto these flanks. Only Costa–Preda had both masts in the original
 test split. No flank was closer than 523 m. Resolving the first 250 m
-requires a denser height-matched transect. Gaudergrat lidar is from May
-2022 and requires matching vector fields and beam geometry.
+requires a denser height-matched transect.
+
+[Gaudergrat lidar](https://doi.org/10.16904/envidat.481) in May 2022
+provided 43 complete lower sweeps with a clear sign aloft. Toward NW, the
+crest exceeded the mean of the two flanks at ±270 m by 0.23 m/s in the
+composite. The opposite sector depended strongly on 2 May. Test the
+2 May 16:39 and 3 May 12:39 radial sign changes with matched vector
+fields and beam geometry after resolving the one-hour clock ambiguity.
+The beam sampled approximately 36 m above crest terrain and over 120 m
+above the outer flanks. See analysis/wind2020/ridge through `13f71d7`.
 
 Fourteen Swiss cells above 3,709 m account for 217 cell-hours above 60 m/s.
 The maximum at 46.09474 N, 7.86293 E on 11 February 02 UTC reached
