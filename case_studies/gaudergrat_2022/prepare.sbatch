@@ -99,4 +99,4 @@ else
   mv "$TMPDIR/forcing.txt" "$work/forcing-$end.txt"
 fi
 touch "$work/forcing-$end.txt.ready"
-du -sh static domain.nc forcing
+du -sh "$STATIC_DIR" domain.nc forcing
