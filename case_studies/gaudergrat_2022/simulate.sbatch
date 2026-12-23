@@ -62,8 +62,10 @@ echo "$mode" > column_mode.txt
 if [[ $mode != original ]]; then
   bash "$REPO_ROOT/scripts/check_slurm_partition.sh" "$SLURM_JOB_PARTITION" >/dev/null
   if [[ $mode == valley-* ]]; then
+    wind_test=adjoint_projection
     echo "c79723ddfd88499a69206df552c0da6af3e080a8f5708cba6926767c989207da  $build/tests/HICAR-tester" | sha256sum -c -
   else
+    wind_test=column_fluxes
     echo "4e92c2bdfe6e565083c4136fa1bf68605a783d32a99509ed4b8ada145326e46e  $build/tests/HICAR-tester" | sha256sum -c -
   fi
   (
@@ -73,7 +75,7 @@ if [[ $mode != original ]]; then
       netcdf-c/4.9.2-nvhpc netcdf-fortran/4.6.1-nvhpc \
       hdf5/1.14.3-nvhpc fftw/3.3.10-gcc
     export MPICH_GPU_SUPPORT_ENABLED=0 NVCOMPILER_ACC_SYNCHRONOUS=1
-    srun -N1 -n1 --ntasks-per-node=1 --cpu-bind=none "$build/tests/HICAR-tester" wind_iterative column_fluxes
+    srun -N1 -n1 --ntasks-per-node=1 --cpu-bind=none "$build/tests/HICAR-tester" wind_iterative "$wind_test"
   ) >column_test.log 2>&1
 fi
 export OUTPUT_PROFILE=lidar OUTPUT_INTERVAL=300
