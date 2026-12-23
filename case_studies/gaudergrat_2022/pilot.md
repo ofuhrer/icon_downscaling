@@ -1,6 +1,6 @@
-# Gaudergrat pilot • 2 May 2022
+# Gaudergrat • 2–3 May 2022
 
-## HICAR qualification only
+## Initial HICAR qualification
 
 The 00–02 UTC pilot passed. It is outside the selected afternoon verification window. The central cell surface is 2253.3 m ASL and mass levels start at 2262.9, 2284.4 and 2311.0 m. Thus the 2306 m beam crosses the second and third level interval directly over grid centre. The 2 m swissALTI3D terrain near the central-ray crest reaches about 2281.5 m. Report actual-height and terrain-relative sampling separately.
 
@@ -53,10 +53,33 @@ Across the 17 selected scans each of the 250, 200 and 100 m grids supports every
 
 ## Working domain decision
 
-The 64 km case passed all 22 conservation checks and produced 253 times in 411 s on one four-GPU node, measured peak 39753 MiB, outputs 26600160106 bytes. The paired 32 vs 64 km changes over 109 instants were 0.01043 m/s in 8 km mean absolute surface speed and 0.00840 in 2 km. The lower lidar bins changed by 0.000824 m/s on average and 0.002481 at most (UTC). The mean crest-to-lee drop changed by 0.000664 m/s. For the central ridge, use 32 km provisionally, conditional on the longer spin-up test and the resolution signal. The 8 km blend leaves ARO outside the unblended interior. Avoid interpreting the case as a valley-wide thermal circulation validation.
+The 64 km case passed all 22 conservation checks and produced 253 times in 411 s on one four-GPU node, measured peak 39753 MiB, outputs 26600160106 bytes. The paired 32 vs 64 km changes over 109 instants were 0.01043 m/s in 8 km mean absolute surface speed and 0.00840 in 2 km. The lower lidar bins changed by 0.000824 m/s on average and 0.002481 at most (UTC). The mean crest-to-lee drop changed by 0.000664 m/s. Retain 32 km as the smallest tested extent for this ridge. Under the common 250 m footprint the 32 to 64 km change in the central 8 km is 0.00996 m/s. The prior-day start changes 10 m speeds by 0.00670 m/s and profiles by 0.00044 m/s. In comparison, refining 250 to 200 m changes surface speed by 0.08033 m/s and lower profiles by 0.01426 m/s. The 8 km blend leaves ARO outside the unblended interior. The test covers a local crossing under prescribed forcing with thermal correction off. It does not validate valley-scale thermal development.
 
-Cost audit 6011046 at dae56f4 and sizing at e9bc1bf give a one-node 50 m extrapolation of 144.5 GiB per device and about 206 GB of fields over 41 hours. Use a multi-node 50 m qualification before extending. The 2 May 00 to 3 May 17 UTC preparation jobs are 6011047 (200 m) and 6011048 (250 m) at dae56f4. They reuse verified records and extend the forcing list. The 100 m preparation is 6011054, the 50 m pilot preparation 6011049 at dae56f4. GPU and reduction pairs for the 41-hour cases are 6011059/6011060 at 200 m and 6011061/6011062 at 250 m. The two-node 50 m qualification uses 6011057/6011058. Only score completed, validated segments.
+## Two-day windows
+
+The 41-hour simulation spans 2 May 00 UTC to 3 May 17 UTC on the same 32 km square and 80 levels. Keep the wind configuration above with six passes. For a completed run require all 493 five-minute outputs and 42 passing projection checks. In spacing order the SLEVE radii are 4, 5, 10 and 20 cells at a common 1 km. The model terrain near the crest is lower than the 2 m DEM by a median 37.33, 34.15, 16.93 and 7.02 m respectively. Every grid has vertical coverage for all 408 valid crest-bin samples at the actual height. The common terrain-relative comparison retains 374.
+
+| Grid | Preparation | Simulation / extraction | Prepared input extraction | Coordinator for simulation |
+|---|---|---|---|---|
+| 250 m | 6011048 | 6011061 / 6011062 | 6011071 | 9b6f919 |
+| 200 m | 6011047 | 6011059 / 6011060 | 6011067 | 9b6f919 |
+| 100 m | 6011054 | 6011065 / 6011066 | 6011204 | 9b6f919 |
+| 50 m experimental | 6011198 | 6011202 / 6011203 | 6011205 | 2b10dda |
+
+The 250 and 200 m simulations passed with maximum relative residuals 5.50e-6 and 7.49e-6. At 200 m on 2 May, the mean crest minus lee radial velocity is +0.575 m/s observed and −0.125 simulated. On 3 May both coarser grids give the opposite crest sign to the lidar at all five selected scans, already present in their hicarprep input. Native columns in jobs 6011182 and 6011190 use the same REA-L cycles and actual beam timing. The closest column, 303 m from the crest, also gives the opposite sign four times, with the other crossing barely positive under both clock assumptions. A single native column is a direction diagnostic only.
+
+## Experimental 50 m qualification
+
+The sizing estimate of 144.5 GiB per device on one node ruled out a four-GPU run. Preparation 6011049 at dae56f4 used 1015 s and 27978524 KiB peak RSS. Two-node job 6011057 failed NCCL startup. Job 6011068 with pinned socket transport at 4ce072a failed the conservation gate at 3.3072e-5 after six passes. Job 6011072 requested more than the permitted ten passes and failed namelist validation. Job 6011073 still failed at 3.0543e-5 with ten passes. No output from these attempts enters verification.
+
+Release GPU-NCCL build 6011128 used HICAR b49efa95c9841bf3c0816cfc63e0b1ca8f7fc2a2 on codex/gg22-column-refinement, from 0294a98. Only the experimental rows opt in. See README for the correction, the downstream vertical wind reconstruction and the original 2e-5 gate. The native column_fluxes GPU test passed before each trial. The 200 m two-hour controls 6011139/6011140 at 9eb043b and 21-hour controls 6011187/6011189 at 2b10dda reproduced every retained U, V, W and surface wind component from 6010862 and 6011051 respectively. The extracted arrays cover the ridge, the 8 km central surface and station cells.
+
+The 50 m trial 6011183/6011184 at 2b10dda passed all three checks, maximum 3.7742e-6, maximum intermediate absolute vertical correction 0.000044912 m/s. All 25 times validated. Audit 6011199 measured 298 s on two nodes (0.166 node-hours), model timer 229.64 s, 75861 MiB sampled peak per device on the first node, 8310432 KiB maximum task RSS, 10.55 GB output and 4.82 GB restart. Scaling output count predicts 208 GB of fields. Scaling the entire elapsed time gives about 102 minutes on two nodes, a rough planning estimate with fixed startup costs and variable step lengths. The two-hour pilot contributes geometry and cost only.
 
 ## MLWind
 
 Data cutout 6010852 and production equality check 6010857. All 48 times occur in x_train (6010902). Of the two locally withheld 10 m off-roof sites only WFJ is absent from the training station list. The 250 m baseline over 12816 location-hours has MAE 0.0515 m/s versus delivered WmeanH. With 11 withheld stations the 18-hour WFJ MAEs in 250, 200, 100, 50 m order are 0.90, 1.28, 0.88, 0.92 m/s. ARO is near 0.28 m/s at every spacing. Grid placement alters the relative crest amplification. For the 2 May SE subset, diagonal ±25 m offsets including the original placement span 0.087–0.416 m/s crest excess at 200 m, 0.153–0.342 at 100 m and 0.217–0.228 at 50 m. See README for reproduction and limitations. The 10 m scalar profiles are indirect evidence only.
+
+## Height sensitivity
+
+For the 100 m matched simulation the 42 checks reached at most 1.7408e-5 with no validation warnings. The simulation used 912 seconds and one four-GPU node with sampled peak 39757 MiB per device. Output was 51.82 GB, restart 1.20 GB. The preparation used 1566 s and peak RSS 57157836 KiB. Audit of 250, 200 and 100 m full runs by job 6011211. The 100 m lower profile MAE is 1.172 m/s on 2 May and 1.926 on 3 May. WFJ 18-hour MAE is 1.153 m/s at 100 m, compared with 1.165 at 250 m. At 100 m on 2 May, matching the same azimuths, horizontal locations and times yields signed crest-to-lee drops of 0.324, 0.128, −0.0002 and 0.040 m/s at 10, 30, 60 and 100 m above model ground, and −0.103 m/s along the actual beam. The first mass level gives 0.310 m/s. Only the beam-matched comparison verifies against the observed 0.575 m/s. On 3 May, four of the five nearest native columns cover all lower sample heights. Only 3 of their 20 column-scan combinations have the measured crest sign. For 2 May the count is 47 of 48.

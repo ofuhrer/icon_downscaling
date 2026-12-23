@@ -144,3 +144,14 @@ done
 ```
 
 Here `input-<spacing>.npz` denotes the corresponding local copy of `input-<core ID>-<input job>.npz`. Use only available completed spacings in the loop and atlas. The scorecard uses all four MLWind grids and requires one entry in the cost file for each matched HICAR run. WFJ errors in the main column use predictions withholding nearby stations for MLWind. The separate full-network column describes the mapped product. HICAR time includes simulation and writing fields. MLWind time is four-thread inference elapsed on a 4 km tile plus stations, excluding setup. These are different workloads.
+
+### Paired sampling at multiple heights
+
+After matching the complete cores in descending spacing order, pass those same core files to the following diagnostic.
+
+```bash
+"$PY" "$study/height_effect.py" "$OUT/matched" gates.csv.gz "${cores[@]}"
+"$PY" "$study/height_plot.py" "$OUT/matched"
+```
+
+Compare the signed component following each actual horizontal sightline at the scan time. Sample the two surface components at 10 m, the first mass level, and interpolated levels 30, 60 and 100 m above model ground. Keep the horizontal location, the valid sample set and the averaging procedure fixed. The script reproduces the signed velocity of the measured beam and the count in every original bin before reporting differences. The other heights are model diagnostics. Only the actual beam has collocated observations.
