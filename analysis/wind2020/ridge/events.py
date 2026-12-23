@@ -1,0 +1,69 @@
+"""Test how much of the directional contrast survives event and terrain selection."""
+
+import pandas as pd
+import numpy as np
+from sample import OUT, SITES, S
+from score import labels, scores
+
+
+def run():
+    d = pd.read_pickle("matches.pkl")
+    d = d[d.sector.isin(["windward", "lee"])].copy()
+    extra = []
+    # Approximate 10m sensitivity only. No assumed height correction in primary scores.
+    scaled = d.copy()
+    for q in ["Oc", "Os"]:
+        scaled[q] *= (10 / 6.5) ** (1 / 7)
+    extra.extend(scores(scaled, "nominal_10m"))
+    alt = SITES.Hz - S.elevation
+    extra.extend(
+        scores(d[(d.ridge.map(alt).abs() <= 100) & (d.flank.map(alt).abs() <= 100)], "within_100m")
+    )
+    extra.extend(
+        scores(
+            d[d.ridge.map(SITES.role).eq("test") & d.flank.map(SITES.role).eq("test")], "test_only"
+        )
+    )
+    extra.extend(scores(d[(d.ref > 5) & (d.coherence > 0.95)], "coherent"))
+    extra.extend(scores(d[d.oc > 1], "forward_crest"))
+    pd.DataFrame(extra).to_csv(OUT / "sensitivity.csv", index=False, float_format="%.5f")
+    # For each pair, break when the sector switches or a gap exceeds three hours.
+    d = d.sort_values(["pair", "hour"])
+    d["event"] = (
+        (d.pair != d.pair.shift()) | (d.sector != d.sector.shift()) | (d.hour.diff() > 3)
+    ).cumsum()
+    q = d.groupby(["event", "pair", "sector"]).agg(
+        {
+            "hour": ["min", "max", "size"],
+            **{
+                k: "mean"
+                for k in ["ref", "Oc", "Os", "Hc", "Hs", "Mc", "Ms", "Rc", "Rs", "Bc", "Bs"]
+            },
+        }
+    )
+    q.columns = ["start_hour", "end_hour", "n", *q.columns.get_level_values(0)[3:]]
+    q = q.reset_index()
+    q.to_csv(OUT / "events.csv", index=False, float_format="%.4f")
+    ev = []
+    rng = np.random.default_rng(2020)
+    for sector, v in q[q.n >= 3].groupby("sector"):
+        draw = rng.integers(0, len(v), (1500, len(v)))
+        for k in "OHMR":
+            gain = (v[k + "c"] - v[k + "s"]).to_numpy()
+            lo, hi = np.percentile(gain[draw].mean(1), [2.5, 97.5])
+            ev.append(
+                dict(
+                    role=sector,
+                    source=labels[k],
+                    events=len(v),
+                    pairs=v.pair.nunique(),
+                    contrast=gain.mean(),
+                    lo=lo,
+                    hi=hi,
+                )
+            )
+    pd.DataFrame(ev).to_csv(OUT / "event_scores.csv", index=False, float_format="%.4f")
+
+
+if __name__ == "__main__":
+    run()
