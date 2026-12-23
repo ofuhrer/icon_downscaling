@@ -35,5 +35,10 @@ export OUTPUT_PROFILE=lidar OUTPUT_INTERVAL=300
 export HICAR_GPU_METRICS_INTERVAL_SECONDS=5 HICAR_ACC_SYNCHRONOUS=1
 export HICAR_DISABLE_SX=0 HICAR_ALPHA_CONST=1 HICAR_WIND_ITERATIONS=${PASSES:-2}
 [[ $HICAR_WIND_ITERATIONS =~ ^[1-9][0-9]?$ ]] || exit 2
+if (( SLURM_JOB_NUM_NODES > 1 )); then
+  # Use the socket path qualified by the Swiss 2020 Balfrin replay.
+  export NCCL_NET=Socket NCCL_SOCKET_IFNAME='=hsn0'
+  echo "Multi-node NCCL transport $NCCL_NET $NCCL_SOCKET_IFNAME"
+fi
 echo "$REPO_ROOT" > coordinator.txt
 exec bash "$REPO_ROOT/case_studies/swiss_200m/scripts/run_rea_l_stream_chunk_balfrin.sbatch"
