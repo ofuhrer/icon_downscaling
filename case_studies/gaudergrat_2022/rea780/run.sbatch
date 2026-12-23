@@ -1,0 +1,34 @@
+#!/bin/bash
+#SBATCH --job-name=gg780-icon
+#SBATCH --time=00:55:00
+#SBATCH --nodes=3
+#SBATCH --ntasks=15
+#SBATCH --ntasks-per-node=5
+#SBATCH --exclusive
+#SBATCH --gpus-per-node=4
+#SBATCH --no-requeue
+set -eo pipefail
+[ ! -f /etc/profile.d/modules.sh ] || . /etc/profile.d/modules.sh
+module use "${USER_ENV_ROOT:-/mch-environment/v8}/modules"
+umask 077
+cd "${1:?provide a prepared run directory}"
+test -f PREPARED
+read -r cycle minutes < cycle
+mkdir RUNNING
+ulimit -s unlimited
+source ./icon.env
+export OMP_NUM_THREADS=1
+# Rank 12..14 are the two output ranks and one prefetch rank.
+# The archived wrapper binds local ranks 0..3 to GPUs and rank 4 to CPU.
+srun --ntasks=15 --ntasks-per-node=5 --distribution=cyclic:block --cpu-bind=none \
+    --kill-on-bad-exit=1 bash ./icon.sh ./icon >icon.log 2>&1
+grep -q 'READ 1149 records.*lff' icon.log
+grep -q 'READ 2 records.*snow_ana_inc' icon.log
+test -s lhn.log
+test -s out/lffm00001000
+if [[ "$minutes" == 1440 ]]; then
+  next=$(date -u -d "${cycle:0:8} +1 day" +%Y%m%d00)
+  test -s "out/lff$next"
+  test -s out/lfff01000000
+fi
+mv RUNNING FINISHED

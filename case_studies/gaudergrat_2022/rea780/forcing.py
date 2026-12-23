@@ -90,7 +90,7 @@ def fieldextra(work, cycle, sea):
             file.rename(work / f"{name}.{key}")
 
 
-def validate(work, start):
+def validate(work, start, frames=25):
     with Dataset(GRID / TUNED) as g:
         require(g.uuidOfHGrid.lower() == CH1, "external parameter grid")
         ocean = 1 - g["FR_LAND"][:] - g["FR_LAKE"][:] > 0.001
@@ -105,7 +105,7 @@ def validate(work, start):
                 v = ds[field][:, :][:, ocean]
                 require(not np.ma.count_masked(v) and lo <= v.min() <= v.max() <= hi, field)
                 print(field, ocean.sum(), float(v.min()), float(v.max()))
-    for h in range(25):
+    for h in range(frames):
         with Dataset(work / f"lbff{stamp(h)}.nc") as ds:
             times(ds, [start + timedelta(hours=h)])
             require(ds.uuidOfHGrid.lower() == FRAME, "frame UUID")
@@ -121,7 +121,7 @@ def validate(work, start):
                     require(120 < v.min() < v.max() < 350, (h, key))
                 if key == "LNPS":
                     require(10 < v.min() < v.max() < 12, (h, key))
-    print("25 frames verified", start)
+    print(frames, "frames verified", start)
 
 
 def main():
