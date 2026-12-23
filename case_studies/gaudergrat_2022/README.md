@@ -6,7 +6,7 @@ The first test is a two-hour cold start on 2 May at 00 UTC. It qualifies the pip
 
 Freeze events from observations. Use the complete lower crossings with absolute upper radial reference ≥1 m/s in the existing scan catalogue. Orient by that observed sign and preserve each beam time, elevation, range and position. Flag sign changes separately. Evaluate the two signs separately, using the same valid gates across runs. Compare projected 3D HICAR winds only with radial observations. Compare scalar hourly speed only with compatible station data. Show full-network and withheld MLWind separately. The 250 m delivered WmeanH serves as a reproduction check. Finer MLWind grids require fresh inference.
 
-Use 90 m bins centred at −270 through +270 m relative to the surveyed crest. Score signed radial error, absolute error, peak displacement, crest minus approach (−270 m), crest minus lee (+270 m), and contiguous half-excess width relative to the two outer bins. Censor widths lacking two crossings, and exclude nonpositive excess from width. Report reversal and recovery only within observed support. Retain native profiles and common 250 m footprints where adequately sampled. Repeat with ±45 m registration perturbations, report day and event counts and leave-one-day-out ranges. Two days cannot establish climatological skill.
+Use 90 m bins centred at −270 through +270 m relative to the DEM crest. Score signed radial error, absolute error, peak displacement, crest minus approach (−270 m), crest minus lee (+270 m), and contiguous half-excess width relative to the two outer bins. Censor widths lacking two crossings, and exclude nonpositive excess from width. Report reversal and recovery only within observed support. Retain native profiles and common 250 m footprints where adequately sampled. Repeat with ±45 m registration perturbations, report day and event counts and leave-one-day-out ranges. Two days cannot establish climatological skill.
 
 ## Extent and resolution
 
@@ -90,3 +90,32 @@ cores=(core-6010908-6010945.npz core-6011005-6011008.npz core-6011017-6011020.np
 For cost measurement submit costs.sbatch on a live-checked pp-long partition, passing completed GPU job IDs as separate positional arguments. Its CSV uses the allocation duration, the model timer, the highest step MaxRSS per task, the largest sampled GPU memory on the first node, and output and restart bytes. It checks the completion manifest and logged conservation residuals. The preparation and extraction allocations are separate.
 
 Run forecast.py with the measured cost CSV and destination CSV as positional arguments. For the provisional 32 km domain the script fits a linear function of horizontal cell count for sampled GPU memory and bytes per output. It uses one run per grid shape at fixed vertical levels. The 50 m result extrapolates beyond the largest measured shape. Validate memory on a multi-node pilot before using it to budget a full simulation.
+
+## Matched resolution study
+
+Use one 32 km square, 2 May 00 UTC through 3 May 17 UTC. Preparation takes END_HOUR=41 and the target DX_M. Set PASSES=6 for the matched simulations. The two-pass 100 m initial projection failed at the physical conservation check. The same code with six refinement passes passed the two-hour qualification. The target remains 2e-5. Change the pass count only after a controlled test, and retain the failed result in the case manifest. Additional passes recompute the residual on stored velocities.
+
+Run these from the same private staging directory as the other steps. Early is the preceding-day initialisation and P6 the six-pass control. The two-hour qualification cores contribute terrain and geometry only. First use the 250 m simulation as the comparison baseline, adding every finer completed core. Prefixes are H followed by the spacing in metres. Each core must span the full set of 493 instants. The 50 m core should enter only after the pilot and the matched run pass.
+
+```bash
+"$PY" "$study/ridge_geometry.py" "$OUT/episodes.csv" gates.csv.gz "$RAW/gg.tif" "$OUT/geometry" \
+  core-6011037-6011038.npz core-6010862-6010916.npz core-6011050-6011053.npz
+"$PY" "$study/beam.py" core-6011043-6011044.npz gates.csv.gz Early
+"$PY" "$study/beam.py" core-6011051-6011052.npz gates.csv.gz P6
+for spec in Early=spinup P6=refinement; do
+    name=${spec%=*}
+    dest="$OUT/${spec#*=}"
+    "$PY" "$study/verify.py" "$OUT/episodes.csv" "$dest" D32 "$name"
+    "$PY" "$study/contrasts.py" "$dest"
+    "$PY" "$study/event_skill.py" "$dest" D32
+done
+"$PY" "$study/compare_area.py" "$OUT/area.csv" D32=core-6010908-6010945.npz \
+  D48=core-6011005-6011008.npz D64=core-6011017-6011020.npz \
+  Early=core-6011043-6011044.npz P6=core-6011051-6011052.npz NoFilter=core-6010949-6010950.npz
+PY="$PY" bash "$study/matched.sh" "$OUT/matched" "$OUT/episodes.csv" "$RAW/obs" \
+  H250=core-6011061-6011062.npz H200=core-6011059-6011060.npz
+```
+
+Area comparisons use exact overlap weights for 250 m square cells on the common local projection. This preserves the entire central 8 km footprint. The 2 km subset is nested exactly. Scalar transects instead use the common LV95 mesh shared with MLWind. Observed and simulated radial velocity profiles retain the same gridded lidar samples. Exclude edge maxima when calculating peak displacement errors. Report paired width scores only if both widths are finite. In event_skill.csv, gain is the baseline absolute error minus the run's absolute error, positive for an improvement. Ranges omit one ending hour at a time. Direction-specific leave-one-day-out estimates are undefined with a single day per direction.
+
+IMIS PAR2 and WFJ2 are both at 6.5 m nominal height and receive a separate directional check. Project their half-hour mean speeds and meteorological directions onto the central LV95 line converted to a true azimuth at each station. This approximates the mean vector. Compare only signs with the upper flow reference. The HICAR columns of mast-context.csv give projected 10 m components averaged over the corresponding 30 minutes. The snow and height mismatch precludes direct speed scoring there. Use nearby-station withholding and the off-roof 10 m WFJ site for the primary hourly speed comparison.

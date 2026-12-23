@@ -29,9 +29,11 @@ All rows use the release commit and 200 m physics above unless indicated. The su
 | 32 km, inner edge filter disabled | same | 6010949 | 6010950 at 82d00ac | Verified, 253 times |
 | 48 km | 6010913 | 6011005 | 6011008 at 8d3b2ff | Verified, 253 times |
 | 64 km | 6010934 | 6011017 | 6011020 at 8d3b2ff | Verified, 253 times |
-| 32 km, 1 May 00 UTC start | 6010951 | 6011043 at 4e64589 | 6011044 at 4e64589 | Shared static directory, new land initialisation |
+| 32 km, 1 May 00 UTC start | 6010951 | 6011043 at 4e64589 | 6011044 at 4e64589 | Verified, 541 times, new land initialisation |
 | 32 km, 250 m, two hours | 6011027 at 4e64589 | 6011037 | 6011038 | Verified, qualification only |
-| 32 km, 100 m, two hours | 6011040 at 4e64589 | 6011041 | 6011042 | Qualification only |
+| 32 km, 100 m, two hours | 6011040 at 4e64589 | 6011041 | 6011042 cancelled | Initial conservation failure |
+| 32 km, 100 m, six passes | same | 6011050 | 6011053 | Verified, 25 times |
+| 32 km, 200 m, six passes | 6010907 | 6011051 | 6011052 | Verified, 253 times |
 
 The standard 32 km preparation extended the two-hour case in 655 s with four concurrent records, peak RSS 27794620 KiB. The GPU pair occupied one four-GPU node for 202 and 199 s (0.0561 and 0.0553 node-hours). Model timers were 164.71 and 165.21 s, peak task RSS 1797244 and 1801880 KiB, peak sampled single GPU 12669 MiB. Each produced 6678978942 bytes of fields and 302953262 bytes of restart. Validation reported no warnings. Maximum relative_Bq across 22 checks was 1.3745e-5. Audit 6011016.
 
@@ -41,11 +43,19 @@ The 48 km square required 1295 s of preparation and 280 s of GPU allocation, wit
 
 The 250 m pilot used the same 1 km SLEVE radius (4 cells), 500 m smoothing, Sx 600 m and TPI 4 km. Preparation used 12 CPU cores for 283 s with peak RSS 7274720 KiB. The GPU allocation was 47 s for 25 times (29.283 s model timer), peak task RSS 1441416 KiB, sampled GPU 9295 MiB. The output and restart were 430052748 and 195285104 bytes. Three conservation checks passed with maximum relative_Bq 1.0715e-5. The core held 28 levels on a 15 by 15 subset. Cost analysis at dae56f4, job 6011045.
 
+## Spin-up and refinement
+
+The 1 May start passed 46 conservation checks (maximum 1.3506e-5), took 385 s and produced 14.28 GB. On the central 8 km, 109 instants on 2 May, mean absolute 10 m speed changed by 0.00719 m/s. The lower profiles changed by 0.00044 m/s on average, the crest-to-lee drop by 0.00100 m/s. This supports the 2 May 00 UTC start for the comparison. It does not test seasonal snow history.
+
+The two-pass 100 m initialization gave a relative_Bq of 2.6986e-5 after the stored-wind update, despite both linear solves converging. HICAR aborted as required. All subsequent six-pass runs use coordinator 9b6f91972f6f448106540dedddb9fef8b6b36f7f, with the same release executable, tolerances, model physics and forcing. The 100 m two-hour six-pass case passed all three checks, maximum 1.7408e-5. Minimum mass Jacobian was 0.63517 and minimum interface separation 18.388 m. Model timer 80.78 s, allocation 111 s, maximum task RSS 4472996 KiB, sampled GPU 39757 MiB, fields 2659414408 bytes, restart 1200465592 bytes. The 200 m matched six-pass control compared to two passes changed the lower profile by at most 0.000022 m/s, central 8 km mean absolute speed by 0.000142 m/s. Model timer 173.35 versus 164.71 s. Job 6011063 audited the costs.
+
+Across the 17 selected scans each of the 250, 200 and 100 m grids supports every valid crest sample on the horizontal beam. Median model minus bare-earth height in the crest bin is −37.33, −34.15 and −16.93 m. Terrain reconstruction at 41ac3ca, directional mast check at 587fb87. PAR2 shares the upper reference sign in 17/17 corresponding half hours with either clock assumption. The absolute projected mast signal reaches 0.5 m/s in only 12 of those half hours at shift zero. WFJ2 agrees in 16/17 under UTC and 15/17 under UTC+1. Both masts are at 6.5 m and neither sets the event direction.
+
 ## Working domain decision
 
 The 64 km case passed all 22 conservation checks and produced 253 times in 411 s on one four-GPU node, measured peak 39753 MiB, outputs 26600160106 bytes. The paired 32 vs 64 km changes over 109 instants were 0.01043 m/s in 8 km mean absolute surface speed and 0.00840 in 2 km. The lower lidar bins changed by 0.000824 m/s on average and 0.002481 at most (UTC). The mean crest-to-lee drop changed by 0.000664 m/s. For the central ridge, use 32 km provisionally, conditional on the longer spin-up test and the resolution signal. The 8 km blend leaves ARO outside the unblended interior. Avoid interpreting the case as a valley-wide thermal circulation validation.
 
-Cost audit 6011046 at dae56f4 and sizing at e9bc1bf give a one-node 50 m extrapolation of 144.5 GiB per device and about 206 GB of fields over 41 hours. Use a multi-node 50 m qualification before extending. The 2 May 00 to 3 May 17 UTC preparation jobs are 6011047 (200 m) and 6011048 (250 m) at dae56f4. They reuse verified records and extend the forcing list. Analysis of both directions awaits the new simulations.
+Cost audit 6011046 at dae56f4 and sizing at e9bc1bf give a one-node 50 m extrapolation of 144.5 GiB per device and about 206 GB of fields over 41 hours. Use a multi-node 50 m qualification before extending. The 2 May 00 to 3 May 17 UTC preparation jobs are 6011047 (200 m) and 6011048 (250 m) at dae56f4. They reuse verified records and extend the forcing list. The 100 m preparation is 6011054, the 50 m pilot preparation 6011049 at dae56f4. GPU and reduction pairs for the 41-hour cases are 6011059/6011060 at 200 m and 6011061/6011062 at 250 m. The two-node 50 m qualification uses 6011057/6011058. Only score completed, validated segments.
 
 ## MLWind
 
