@@ -268,6 +268,14 @@ def test_renderer_restart_override_is_explicit_and_default_off(tmp_path: Path) -
     assert "override_check = .False." in (tmp_path / "input.nml").read_text()
     assert "wind_iterations = 2" in (tmp_path / "input.nml").read_text()
 
+    reference = (tmp_path / "input.nml").read_text()
+    assert "thermal = .False." in reference
+    result = render("--enable-thermal")
+    assert result.returncode == 0, result.stderr
+    assert (tmp_path / "input.nml").read_text() == reference.replace(
+        "thermal = .False.", "thermal = .True."
+    )
+
     result = render("--restart-override-check", "--wind-iterations", "3")
     assert result.returncode == 0, result.stderr
     assert "override_check = .True." in (tmp_path / "input.nml").read_text()

@@ -183,7 +183,7 @@
   update_frequency = 1
   wind_iterations = @WIND_ITERATIONS@
   wind_solver_iterations = 2500
-  thermal = .False.
+  thermal = @THERMAL@
   linear_theory = .False.
   wind_only = .False.
 /

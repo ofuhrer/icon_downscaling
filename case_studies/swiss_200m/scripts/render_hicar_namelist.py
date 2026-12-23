@@ -145,6 +145,7 @@ def main() -> int:
     parser.add_argument("--target-dx", type=int, choices=(50, 100, 200, 250), default=200)
     parser.add_argument("--disable-relax-filters", action="store_true")
     parser.add_argument("--model-debug", action="store_true")
+    parser.add_argument("--enable-thermal", action="store_true")
     parser.add_argument("--disable-sx", action="store_true")
     parser.add_argument("--sx-dmax", type=float, default=600.0)
     parser.add_argument("--rrtmgp-diagnose-pressure", action="store_true")
@@ -377,6 +378,7 @@ def main() -> int:
         "@LOWEST_LAYER_M@": str(SELECTED_LOWEST_LAYER_M),
         "@ADVECT_DENSITY@": ".True.",
         "@MODEL_DEBUG@": ".True." if args.model_debug else ".False.",
+        "@THERMAL@": ".True." if args.enable_thermal else ".False.",
         "@SX@": ".False." if args.disable_sx else ".True.",
         "@SX_DMAX@": str(args.sx_dmax),
         "@ALPHA_CONST@": str(args.alpha_const),

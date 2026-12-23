@@ -20,7 +20,18 @@ day=${START_DAY:-02}
 case "$day" in 01) work=$work/start01 ;; 02) ;; *) exit 2 ;; esac
 unset HICAR_WIND_COLUMN_REFINEMENT
 mode=${COLUMN_MODE:-original}
+unset HICAR_ENABLE_THERMAL HICAR_THERMAL_TRANSFER HICAR_VALLEY_TRACE
 case "$mode" in
+  valley-off|valley-stock|valley-sync)
+    [[ $HICAR_TARGET_DX == 200 && ${EXTENT_KM:-32} == 32 && $day == 02 && ${PASSES:-2} == 6 ]]
+    build=$s/gaudergrat_2022_v1/valley-build-6011541
+    revision=09350c3c7f52c9950385442cec7f7a019fbad8d9
+    digest=32434a15684bd3cf4eae35bf267747c913d9780bbaa98221c5c21ad4663c30bd
+    test -f "$build/hicar_build_provenance.txt.ready"
+    export HICAR_VALLEY_TRACE=1
+    if [[ $mode != valley-off ]]; then export HICAR_ENABLE_THERMAL=1; fi
+    if [[ $mode == valley-sync ]]; then export HICAR_THERMAL_TRANSFER=1; fi
+    ;;
   original)
     build=$s/swiss2020-stream-qualification.ipX5gi/build
     revision=0294a983bcd7077d8f5ca605cce19d2755deed83
@@ -50,7 +61,11 @@ cd "$SEGMENT_RUN_DIR"
 echo "$mode" > column_mode.txt
 if [[ $mode != original ]]; then
   bash "$REPO_ROOT/scripts/check_slurm_partition.sh" "$SLURM_JOB_PARTITION" >/dev/null
-  echo "4e92c2bdfe6e565083c4136fa1bf68605a783d32a99509ed4b8ada145326e46e  $build/tests/HICAR-tester" | sha256sum -c -
+  if [[ $mode == valley-* ]]; then
+    echo "c79723ddfd88499a69206df552c0da6af3e080a8f5708cba6926767c989207da  $build/tests/HICAR-tester" | sha256sum -c -
+  else
+    echo "4e92c2bdfe6e565083c4136fa1bf68605a783d32a99509ed4b8ada145326e46e  $build/tests/HICAR-tester" | sha256sum -c -
+  fi
   (
     module purge || exit 1
     module use "${USER_ENV_ROOT:-/mch-environment/v8}/modules"
