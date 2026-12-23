@@ -88,3 +88,5 @@ cores=(core-6010908-6010945.npz core-6011005-6011008.npz core-6011017-6011020.np
 ```
 
 For cost measurement submit costs.sbatch on a live-checked pp-long partition, passing completed GPU job IDs as separate positional arguments. Its CSV uses the allocation duration, the model timer, the highest step MaxRSS per task, the largest sampled GPU memory on the first node, and output and restart bytes. It checks the completion manifest and logged conservation residuals. The preparation and extraction allocations are separate.
+
+Run forecast.py with the measured cost CSV and destination CSV as positional arguments. For the provisional 32 km domain the script fits a linear function of horizontal cell count for sampled GPU memory and bytes per output. It uses one run per grid shape at fixed vertical levels. The 50 m result extrapolates beyond the largest measured shape. Validate memory on a multi-node pilot before using it to budget a full simulation.

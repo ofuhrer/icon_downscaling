@@ -28,7 +28,7 @@ All rows use the release commit and 200 m physics above unless indicated. The su
 | 32 km, 00–21 UTC | 6010907 | 6010908 | 6010945 at b2464c4 | Verified, 253 times |
 | 32 km, inner edge filter disabled | same | 6010949 | 6010950 at 82d00ac | Verified, 253 times |
 | 48 km | 6010913 | 6011005 | 6011008 at 8d3b2ff | Verified, 253 times |
-| 64 km | 6010934 | 6011017 | 6011020 at 8d3b2ff | Requires completed segment and core |
+| 64 km | 6010934 | 6011017 | 6011020 at 8d3b2ff | Verified, 253 times |
 | 32 km, 1 May 00 UTC start | 6010951 | 6011043 at 4e64589 | 6011044 at 4e64589 | Shared static directory, new land initialisation |
 | 32 km, 250 m, two hours | 6011027 at 4e64589 | 6011037 | 6011038 | Verified, qualification only |
 | 32 km, 100 m, two hours | 6011040 at 4e64589 | 6011041 | 6011042 | Qualification only |
@@ -40,6 +40,12 @@ The lower 12 SE crossings give observed crest minus lee +0.575 m/s and standard 
 The 48 km square required 1295 s of preparation and 280 s of GPU allocation, with 23791 MiB sampled on one device. The mean absolute difference from the 32 km case was 0.00924 m/s in central 8 km surface speed, 0.00680 m/s in the central 2 km, and 0.000749 m/s for the lower lidar profiles (shift zero). The paired deficit changed by only 0.00034 m/s. The 32 km native 10 m crest excess of 0.0035 m/s for HICAR and 0.1254 for withheld MLWind becomes 0.0373 versus 0.0892 on shared 250 m squares. Surface analysis at fd8bb25. This test does not rank the models.
 
 The 250 m pilot used the same 1 km SLEVE radius (4 cells), 500 m smoothing, Sx 600 m and TPI 4 km. Preparation used 12 CPU cores for 283 s with peak RSS 7274720 KiB. The GPU allocation was 47 s for 25 times (29.283 s model timer), peak task RSS 1441416 KiB, sampled GPU 9295 MiB. The output and restart were 430052748 and 195285104 bytes. Three conservation checks passed with maximum relative_Bq 1.0715e-5. The core held 28 levels on a 15 by 15 subset. Cost analysis at dae56f4, job 6011045.
+
+## Working domain decision
+
+The 64 km case passed all 22 conservation checks and produced 253 times in 411 s on one four-GPU node, measured peak 39753 MiB, outputs 26600160106 bytes. The paired 32 vs 64 km changes over 109 instants were 0.01043 m/s in 8 km mean absolute surface speed and 0.00840 in 2 km. The lower lidar bins changed by 0.000824 m/s on average and 0.002481 at most (UTC). The mean crest-to-lee drop changed by 0.000664 m/s. For the central ridge, use 32 km provisionally, conditional on the longer spin-up test and the resolution signal. The 8 km blend leaves ARO outside the unblended interior. Avoid interpreting the case as a valley-wide thermal circulation validation.
+
+Cost audit 6011046 at dae56f4 and sizing at e9bc1bf give a one-node 50 m extrapolation of 144.5 GiB per device and about 206 GB of fields over 41 hours. Use a multi-node 50 m qualification before extending. The 2 May 00 to 3 May 17 UTC preparation jobs are 6011047 (200 m) and 6011048 (250 m) at dae56f4. They reuse verified records and extend the forcing list. Analysis of both directions awaits the new simulations.
 
 ## MLWind
 
