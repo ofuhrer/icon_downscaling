@@ -81,8 +81,8 @@ def rows(p):
 
 
 def stations():
-    x = B / "stations/x.zarr"
-    y = B / "stations/y.zarr"
+    x = G.parent / "x.zarr"
+    y = G.parent / "y.zarr"
     ids = chunk(x, "station")
     assert np.array_equal(ids, chunk(y, "station"))
     r = rows(x)
