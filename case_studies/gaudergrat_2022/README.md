@@ -119,3 +119,28 @@ PY="$PY" bash "$study/matched.sh" "$OUT/matched" "$OUT/episodes.csv" "$RAW/obs" 
 Area comparisons use exact overlap weights for 250 m square cells on the common local projection. This preserves the entire central 8 km footprint. The 2 km subset is nested exactly. Scalar transects instead use the common LV95 mesh shared with MLWind. Observed and simulated radial velocity profiles retain the same gridded lidar samples. Exclude edge maxima when calculating peak displacement errors. Report paired width scores only if both widths are finite. In event_skill.csv, gain is the baseline absolute error minus the run's absolute error, positive for an improvement. Ranges omit one ending hour at a time. Direction-specific leave-one-day-out estimates are undefined with a single day per direction.
 
 IMIS PAR2 and WFJ2 are both at 6.5 m nominal height and receive a separate directional check. Project their half-hour mean speeds and meteorological directions onto the central LV95 line converted to a true azimuth at each station. This approximates the mean vector. Compare only signs with the upper flow reference. The HICAR columns of mast-context.csv give projected 10 m components averaged over the corresponding 30 minutes. The snow and height mismatch precludes direct speed scoring there. Use nearby-station withholding and the off-roof 10 m WFJ site for the primary hourly speed comparison.
+
+### Qualification of the 50 m model
+
+The original model fails its own relative conservation test on the 50 m grid. Preserve it as the baseline at 250, 200 and 100 m. For the 50 m experiment use the isolated HICAR revision b49efa95c9841bf3c0816cfc63e0b1ca8f7fc2a2 on codex/gg22-column-refinement. Build with the same release GPU-NCCL script and modules. Set COLUMN_MODE=enabled in simulate.sbatch, PASSES=6, two 4-GPU nodes and HICAR_GPU_MIN_MEMORY_MIB=94000. This mode requires the explicit build path and binary and tester hashes in the script. A rebuild requires deliberately updating those values. COLUMN_MODE=original is the default and clears the experimental flag. The 200 m controls use the same initial state and time windows as their original pairs, with two passes for the two-hour run and six passes for the 21-hour run.
+
+The experimental step corrects a small residual in the projected staggered winds after the usual converged solves. A column sweep changes only internal vertical fluxes, keeps both endpoints and removes the vertically varying part of the residual. Exchange faces and reevaluate the original test. A result above 2e-5 still fails. The correction is only attempted below or at 1e-4 and aborts if it worsens the residual or exceeds 0.01 m/s. HICAR subsequently calls balance_uvw, which reconstructs vertical wind from horizontal divergence. Thus the check applies to the intermediate projection. Matching final winds in the 200 m controls is expected. There is no successful unmodified 50 m control.
+
+### Direction diagnosis and resolution products
+
+Run incoming.sbatch on a CPU partition after the validated 41-hour core for each grid. DX_M is the spacing and CORE_ID is the numeric pair of run and extraction IDs separated by a dash. Verify each input file's ready marker and download only the compact arrays. Run native.sbatch with SAMPLE=pilot for 3 May 12 UTC. After validating the extracted columns, run SAMPLE=remaining, retaining the 14 native-*.npz files together in native/. The same REA-L r001 hourly cycles are decoded as during preparation. For the two clock assumptions use the same nearest native column to the ridge and the same valid gates in each scan. Rotate the beam into true east, north and vertical coordinates, interpolate the full-level U and V and half-level W in altitude within each column, then interpolate in time. Include all gates or omit that column for that sample. The nearest five columns test spatial sensitivity. They are repeated locations, not independent events.
+
+```bash
+# Set OUT to the study folder. Run matched.sh first, using the complete validated cores.
+# Write the CSV from costs.sbatch for these exact full runs to matched-cost.csv.
+for dx in 250 200 100 50; do
+    "$PY" "$study/incoming_score.py" input-"${dx}".npz gates.csv.gz "$OUT/episodes.csv" "$OUT/input-$dx" "H$dx"
+    "$PY" "$study/driver_plot.py" "$OUT/input-$dx" "$dx"
+done
+"$PY" "$study/native_flow.py" native gates.csv.gz "$OUT"
+"$PY" "$study/scorecard.py" "$OUT" "$OUT/matched-cost.csv"
+"$PY" "$study/ridge_atlas.py" "$OUT" core-6011061-6011062.npz core-6011059-6011060.npz \
+  core-6011065-6011066.npz core-6011202-6011203.npz
+```
+
+Here `input-<spacing>.npz` denotes the corresponding local copy of `input-<core ID>-<input job>.npz`. Use only available completed spacings in the loop and atlas. The scorecard uses all four MLWind grids and requires one entry in the cost file for each matched HICAR run. WFJ errors in the main column use predictions withholding nearby stations for MLWind. The separate full-network column describes the mapped product. HICAR time includes simulation and writing fields. MLWind time is four-thread inference elapsed on a 4 km tile plus stations, excluding setup. These are different workloads.
