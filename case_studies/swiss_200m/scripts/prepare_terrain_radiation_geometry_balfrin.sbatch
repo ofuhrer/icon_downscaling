@@ -36,6 +36,7 @@ export TBB_NUM_THREADS="$SLURM_CPUS_PER_TASK"
 
 "$HICAR_TERRAIN_PYTHON" \
   "$HICAR_COORDINATOR_ROOT/case_studies/swiss_200m/scripts/prepare_terrain_radiation_geometry.py" \
+  --expected-dx "${HICAR_TARGET_DX:-200}" \
   --base-static "$BASE_STATIC" \
   --driving-topography "$DRIVING_TOPOGRAPHY" \
   --driving-latitude-variable lat_1 \

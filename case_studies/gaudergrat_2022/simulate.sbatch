@@ -12,7 +12,10 @@ set -eo pipefail
 module use "${USER_ENV_ROOT:-/mch-environment/v8}/modules"
 ulimit -c 0
 s=$SCRATCH/icon_hicar
-work=$s/gaudergrat_2022_v1/${EXTENT_KM:-32}km_200m
+export HICAR_TARGET_DX=${DX_M:-200}
+case "$HICAR_TARGET_DX" in 50|100|200|250) ;; *) exit 2;; esac
+export SLEVE_RADIUS_CELLS=$((1000/HICAR_TARGET_DX))
+work=$s/gaudergrat_2022_v1/${EXTENT_KM:-32}km_${HICAR_TARGET_DX}m
 build=$s/swiss2020-stream-qualification.ipX5gi/build
 export HICAR_EXE=$build/HICAR_gpu HICAR_BUILD_PROVENANCE=$build/hicar_build_provenance.txt
 grep -Fx 'source_commit=0294a983bcd7077d8f5ca605cce19d2755deed83' "$HICAR_BUILD_PROVENANCE"

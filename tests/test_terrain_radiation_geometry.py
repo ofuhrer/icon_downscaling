@@ -229,3 +229,19 @@ def test_pinned_horayzon_v121_file_api_and_axes(tmp_path: Path) -> None:
     assert horizon.shape == (2, 3, 90)
     np.testing.assert_array_equal(horizon[:, 0, 0], [0.0, 1.0])
     np.testing.assert_allclose(np.rad2deg(azimuth), MODULE.AZIMUTH_DEGREES, atol=2.0e-5)
+
+
+@pytest.mark.parametrize("dx", [50, 100, 200, 250])
+def test_expected_regional_spacing(tmp_path: Path, dx: int) -> None:
+    path = tmp_path / "grid.nc"
+    with netCDF4.Dataset(path, "w") as f:
+        for axis in ("x", "y"):
+            f.createDimension(axis, 3)
+            f.createVariable(axis, "f8", (axis,))[:] = [-dx, 0, dx]
+        for name in ("lat", "lon", "topo"):
+            f.createVariable(name, "f4", ("y", "x"))[:] = 0
+        f.hicar_projection = "+proj=aeqd"
+    assert MODULE.require_target_static(path, expected_dx=dx)["dx_m"] == dx
+    if dx != 200:
+        with pytest.raises(ValueError, match="200 m"):
+            MODULE.require_target_static(path)

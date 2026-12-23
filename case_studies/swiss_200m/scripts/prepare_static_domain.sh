@@ -34,7 +34,7 @@ read -r lat lon width height dx blend <<<"$domain"
   --source "$work/source.nc" --static "$work/static.nc" --external "$work/external.nc" \
   --epoch-valid-from 2021-01-01T00:00:00Z \
   --nz 80 --model-top-m 15000 --lowest-layer-m 20 --stretch-factor 0.65 \
-  --decay-rate-large 2 --decay-rate-small 6 --smooth-window-radius 5 --smooth-cycles 10 \
+  --decay-rate-large 2 --decay-rate-small 6 --smooth-window-radius "${SLEVE_RADIUS_CELLS:-5}" --smooth-cycles 10 \
   --minimum-layer-thickness-m 12
 mv "$work/static.nc" "$OUTPUT"
 mv "$work/external.nc" "$EXTERNAL"

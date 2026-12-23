@@ -25,7 +25,10 @@ export NOAHMP_TABLE=$s/seasonal_8day_alpha1_sxoff_rrtmgp_v1/runtime_support/Noah
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 extent=${EXTENT_KM:-32}
 case "$extent" in 32|48|64) ;; *) exit 2;; esac
-work=$s/gaudergrat_2022_v1/${extent}km_200m
+export HICAR_TARGET_DX=${DX_M:-200}
+case "$HICAR_TARGET_DX" in 50|100|200|250) ;; *) exit 2;; esac
+export SLEVE_RADIUS_CELLS=$((1000/HICAR_TARGET_DX))
+work=$s/gaudergrat_2022_v1/${extent}km_${HICAR_TARGET_DX}m
 export STATIC_DIR=$work/static TMPDIR=$work/tmp/$SLURM_JOB_ID
 mkdir -p "$STATIC_DIR" "$TMPDIR" "$work/forcing"
 cd "$work"
@@ -42,7 +45,7 @@ if ! test -s "$BOUNDARY_TOPO"; then
   mv "$TMPDIR/hsurf.nc" "$BOUNDARY_TOPO"
   touch "$BOUNDARY_TOPO.ready"
 fi
-echo "{\"center_lat\":46.856781515,\"center_lon\":9.797038053,\"width_km\":$extent,\"height_km\":$extent,\"dx_m\":200,\"topography_blend_width_km\":8}" > "$TMPDIR/domain.json"
+echo "{\"center_lat\":46.856781515,\"center_lon\":9.797038053,\"width_km\":$extent,\"height_km\":$extent,\"dx_m\":$HICAR_TARGET_DX,\"topography_blend_width_km\":8}" > "$TMPDIR/domain.json"
 if test -e "$DOMAIN_CONFIG"; then cmp "$DOMAIN_CONFIG" "$TMPDIR/domain.json"; else mv "$TMPDIR/domain.json" "$DOMAIN_CONFIG"; fi
 export BASE_STATIC=$STATIC_DIR/domain_static_swiss_200m.nc
 if ! test -e "$BASE_STATIC.ready"; then bash "$jobs/prepare_static_domain.sh" --execute; fi

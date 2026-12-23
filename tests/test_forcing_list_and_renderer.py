@@ -34,14 +34,16 @@ def test_hicarprep_sparse_boundary_output_is_optional() -> None:
     assert args.boundary is None
 
 
-def static_file(path: Path, *, land_climatology: bool = False) -> None:
+def static_file(path: Path, *, land_climatology: bool = False, dx: int | None = None) -> None:
     with netCDF4.Dataset(path, "w") as dataset:
         dataset.createDimension("soil_layer", 4)
         dataset.createDimension("level", 80)
         dataset.createDimension("half_level", 81)
         dataset.createDimension("azimuth", 90)
-        dataset.createDimension("y", 1)
-        dataset.createDimension("x", 1)
+        for axis in ("y", "x"):
+            dataset.createDimension(axis, 3 if dx else 1)
+            if dx:
+                dataset.createVariable(axis, "f8", (axis,))[:] = [-dx, 0, dx]
         for name in ("lat", "lon", "topo", "landmask", "landuse", "swe", "snow_height"):
             dataset.createVariable(name, "f4", ("y", "x"))[:] = 0.0
         dataset.createVariable("soil_type_layer", "i2", ("soil_layer", "y", "x"))[:] = 6
@@ -552,3 +554,30 @@ def test_streaming_renderer_defers_only_the_planned_tail(tmp_path: Path) -> None
     Path(f"{forcing[2]}.ready").touch()
     checked = subprocess.run(command + ["--validate-forcing-only"], text=True, capture_output=True)
     assert checked.returncode == 0, checked.stderr
+
+def test_ridge_grid_physics_and_mismatch(tmp_path: Path) -> None:
+    pairs = [input_pair(tmp_path, hour) for hour in range(2)]
+    paths = tmp_path / "forcing.txt"
+    paths.write_text("".join(f'"{f}"\n' for f, _ in pairs))
+    output = tmp_path / "input.nml"
+    for dx in [250, 200, 100, 50]:
+        static = tmp_path / f"static-{dx}.nc"
+        static_file(static, dx=dx)
+        args = [
+            sys.executable, str(RENDERER), "--static-file", str(static),
+            "--forcing-file-list", str(paths),
+            "--start-date", "2020-01-01 00:00:00", "--end-date", "2020-01-01 01:00:00",
+            "--output-profile", "lidar", "--output-interval", "300",
+            "--output-dir", str(tmp_path / "out"), "--restart-dir", str(tmp_path / "restart"),
+            "--output", str(output), "--disable-relax-filters", "--target-dx", str(dx),
+        ]
+        result = subprocess.run(args, text=True, capture_output=True)
+        assert result.returncode == 0, result.stderr
+        nml = output.read_text()
+        assert f"dx = {dx}.0" in nml
+        assert f"terrain_smooth_windowsize = {1000 // dx}\n" in nml
+        assert "relax_filters = .False." in nml
+        assert "'u', 'v', 'w', 'z'" in nml
+        args[-1] = "50" if dx != 50 else "200"
+        result = subprocess.run(args, text=True, capture_output=True)
+        assert result.returncode != 0 and "spacing differs" in result.stderr

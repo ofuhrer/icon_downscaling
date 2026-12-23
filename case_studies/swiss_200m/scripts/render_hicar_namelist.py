@@ -142,6 +142,8 @@ def main() -> int:
         choices=("station", "evaluation", "wind_climatology", "lidar", "debug"),
         default="evaluation",
     )
+    parser.add_argument("--target-dx", type=int, choices=(50, 100, 200, 250), default=200)
+    parser.add_argument("--disable-relax-filters", action="store_true")
     parser.add_argument("--model-debug", action="store_true")
     parser.add_argument("--disable-sx", action="store_true")
     parser.add_argument("--sx-dmax", type=float, default=600.0)
@@ -218,6 +220,13 @@ def main() -> int:
         )
         if missing:
             raise SystemExit("runtime domain lacks selected land fields: " + ", ".join(missing))
+        for axis in ("x", "y"):
+            if axis in static.variables:
+                delta = np.diff(static[axis][:].astype("float64"))
+                if not delta.size or not np.allclose(delta, args.target_dx):
+                    raise SystemExit(f"runtime domain {axis} spacing differs from --target-dx")
+            elif args.target_dx != 200:
+                raise SystemExit(f"regional runtime domain lacks {axis} coordinates")
         soil = static["soil_type_layer"]
         if soil.ndim != 3 or soil.shape[0] != 4:
             raise SystemExit("soil_type_layer must contain four Noah-MP layers")
@@ -362,6 +371,9 @@ def main() -> int:
         "@START_DATE@": args.start_date,
         "@END_DATE@": args.end_date,
         "@NZ@": str(SELECTED_NZ),
+        "@GRID_SPACING@": str(float(args.target_dx)),
+        "@SMOOTH_RADIUS@": str(1000 // args.target_dx),
+        "@RELAX_FILTERS@": ".False." if args.disable_relax_filters else ".True.",
         "@LOWEST_LAYER_M@": str(SELECTED_LOWEST_LAYER_M),
         "@ADVECT_DENSITY@": ".True.",
         "@MODEL_DEBUG@": ".True." if args.model_debug else ".False.",

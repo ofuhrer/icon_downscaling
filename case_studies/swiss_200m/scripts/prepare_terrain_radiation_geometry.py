@@ -132,7 +132,7 @@ def boundary_values(values: np.ndarray) -> np.ndarray:
     return np.concatenate((values[0], values[-1], values[1:-1, 0], values[1:-1, -1]))
 
 
-def require_target_static(path: Path) -> dict:
+def require_target_static(path: Path, expected_dx: float = EXPECTED_DX_M) -> dict:
     with netCDF4.Dataset(path) as dataset:
         missing = sorted({"x", "y", "lat", "lon", "topo"} - set(dataset.variables))
         if missing:
@@ -144,8 +144,8 @@ def require_target_static(path: Path) -> dict:
             raise ValueError("base topo dimensions do not match y,x")
         dx = spacing(x, "x")
         dy = spacing(y, "y")
-        if not np.isclose(dx, EXPECTED_DX_M) or not np.isclose(dy, EXPECTED_DX_M):
-            raise ValueError(f"selected Swiss target must be 200 m, got dx={dx}, dy={dy}")
+        if not np.isclose(dx, expected_dx) or not np.isclose(dy, expected_dx):
+            raise ValueError(f"selected Swiss target must be {expected_dx:g} m, got dx={dx}, dy={dy}")
         if not np.all(np.isfinite(topo)):
             raise ValueError("base topo contains non-finite values")
         projection = getattr(dataset, "hicar_projection", "")
@@ -188,10 +188,11 @@ def prepare_extended_dem(
     driving_latitude_variable: str,
     driving_longitude_variable: str,
     max_edge_mismatch_m: float,
+    expected_dx: float = EXPECTED_DX_M,
 ) -> dict:
     from pyproj import CRS, Transformer  # noqa: PLC0415
 
-    target = require_target_static(base_static)
+    target = require_target_static(base_static, expected_dx)
     border = extension_cells(search_distance_km, target["dx_m"])
     x_ext = extended_axis(target["x"], border, target["dx_m"])
     y_ext = extended_axis(target["y"], border, target["dx_m"])
@@ -290,9 +291,10 @@ def validate_extended_dem_reuse(
     driving_topography: Path,
     search_distance_km: float,
     max_edge_mismatch_m: float,
+    expected_dx: float = EXPECTED_DX_M,
 ) -> dict:
     digest = require_ready(extended_dem)
-    target = require_target_static(base_static)
+    target = require_target_static(base_static, expected_dx)
     base_digest = sha256(base_static)
     driving_digest = sha256(driving_topography)
     with netCDF4.Dataset(extended_dem) as dataset:
@@ -305,7 +307,7 @@ def validate_extended_dem_reuse(
             raise ValueError("reused extended DEM was built from different driving terrain")
         if not np.isclose(float(dataset.search_distance_km), search_distance_km):
             raise ValueError("reused extended DEM has a different horizon search distance")
-        if float(dataset.actual_extension_km) < search_distance_km + EXPECTED_DX_M / 1000.0:
+        if float(dataset.actual_extension_km) < search_distance_km + expected_dx / 1000.0:
             raise ValueError("reused extended DEM lacks the complete outer mesh cell")
         if float(dataset.edge_mismatch_max_m) > max_edge_mismatch_m:
             raise ValueError("reused extended DEM exceeds the driving-terrain edge limit")
@@ -317,10 +319,10 @@ def validate_extended_dem_reuse(
             raise ValueError("reused extended DEM target shape differs from base static")
         x = np.asarray(dataset.variables["x"][:], dtype=np.float64)
         y = np.asarray(dataset.variables["y"][:], dtype=np.float64)
-        if not np.isclose(spacing(x, "reused extended x"), EXPECTED_DX_M) or not np.isclose(
-            spacing(y, "reused extended y"), EXPECTED_DX_M
+        if not np.isclose(spacing(x, "reused extended x"), expected_dx) or not np.isclose(
+            spacing(y, "reused extended y"), expected_dx
         ):
-            raise ValueError("reused extended DEM spacing is not 200 m")
+            raise ValueError(f"reused extended DEM spacing is not {expected_dx:g} m")
         if x_start < 1 or y_start < 1 or x_start + target_nx >= x.size or y_start + target_ny >= y.size:
             raise ValueError("reused extended DEM target slice lacks a terrain-mesh halo")
         target_slice = (
@@ -459,7 +461,8 @@ def run_horayzon_v121(
         horizon_path.unlink(missing_ok=True)
 
 
-def compute_geometry(extended_dem: Path, output: Path, egm2008_grid: Path) -> dict:
+def compute_geometry(extended_dem: Path, output: Path, egm2008_grid: Path,
+                     expected_dx: float = EXPECTED_DX_M) -> dict:
     try:
         import horayzon as hray  # noqa: PLC0415
     except ImportError as exc:
@@ -481,8 +484,8 @@ def compute_geometry(extended_dem: Path, output: Path, egm2008_grid: Path) -> di
         raise ValueError("extended DEM topo/lat/lon shapes differ")
     dx = spacing(x, "extended x")
     dy = spacing(y, "extended y")
-    if not np.isclose(dx, EXPECTED_DX_M) or not np.isclose(dy, EXPECTED_DX_M):
-        raise ValueError("extended DEM is not on the selected 200 m grid")
+    if not np.isclose(dx, expected_dx) or not np.isclose(dy, expected_dx):
+        raise ValueError(f"extended DEM is not on the selected {expected_dx:g} m grid")
 
     # HORAYZON's curved-grid examples use north-to-south row order.  The HICAR
     # static is south-to-north, so compute flipped and restore HICAR order on
@@ -772,6 +775,7 @@ def merge_static(base_static: Path, geometry: Path, output: Path) -> dict:
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--expected-dx", type=int, choices=(50, 100, 200, 250), default=200)
     parser.add_argument("--base-static", required=True, type=Path)
     parser.add_argument("--driving-topography", required=True, type=Path)
     parser.add_argument("--extended-dem", required=True, type=Path)
@@ -804,6 +808,7 @@ def main() -> int:
                 args.driving_topography,
                 args.search_distance_km,
                 args.max_edge_mismatch_m,
+                args.expected_dx,
             )
         else:
             extended = prepare_extended_dem(
@@ -815,11 +820,12 @@ def main() -> int:
                 args.driving_latitude_variable,
                 args.driving_longitude_variable,
                 args.max_edge_mismatch_m,
+                args.expected_dx,
             )
         if args.geometry.is_file() and Path(f"{args.geometry}.ready").is_file():
             geometry = validate_geometry_reuse(args.geometry, args.extended_dem)
         else:
-            geometry = compute_geometry(args.extended_dem, args.geometry, args.egm2008_grid)
+            geometry = compute_geometry(args.extended_dem, args.geometry, args.egm2008_grid, args.expected_dx)
         final_static = merge_static(args.base_static, args.geometry, args.output_static)
     except ValueError as exc:
         raise SystemExit(str(exc)) from exc

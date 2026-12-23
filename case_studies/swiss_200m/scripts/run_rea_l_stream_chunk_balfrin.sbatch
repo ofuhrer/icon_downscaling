@@ -48,7 +48,10 @@ model_debug=${HICAR_MODEL_DEBUG:-0}
 disable_sx=${HICAR_DISABLE_SX:-0}
 sx_dmax=${HICAR_SX_DMAX:-600.0}
 output_deflate_level=${HICAR_OUTPUT_DEFLATE_LEVEL:-0}
-sensitivity_args=()
+sensitivity_args=(--target-dx "${HICAR_TARGET_DX:-200}")
+if [[ ${HICAR_DISABLE_RELAX_FILTERS:-0} == 1 ]]; then
+  sensitivity_args+=(--disable-relax-filters)
+fi
 if [[ ${HICAR_RRTMGP_DIAGNOSE_PRESSURE:-0} == 1 ]]; then
   sensitivity_args+=(--rrtmgp-diagnose-pressure)
 fi
