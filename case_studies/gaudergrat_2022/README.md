@@ -42,4 +42,31 @@ Spatial diagnostics use the 300° LV95 central ray at the DEM crest near 2779824
 
 ## Regional pilot
 
-Use the Balfrin project environment. After the live group check submit prepare.sbatch on pp-short with EXTENT_KM=32 and END_HOUR=2. After successful preparation use simulate.sbatch on short with the same settings. Each snapshot requires REPO_ROOT set to its immutable coordinator directory. The 200 m resolution is currently fixed for extent tests. The release runtime hash is checked on the allocated GPU node. Separate attempts preserve original output. Use the job-specific tmp directory for per-hour logs. PARALLEL_HOURS defaults to one and requires four allocated CPUs per concurrent hour.
+Use the Balfrin project environment. After checking the live group for each submission, run prepare.sbatch on pp-short or pp-long with EXTENT_KM=32, DX_M=200 and END_HOUR=2. After successful preparation use simulate.sbatch on short with the same settings. Each snapshot requires REPO_ROOT set to its immutable coordinator directory. The extent tests use 200 m. Supported DX_M values are 250, 200, 100 and 50, with a 1 km SLEVE radius. The release runtime hash is checked on the allocated GPU node. Separate attempts preserve original output. Use the job-specific tmp directory for per-hour logs. PARALLEL_HOURS defaults to one and requires four allocated CPUs per concurrent hour.
+
+Set END_HOUR=21 for 2 May, changing only EXTENT_KM for the larger cases. For the earlier start set START_DAY=01 and END_HOUR=45 after the 2 May static grid exists. To isolate the edge filter, export HICAR_DISABLE_RELAX_FILTERS=1 for simulation only. Run compact.sbatch on pp-long with the same extent, spacing and start day, and RUN_ID set to the completed simulation job. Only use a validated core-RUN_ID-JOB_ID.npz with its ready marker. See [case manifest](pilot.md) for specific runs.
+
+## From prepared runs to matched profiles
+
+Work with the local MLWind subsets from above and the compact NPZ files in a private directory. RAW contains RHE.zip, RHI.zip and gg.tif, the 2 m bare-earth tile. SCANS is the frozen paired catalogue. OUT contains episodes.csv from ml_report.py. Use a Python environment with numpy, scipy, pandas, matplotlib, Pillow, netCDF4 and pyproj.
+
+```bash
+set -e
+"$PY" "$study/gates.py" "$RAW" "$SCANS" gates.csv.gz
+for pair in D32=6010908-6010945 D32NoFilter=6010949-6010950; do
+    name=${pair%=*}
+    core=core-${pair#*=}.npz
+    "$PY" "$study/beam.py" "$core" gates.csv.gz "$name"
+    "$PY" "$study/verify.py" "$OUT/episodes.csv" "$OUT/$name" "$name"
+    "$PY" "$study/quality.py" "$name-rays.csv.gz" "$OUT/episodes.csv" "$OUT/$name/quality.csv"
+    "$PY" "$study/contrasts.py" "$OUT/$name"
+    "$PY" "$study/compare_plot.py" "$OUT/$name" "$name" "HICAR   /   $name"
+done
+"$PY" "$study/surface_plot.py" core-6010908-6010945.npz mlwind-200.npz "$OUT/D32/speed.png"
+"$PY" "$study/terrain_plot.py" terrain-6010956.npz core-6010908-6010945.npz "$OUT/domain.png"
+"$PY" "$study/verify.py" "$OUT/episodes.csv" "$OUT/relaxation" D32 D32NoFilter
+"$PY" "$study/contrasts.py" "$OUT/relaxation"
+"$PY" "$study/extents.py" "$OUT/relaxation/interior.csv" core-6010908-6010945.npz core-6010949-6010950.npz
+```
+
+Run verify.py with all relevant prefixes together to enforce a common gate set. A single archive timestamp applies to each scan. The model projection uses the actual archived sample locations, destaggered horizontal components and physical vertical velocity. It interpolates over the local projected grid and time, then brackets the elevation using interpolated mass-level heights. It rejects vertical extrapolation. The clearance and common_height rows share a validity mask. Shift −1 interprets the archive labels as UTC+1. The 250 m test uses overlapping along-beam windows, distinct from averaging a map over a 250 m cell. For the reference and elevated RHI section the range origin is the catalogue's nominal 800 m crest. Report hour omission as sample sensitivity, without claiming independent replicates.
