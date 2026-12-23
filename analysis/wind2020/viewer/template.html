@@ -1,0 +1,464 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><meta name="robots" content="noindex,nofollow" /><title>
+    Swiss wind atlas · 2020
+  </title>
+  <link rel="icon" href="data:," />
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      font:
+        15px/1.5 "Helvetica Neue",
+        Arial,
+        sans-serif;
+      background: #f5f6f4;
+      color: #152b37;
+      margin: 0;
+    }
+    main {
+      max-width: 1800px;
+      margin: auto;
+      padding: 3.1vw 3vw;
+    }
+    header,
+    .row,
+    .toolbar,
+    .group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    header,
+    .row {
+      justify-content: space-between;
+    }
+    header {
+      border-top: 3px solid #163741;
+      padding-top: 16px;
+    }
+    h1,
+    h2,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font-size: clamp(26px, 3vw, 49px);
+      letter-spacing: -0.045em;
+      font-weight: 550;
+    }
+    h2 {
+      font-size: 21px;
+      letter-spacing: -0.03em;
+    }
+    .kicker {
+      font-weight: 650;
+      letter-spacing: 0.13em;
+      font-size: 11px;
+      color: #096661;
+    }
+    p {
+      color: #49606a;
+    }
+    .toolbar {
+      margin: 24px 0 12px;
+      justify-content: space-between;
+    }
+    button,
+    select {
+      border-radius: 5px;
+      border: 1px solid #c1cece;
+      background: white;
+      padding: 9px 12px;
+      color: #193946;
+      font: inherit;
+      cursor: pointer;
+    }
+    label {
+      font-size: 12px;
+      font-weight: 650;
+    }
+    button:hover,
+    select:hover {
+      border-color: #13827d;
+    }
+    button {
+      min-width: 40px;
+    }
+    .maps {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+    article {
+      min-width: 0;
+      background: #fff;
+      border: 1px solid #dae1df;
+      border-radius: 7px;
+      overflow: hidden;
+    }
+    article .row {
+      padding: 16px 15px 0;
+    }
+    output {
+      font-variant-numeric: tabular-nums;
+      font-weight: 650;
+      font-size: 19px;
+      color: #096661;
+    }
+    article small {
+      padding: 0 15px;
+      display: block;
+      color: #59707c;
+    }
+    canvas {
+      width: 100%;
+      aspect-ratio: 1.39;
+      display: block;
+      touch-action: none;
+      cursor: crosshair;
+      margin: 9px 0;
+    }
+    .scale {
+      padding: 12px 15px;
+      color: #3a5461;
+      font-size: 13px;
+    }
+    .legend {
+      width: min(460px, 100%);
+    }
+    #gradient {
+      height: 10px;
+      border-radius: 2px;
+      background: linear-gradient(
+        90deg,
+        #eff5ee,
+        #b4e1cd,
+        #56bdb8,
+        #1e809d,
+        #33487d,
+        #54275e,
+        #260c34
+      );
+    }
+    .ticks {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 3px;
+    }
+    #hint {
+      font-size: 13px;
+      margin: 14px 0;
+    }
+    footer {
+      border-top: 1px solid #cbd5d5;
+      margin-top: 18px;
+      padding-top: 15px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4vw;
+      font-size: 14px;
+    }
+    strong {
+      color: #173542;
+    }
+    #status {
+      font-variant-numeric: tabular-nums;
+    }
+    .tag {
+      color: #fff;
+      background: #123a46;
+      border: 0;
+    }
+    @media (max-width: 850px) {
+      .maps,
+      footer {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      article .row {
+        padding-top: 10px;
+      }
+      canvas {
+        margin: 0;
+      }
+      .group {
+        gap: 6px;
+      }
+      main {
+        padding: 18px 12px;
+      }
+      select {
+        max-width: 100%;
+      }
+      .scale {
+        padding: 4px 0;
+      }
+      .toolbar {
+        margin-top: 16px;
+      }
+      footer {
+        padding-bottom: 20px;
+      }
+    }
+
+    .controls {
+      display: flex;
+      gap: 16px;
+      align-items: center;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+    .toolbar {
+      margin-bottom: 12px;
+    }
+    .stats {
+      border-top: 1px solid #e5ecea;
+      padding: 11px 14px 14px;
+      font-variant-numeric: tabular-nums;
+    }
+    .summary {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      color: #55717a;
+      font-size: 12px;
+      gap: 5px;
+    }
+    .summary span:first-child {
+      font-weight: 600;
+      color: #315762;
+    }
+    dl {
+      display: flex;
+      justify-content: space-between;
+      gap: 4px;
+      margin: 8px 0 0;
+    }
+    dt {
+      color: #526c76;
+      font-size: 12px;
+    }
+    dd {
+      margin: 0;
+      font-size: clamp(14px, 1.2vw, 19px);
+      font-weight: 550;
+      letter-spacing: -0.025em;
+    }
+    .legend {
+      width: min(520px, 100%);
+    }
+    .ticks {
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+    }
+    #gradient {
+      height: 13px;
+    }
+    #progress {
+      font-size: 13px;
+      color: #126662;
+    }
+    #progress:empty {
+      display: none;
+    }
+    canvas {
+      cursor: crosshair;
+    }
+    button:hover {
+      cursor: pointer;
+    }
+    #retry[hidden] {
+      display: none;
+    }
+    @media (max-width: 1060px) and (min-width: 851px) {
+      .stats {
+        padding: 9px 6px;
+      }
+      dd {
+        font-size: 13px;
+      }
+      dt,
+      .summary {
+        font-size: 11px;
+      }
+    }
+    @media (max-width: 850px) {
+      .controls {
+        gap: 10px;
+      }
+      .stats {
+        padding: 10px 12px;
+      }
+      .scale {
+        margin-top: 12px;
+      }
+      dd {
+        font-size: 16px;
+      }
+      .group {
+        max-width: 100%;
+      }
+      .controls .group {
+        justify-content: space-between;
+        width: 100%;
+      }
+      .toolbar .group {
+        width: 100%;
+      }
+      #place {
+        flex: 1;
+      }
+      #metric {
+        max-width: 100%;
+      }
+      .row.scale {
+        gap: 8px;
+      }
+    }
+    @media (max-width: 365px) {
+      dd {
+        font-size: 14px;
+      }
+      .stats {
+        padding: 8px;
+      }
+      .group label {
+        font-size: 12px;
+      }
+      button,
+      select {
+        font-size: 14px;
+      }
+    }
+  </style>
+  <main>
+    <header>
+      <div>
+        <div class="kicker">
+          SWITZERLAND &nbsp; / &nbsp; 2020 &nbsp; / &nbsp; 10 M AGL
+        </div>
+        <h1>Wind across the Alps</h1>
+      </div>
+      <p>
+        8,784 hourly winds · 366 UTC days<br />Swiss national boundary · LV95
+      </p>
+    </header>
+    <div class="toolbar">
+      <div class="group">
+        <label for="metric">Indicator</label
+        ><select id="metric">
+          <option>Annual mean speed</option>
+          <option>95th percentile of hourly speed</option>
+          <option>Maximum hourly mean speed</option>
+          <option>Mean daily maximum speed</option>
+          <option>Hours below 12 km/h</option>
+          <option>Hours from 12 to 90 km/h</option>
+          <option>Hours from 50 to 90 km/h</option>
+          <option>Hours above 90 km/h</option>
+        </select>
+      </div>
+      <div class="group">
+        <select id="place" aria-label="Map location">
+          <option>Switzerland</option>
+          <option>February peak</option>
+          <option>Rhine valley</option>
+          <option>Jura</option>
+          <option>Gotthard</option>
+          <option>Lake Geneva</option></select
+        ><button id="minus" aria-label="Zoom out">−</button
+        ><button id="plus" aria-label="Zoom in">+</button
+        ><button id="reset" class="tag">Reset</button>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="group">
+        <label for="palette">Colour map</label
+        ><select id="palette">
+          <option value="alpine">Alpine · original</option>
+          <option value="viridis">Viridis</option>
+          <option value="cividis">Cividis</option>
+          <option value="inferno">Inferno</option>
+          <option value="turbo">Turbo</option>
+          <option value="bands">10 distinct bands</option>
+        </select>
+      </div>
+      <div class="group">
+        <label for="stretch">Shared scale</label
+        ><select id="stretch">
+          <option value="standard">Standard</option>
+          <option value="full">View min to max</option>
+          <option value="detail">Local contrast · P2–P98</option>
+          <option value="upper">High values · P90–max</option>
+        </select>
+      </div>
+      <span role="status" id="progress"></span
+      ><button hidden id="retry">Retry</button>
+    </div>
+    <div class="maps">
+      <article>
+        <div class="row">
+          <h2>HICAR</h2>
+          <output>…</output>
+        </div>
+        <small>200 m · Dynamical downscaling</small
+        ><canvas aria-label="HICAR"></canvas>
+        <div class="stats"></div>
+      </article>
+      <article>
+        <div class="row">
+          <h2>MLWind</h2>
+          <output>…</output>
+        </div>
+        <small>250 m · All-station estimate</small
+        ><canvas aria-label="MLWind"></canvas>
+        <div class="stats"></div>
+      </article>
+      <article>
+        <div class="row">
+          <h2>REA-L</h2>
+          <output>…</output>
+        </div>
+        <small>~1 km · Regridded to 250 m</small
+        ><canvas aria-label="REA-L"></canvas>
+        <div class="stats"></div>
+      </article>
+    </div>
+    <div class="row scale">
+      <div class="legend">
+        <div id="gradient"></div>
+        <div id="ticks" class="ticks"></div>
+      </div>
+      <div id="status">Loading annual grids…</div>
+    </div>
+    <p id="hint">
+      Move over a map to read the same location in all three fields. Scroll to
+      zoom, drag to pan or use the location menu. All maps share one scale.
+      Colours saturate at its limits. View statistics use every valid grid cell
+      centred in the window, rounded to 0.01 before calculation.
+    </p>
+    <footer>
+      <p>
+        <strong>Reading the maps</strong><br />Each panel samples its source
+        grid at the pointer. HICAR and MLWind retain their original cell sizes.
+        REA-L carries the spatial detail of the parent analysis. White indicates
+        cells outside the Swiss mask. For a closer look, select the February
+        peak and maximum hourly speed.
+      </p>
+      <p>
+        <strong>Research comparison · 2020</strong><br />MLWind uses concurrent
+        station observations. These annual indicators are experimental and are
+        not official climatological normals. Speeds are hourly means. No map
+        shows gusts. Strong Alpine reversals in HICAR require further
+        investigation.
+      </p>
+    </footer>
+  </main>
+  <script>
+    VIEWER_SCRIPT;
+  </script>
+</html>
