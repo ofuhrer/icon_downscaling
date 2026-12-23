@@ -63,6 +63,8 @@ for pair in D32=6010908-6010945 D32NoFilter=6010949-6010950; do
     "$PY" "$study/compare_plot.py" "$OUT/$name" "$name" "HICAR   /   $name"
 done
 "$PY" "$study/surface_plot.py" core-6010908-6010945.npz mlwind-200.npz "$OUT/D32/speed.png"
+"$PY" "$study/surfaces.py" core-6010908-6010945.npz mlwind-200.npz "$OUT/episodes.csv" "$OUT/D32/surface.csv" D32
+"$PY" "$study/support_plot.py" "$OUT/D32/surface.csv" "$OUT/D32/support.png"
 "$PY" "$study/terrain_plot.py" terrain-6010956.npz core-6010908-6010945.npz "$OUT/domain.png"
 "$PY" "$study/verify.py" "$OUT/episodes.csv" "$OUT/relaxation" D32 D32NoFilter
 "$PY" "$study/contrasts.py" "$OUT/relaxation"
@@ -70,3 +72,5 @@ done
 ```
 
 Run verify.py with all relevant prefixes together to enforce a common gate set. A single archive timestamp applies to each scan. The model projection uses the actual archived sample locations, destaggered horizontal components and physical vertical velocity. It interpolates over the local projected grid and time, then brackets the elevation using interpolated mass-level heights. It rejects vertical extrapolation. The clearance and common_height rows share a validity mask. Shift −1 interprets the archive labels as UTC+1. The 250 m test uses overlapping along-beam windows, distinct from averaging a map over a 250 m cell. For the reference and elevated RHI section the range origin is the catalogue's nominal 800 m crest. Report hour omission as sample sensitivity, without claiming independent replicates.
+
+For scalar profiles use the same 300° LV95 line for both models, sampled at 1 m midpoints and reduced to seven 90 m segments. Average each ending hour once per direction. The common 250 m LV95 footprints are evaluated by 1.25 m midpoint quadrature on the native cells. The quadrature_max column gives the largest difference from a 2.5 m check on that line. Width is a geometric diagnostic. Very small excesses, edge peaks and widths below the native cell size are not reliable measures of a resolved acceleration zone.
