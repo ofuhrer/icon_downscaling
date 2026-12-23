@@ -1,0 +1,15 @@
+# Gaudergrat, 1–9 May 2022
+
+## Prospective comparison
+
+The first test is a two-hour cold start on 2 May at 00 UTC. It qualifies the pipeline only. The primary windows cover 2 May 12–21 and 3 May 08–17 UTC, with a paired clock test (file times read as UTC and as UTC+1). Retain both, without optimising the offset against either model. Use [Gaudergrat scans](https://doi.org/10.16904/envidat.481) and [IMIS](https://doi.org/10.16904/envidat.406) from [WSL Institute for Snow and Avalanche Research SLF](https://www.slf.ch/) (IMIS CC BY 4.0). See ../../analysis/wind2020/ridge/gaudergrat.py for observation selection. Check PAR2 and WFJ2 sensor heights, completeness and predictor overlap before direct surface scoring.
+
+Freeze events from observations. Use the complete lower crossings with absolute upper radial reference ≥1 m/s in the existing scan catalogue. Orient by that observed sign and preserve each beam time, elevation, range and position. Flag sign changes separately. Evaluate the two signs separately, using the same valid gates across runs. Compare projected 3D HICAR winds only with radial observations. Compare scalar hourly speed only with compatible station data. Show full-network and withheld MLWind separately. The 250 m delivered WmeanH serves as a reproduction check. Finer MLWind grids require fresh inference.
+
+Use 90 m bins centred at −270 through +270 m relative to the surveyed crest. Score signed radial error, absolute error, peak displacement, crest minus approach (−270 m), crest minus lee (+270 m), and contiguous half-excess width relative to the two outer bins. Censor widths lacking two crossings, and exclude nonpositive excess from width. Report reversal and recovery only within observed support. Retain native profiles and common 250 m footprints where adequately sampled. Repeat with ±45 m registration perturbations, report day and event counts and leave-one-day-out ranges. Two days cannot establish climatological skill.
+
+## Extent and resolution
+
+Test 32, 48 and 64 km squares at 200 m centred on LV95 2779824, 1192219. Fixed 8 km cosine boundary blend leaves respective 16, 32 and 48 km interiors. Inspect the Davos and Prättigau approaches, passes and drainage paths. Compare the same central 8 km square and the crest profiles over 2 May afternoon. Use the largest extent as a sensitivity reference. Select the smallest extent whose changes from both larger domains (where applicable) are below observation uncertainty and smaller than the resolution effect. If unresolved, report sensitivity and retain the larger extent subject to measured cost. Test preceding-day initialisation and changed forcing relaxation separately. A wider domain alone cannot restore missing transient dynamics.
+
+Use the same REA-L forcing, land sources, vertical levels, physical terrain filter scale and wind options across 250, 200, 100 and 50 m. Retest stability, output volume and cost before extending the finest mesh. Collect Slurm elapsed time, nodes, MaxRSS by step, GPU memory where available and bytes. Preserve source commits with runs.
