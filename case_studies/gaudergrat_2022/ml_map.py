@@ -23,12 +23,12 @@ def indices(coords, targets):
     return index
 
 
-def targets(dx, c):
+def targets(dx, c, phase):
     x, y = np.meshgrid(np.arange(2778000, 2782000, dx) + dx / 2,
                        np.arange(1190000, 1194000, dx) + dx / 2)
     near = np.hypot(c["x"] - 2779824, c["y"] - 1192219) < 15000
     def cells(a, k):
-        return np.r_[a.ravel(), (c[k][near] // dx + .5) * dx]
+        return np.r_[a.ravel(), ((c[k][near] - phase) // dx + .5) * dx] + phase
     return cells(x, "x"), cells(y, "y"), near
 
 
@@ -65,7 +65,7 @@ def predictors(names, g, r, x, y, dx, h):
     return torch.from_numpy(result), g["delivered"][h[:, None], j, i]
 
 
-def run(folder, dx, pilot):
+def run(folder, dx, pilot, phase):
     start = time.monotonic()
     torch.set_num_threads(4)
     torch.manual_seed(123)
@@ -84,7 +84,7 @@ def run(folder, dx, pilot):
     c, g, r = (dict(np.load(k + ".npz")) for k in ("context", "grid", "terrain"))
     assert np.array_equal(c["t"], g["t"])
     h = np.array([14, 17, 36]) if pilot else np.arange(48)
-    x, y, near = targets(dx, c)
+    x, y, near = targets(dx, c, phase)
     xt, delivered = predictors(names, g, r, x, y, dx, h)
     xt = scaler.transform(xt)
     xc = torch.from_numpy(np.stack([np.broadcast_to(c[k], c["obs"].shape)[h]
@@ -121,7 +121,8 @@ def run(folder, dx, pilot):
             if not np.isfinite(delta).all() or abs(delta).mean() > .1:
                 raise ValueError("Investigate baseline before extending")
     out["total_seconds"] = time.monotonic() - start
-    path = Path(f"mlwind-{dx}" + ("-pilot" if pilot else "") + ".npz")
+    suffix = f"-phase{phase:+d}" if phase else ""
+    path = Path(f"mlwind-{dx}{suffix}" + ("-pilot" if pilot else "") + ".npz")
     tmp = path.with_suffix(".partial.npz")
     np.savez(tmp, **out)
     with np.load(tmp) as check:
@@ -135,5 +136,8 @@ if __name__ == "__main__":
     parser.add_argument("model", type=Path)
     parser.add_argument("dx", type=int, choices=[250, 200, 100, 50])
     parser.add_argument("--pilot", action="store_true")
+    parser.add_argument("--phase", type=int, choices=[-25, 0, 25], default=0)
     args = parser.parse_args()
-    run(args.model, args.dx, args.pilot)
+    if args.phase and args.dx == 250:
+        parser.error("Keep the delivered 250 m reference grid fixed")
+    run(args.model, args.dx, args.pilot, args.phase)
