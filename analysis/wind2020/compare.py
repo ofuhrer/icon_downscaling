@@ -95,7 +95,14 @@ def compare(out):
     p = np.load("annual-prod.npz")["pred"]
     h = np.load("annualH.npz")["station"][:, 0]
     scores = []
-    for net, sites in [("SMN", a["smn"]), ("SPN", a["spn"])]:
+    frequent = np.isin(a["ids"], ["CHA", "COV", "PIL"])
+    for net, sites in [
+        ("SMN", a["smn"]),
+        ("SPN", a["spn"]),
+        ("SMN without CHA COV PIL", a["smn"].astype(bool) & ~frequent),
+        ("CHA COV PIL", frequent),
+        ("SMN without CHA", a["smn"].astype(bool) & (a["ids"] != "CHA")),
+    ]:
         ok = np.isfinite(y) & sites.astype(bool)
         for name, field in [
             ("HICAR", h),
