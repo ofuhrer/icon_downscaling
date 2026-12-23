@@ -74,3 +74,17 @@ done
 Run verify.py with all relevant prefixes together to enforce a common gate set. A single archive timestamp applies to each scan. The model projection uses the actual archived sample locations, destaggered horizontal components and physical vertical velocity. It interpolates over the local projected grid and time, then brackets the elevation using interpolated mass-level heights. It rejects vertical extrapolation. The clearance and common_height rows share a validity mask. Shift −1 interprets the archive labels as UTC+1. The 250 m test uses overlapping along-beam windows, distinct from averaging a map over a 250 m cell. For the reference and elevated RHI section the range origin is the catalogue's nominal 800 m crest. Report hour omission as sample sensitivity, without claiming independent replicates.
 
 For scalar profiles use the same 300° LV95 line for both models, sampled at 1 m midpoints and reduced to seven 90 m segments. Average each ending hour once per direction. The common 250 m LV95 footprints are evaluated by 1.25 m midpoint quadrature on the native cells. The quadrature_max column gives the largest difference from a 2.5 m check on that line. Width is a geometric diagnostic. Very small excesses, edge peaks and widths below the native cell size are not reliable measures of a resolved acceleration zone.
+
+## Extent comparison
+
+Run beam.py on the 48 and 64 km cores as above, assigning D48 and D64. On the private analysis machine use the following commands.
+
+```bash
+cores=(core-6010908-6010945.npz core-6011005-6011008.npz core-6011017-6011020.npz)
+"$PY" "$study/verify.py" "$OUT/episodes.csv" "$OUT/domains" D32 D48 D64
+"$PY" "$study/contrasts.py" "$OUT/domains"
+"$PY" "$study/extents.py" "$OUT/domains/interior.csv" "${cores[@]}"
+"$PY" "$study/domain_plot.py" "$OUT/domains" "${cores[@]}"
+```
+
+For cost measurement submit costs.sbatch on a live-checked pp-long partition, passing completed GPU job IDs as separate positional arguments. Its CSV uses the allocation duration, the model timer, the highest step MaxRSS per task, the largest sampled GPU memory on the first node, and output and restart bytes. It checks the completion manifest and logged conservation residuals. The preparation and extraction allocations are separate.

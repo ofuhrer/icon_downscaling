@@ -27,14 +27,19 @@ All rows use the release commit and 200 m physics above unless indicated. The su
 |---|---|---|---|---|
 | 32 km, 00–21 UTC | 6010907 | 6010908 | 6010945 at b2464c4 | Verified, 253 times |
 | 32 km, inner edge filter disabled | same | 6010949 | 6010950 at 82d00ac | Verified, 253 times |
-| 48 km | 6010913 | 6011005 | 6011008 at 8d3b2ff | Requires completed segment and core |
+| 48 km | 6010913 | 6011005 | 6011008 at 8d3b2ff | Verified, 253 times |
 | 64 km | 6010934 | 6011017 | 6011020 at 8d3b2ff | Requires completed segment and core |
-| 32 km, 1 May 00 UTC start | 6010951 | pending | pending | Shared static directory, new land initialisation |
-| 32 km, 250 m, two hours | 6011027 at 4e64589 | 6011037 | 6011038 | Qualification only |
+| 32 km, 1 May 00 UTC start | 6010951 | 6011043 at 4e64589 | 6011044 at 4e64589 | Shared static directory, new land initialisation |
+| 32 km, 250 m, two hours | 6011027 at 4e64589 | 6011037 | 6011038 | Verified, qualification only |
+| 32 km, 100 m, two hours | 6011040 at 4e64589 | 6011041 | 6011042 | Qualification only |
 
 The standard 32 km preparation extended the two-hour case in 655 s with four concurrent records, peak RSS 27794620 KiB. The GPU pair occupied one four-GPU node for 202 and 199 s (0.0561 and 0.0553 node-hours). Model timers were 164.71 and 165.21 s, peak task RSS 1797244 and 1801880 KiB, peak sampled single GPU 12669 MiB. Each produced 6678978942 bytes of fields and 302953262 bytes of restart. Validation reported no warnings. Maximum relative_Bq across 22 checks was 1.3745e-5. Audit 6011016.
 
 The lower 12 SE crossings give observed crest minus lee +0.575 m/s and standard HICAR −0.125 m/s (−0.080 under the alternate clock). Omitting each of seven clock hours in turn leaves model minus observed deficit between −0.803 and −0.474 m/s for shift zero. Disabling the seven-cell filter kept the prescribed halos and changed the lower profile bins by at most 0.000155 m/s. Over the 8 km interior, 109 times, the mean absolute 10 m speed change was 0.000895 m/s. This test concerns the edge filter alone. The standard domains share unblended centre elevation, with differences below 0.88 m throughout the central 8 km relative to the 32 km case.
+
+The 48 km square required 1295 s of preparation and 280 s of GPU allocation, with 23791 MiB sampled on one device. The mean absolute difference from the 32 km case was 0.00924 m/s in central 8 km surface speed, 0.00680 m/s in the central 2 km, and 0.000749 m/s for the lower lidar profiles (shift zero). The paired deficit changed by only 0.00034 m/s. The 32 km native 10 m crest excess of 0.0035 m/s for HICAR and 0.1254 for withheld MLWind becomes 0.0373 versus 0.0892 on shared 250 m squares. Surface analysis at fd8bb25. This test does not rank the models.
+
+The 250 m pilot used the same 1 km SLEVE radius (4 cells), 500 m smoothing, Sx 600 m and TPI 4 km. Preparation used 12 CPU cores for 283 s with peak RSS 7274720 KiB. The GPU allocation was 47 s for 25 times (29.283 s model timer), peak task RSS 1441416 KiB, sampled GPU 9295 MiB. The output and restart were 430052748 and 195285104 bytes. Three conservation checks passed with maximum relative_Bq 1.0715e-5. The core held 28 levels on a 15 by 15 subset. Cost analysis at dae56f4, job 6011045.
 
 ## MLWind
 
