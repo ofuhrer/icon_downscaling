@@ -77,7 +77,7 @@ def window(run, reference, exact, subset, boundary=None):
             assert np.isfinite(delta).all()
             if restart and hour > restart and key in {"U_10M", "V_10M", "T_2M"}:
                 delta = delta[~rim]
-            total += len(v)
+            total += delta.size
             different += np.count_nonzero(delta)
             print(hour, key, np.count_nonzero(delta), delta.mean(), delta.max(), flush=True)
         if subset:

@@ -26,7 +26,7 @@ def head(fig, title, sub, labels):
     fig.text(.076, .889, sub, fontsize=11)
     lines = [Line2D([], [], color=COLORS[k], lw=2.5, ls=STYLES[k], label=NAMES[k]) for k in labels]
     fig.legend(handles=lines, loc="upper left", bbox_to_anchor=(.067, .875),
-               frameon=False, ncol=len(labels), columnspacing=1.35)
+               frameon=False, ncol=len(labels), columnspacing=1.1, fontsize=9.5)
 
 
 def line(ax, x, y, name):
@@ -74,11 +74,11 @@ def reversals(source, target):
 
 
 def beam_labels(df):
-    return [k for k in COLORS if k in df.columns and (k != "H100" or "R127" not in df)]
+    return [k for k in COLORS if k in df.columns]
 
 
 def note(labels):
-    return "* Weaker lateral relaxation (0.02 vs 0.075)   ·   " if "R127" in labels else ""
+    return "* Restart and weaker relaxation (0.02)   ·   " if "R127" in labels else ""
 
 
 def radial(source, target):
