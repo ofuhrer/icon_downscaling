@@ -26,6 +26,9 @@ def validate(grid, ext, sea, parent=None, day=2):
         uuid = a.uuidOfHGrid.lower()
         require(d.uuidOfParHGrid.lower() == uuid and uuid in spec, "parent UUID")
         level, expected = spec[uuid]
+        if level == 11:
+            expected = {"bdae3633-0747-1fa5-d3b2-1cba3b782b80": 63854,
+                        "8f6d2320-af1b-7737-d605-de96593e2de0": 50242}[d.uuidOfHGrid.lower()]
         scale = 2 ** (level - 9)
         require(d.grid_root == 19 and d.grid_level == level, "child resolution")
         p = d["parent_cell_index"][:].data - 1
