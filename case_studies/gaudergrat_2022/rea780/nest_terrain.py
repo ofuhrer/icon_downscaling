@@ -79,5 +79,44 @@ def plot(source, dem, target):
     fig.savefig(target, dpi=160)
 
 
+def clearance(source, rays, target):
+    """Compare model and DEM clearance at distinct valid RHE gates used for scoring."""
+    import pandas as pd
+    from pyproj import Transformer
+    from scipy.interpolate import LinearNDInterpolator
+
+    from gates import BINS, select
+
+    transform = Transformer.from_crs(4326, 2056, always_xy=True)
+    data = pd.read_csv(rays)
+    g = data.query("shift == 0 and mode == 'RHE' and valid and abs(offset) < 315")
+    assert g.accepted.all() and g.event.nunique() == 17
+    assert g.groupby("gate").event.nunique().eq(17).all()
+    g = g.drop_duplicates(["gate", "e", "n", "z", "terrain", "offset", "surface"]).copy()
+    assert g.gate.is_unique and not g.duplicated(["e", "n"]).any()
+    np.testing.assert_allclose(g.z, 2306)
+    g["DEM"] = g.terrain
+    with np.load(source) as grids:
+        for j in range(1, 5):
+            lon, lat, z = grids[f"d{j}"]
+            x, y = transform.transform(lon, lat)
+            g[f"D0{j}"] = LinearNDInterpolator(np.column_stack((x, y)), z)(g.e, g.n)
+    np.testing.assert_allclose(g.D03, g.surface, atol=1e-4, rtol=0)
+    rows = []
+    for mid in [None, *BINS]:
+        sub = g if mid is None else g[select(g, "RHE", mid)]
+        for key in ["DEM", "D01", "D02", "D03", "D04"]:
+            dz = sub[key] - sub.terrain
+            agl = sub.z - sub[key]
+            assert len(sub) and np.isfinite(agl).all()
+            rows.append(dict(offset_m="all" if mid is None else mid, surface=key, gates=len(sub),
+                             median_clearance_m=agl.median(), min_clearance_m=agl.min(),
+                             below_10m=int((agl < 10).sum()), median_absolute_error_m=dz.abs().median(),
+                             median_bias_m=dz.median()))
+    summary = pd.DataFrame(rows)
+    summary.to_csv(target, index=False)
+    print(summary[summary.offset_m.isin(["all", 0])].round(2).to_string(index=False))
+
+
 if __name__ == "__main__":
-    {"extract": extract, "plot": plot}[sys.argv[1]](*(Path(p) for p in sys.argv[2:]))
+    {"extract": extract, "plot": plot, "clearance": clearance}[sys.argv[1]](*(Path(p) for p in sys.argv[2:]))
