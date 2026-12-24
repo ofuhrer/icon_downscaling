@@ -49,7 +49,7 @@ def validate(grid, ext, sea):
                 require(v.shape == (2, len(p)) and np.ma.count_masked(v) == v.size, field)
 
 
-def namelist(dest, fixed_sst=False, standalone=False, single_block=False):
+def namelist(dest, fixed_sst=False, standalone=False, layout="multi"):
     data = (CONTROL / "icon.namelist").read_text().replace(str(CONTROL), str(dest))
 
     def change(key, value=None):
@@ -63,8 +63,8 @@ def namelist(dest, fixed_sst=False, standalone=False, single_block=False):
 
     # The REA-L build rejects adaptive nblocks_c for multiple domains.
     change("nblocks_c", "0")
-    # With 24 workers, pad each domain to one block for the shared SST buffers.
-    nproma = 50688 if single_block else 12288
+    # Pad both domains to one block per rank for the shared mode-6 SST buffers.
+    nproma = {"multi": 12288, "pad24": 50688, "pad12": 98304}[layout]
     change("nproma_sub", f"12288\n nproma = {nproma}")
     if fixed_sst:
         change("sstice_mode", "1")
@@ -103,7 +103,7 @@ def namelist(dest, fixed_sst=False, standalone=False, single_block=False):
 """
 
 
-def stage(dest, grid, ext, sea, fixed_sst=False, standalone=False, single_block=False):
+def stage(dest, grid, ext, sea, fixed_sst=False, standalone=False, layout="multi"):
     require(dest.parent == CASE and not dest.exists(), dest)
     require((CONTROL / "FINISHED").is_dir(), "control missing")
     validate(grid, ext, sea)
@@ -128,9 +128,9 @@ def stage(dest, grid, ext, sea, fixed_sst=False, standalone=False, single_block=
     (work / "icon_master.namelist").write_text(master.replace("2022-05-03T00:00:00Z",
                                                              "2022-05-02T02:00:00Z"))
     (work / "icon.env").write_bytes((CONTROL / "icon.env").read_bytes())
-    (work / "icon.namelist").write_text(namelist(dest, fixed_sst, standalone, single_block))
+    (work / "icon.namelist").write_text(namelist(dest, fixed_sst, standalone, layout))
     (work / "cycle").write_text("2022050200 120\n")
-    (work / "workers").write_text("24\n" if single_block else "12\n")
+    (work / "workers").write_text("24\n" if layout == "pad24" else "12\n")
     work.rename(dest)
     (dest / "PREPARED").touch(exist_ok=False)
     print(dest)
@@ -142,5 +142,14 @@ if __name__ == "__main__":
         parser.add_argument(name, type=lambda x: Path(x).resolve())
     parser.add_argument("--fixed-sst", action="store_true", help="hold initial SST constant (mode 1)")
     parser.add_argument("--standalone", action="store_true", help="same blocking, D01 only")
-    parser.add_argument("--single-block", action="store_true", help="pad both domains for 24 workers")
-    stage(**vars(parser.parse_args()))
+    layouts = parser.add_mutually_exclusive_group()
+    layouts.add_argument("--single-block", dest="layout", action="store_const", const="pad24",
+                         help="pad both domains for 24 workers")
+    layouts.add_argument("--original-layout", dest="layout", action="store_const", const="pad12",
+                         help="pad both domains for the original 12 workers")
+    args = parser.parse_args()
+    if args.layout is None:
+        if not args.fixed_sst and not args.standalone:
+            parser.error("choose --single-block or --original-layout for nested SST mode 6")
+        args.layout = "multi"
+    stage(**vars(args))
