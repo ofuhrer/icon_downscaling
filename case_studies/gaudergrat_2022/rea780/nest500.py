@@ -67,6 +67,9 @@ def namelist(dest):
                 "inwp_satad inwp_sso inwp_gwd inwp_surface latm_above_top ldetrain_conv_prec "
                 "dt_rad islope_rad").split():
         change(key)
+    # The REA-L build rejects adaptive nblocks_c for multiple domains.
+    change("nblocks_c", "0")
+    change("nproma_sub", "12288\n nproma = 12288")
     change("dynamics_grid_filename", f"'{GRID_NAME}', '{CHILD}'")
     change("dynamics_parent_grid_id", "0, 1")
     change("start_time", "0., 1800.")
