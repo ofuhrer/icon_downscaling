@@ -137,7 +137,8 @@ def namelist(dest, fixed_sst=False, standalone=False, layout="multi", d03=None, 
 
 
 def stage(dest, grid, ext, sea, fixed_sst=False, standalone=False, layout="multi", d03=None,
-          afternoon=False, d04=None, day=2, sea03=None, fine_dh=None, substeps=None, dt=10, relax=None):
+          afternoon=False, d04=None, day=2, sea03=None, fine_dh=None, substeps=None, dt=10, relax=None,
+          split=None):
     root = ROOT / "nest127" if d04 else ROOT / "nest255" if d03 else CASE
     control = ROOT / f"replay{day:02}"
     cycle = f"202205{day:02}00"
@@ -183,6 +184,11 @@ def stage(dest, grid, ext, sea, fixed_sst=False, standalone=False, layout="multi
     for var in ("sst", "sic"):
         link(control / "out" / (var + ".nc"), work / (var + "_" + GRID_NAME))
     master = (control / "icon_master.namelist").read_text()
+    if split is not None:
+        require(d04 and 90 < split < end*60 and 2*split > end*60, "single checkpoint")
+        require(master.count("&time_nml") == 1, "time namelist")
+        master = master.replace("&time_nml", f"&time_nml\n dt_restart = {split*60}.")
+        (work / "split").write_text(f"{split}\n")
     midnight = f"2022-05-{day+1:02}T00:00:00Z"
     require(master.count(midnight) == 1, "master end time")
     (work / "icon_master.namelist").write_text(
@@ -203,6 +209,7 @@ if __name__ == "__main__":
         parser.add_argument(name, type=lambda x: Path(x).resolve())
     parser.add_argument("--afternoon", action="store_true", help="run through the selected lidar window")
     parser.add_argument("--day", type=int, choices=(2, 3), default=2)
+    parser.add_argument("--split", type=int, help="stop for restart at this minute")
     parser.add_argument("--dt", type=int, choices=[6, 10], default=10, help="D01 physics step")
     parser.add_argument("--relax", type=float, choices=[0.02, 0.075], help="lateral nudging coefficient")
     parser.add_argument("--substeps", type=int, choices=[5, 7], help="dynamical substeps on all grids")

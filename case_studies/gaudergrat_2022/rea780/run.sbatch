@@ -19,7 +19,21 @@ workers=12
 if [[ -f workers ]]; then read -r workers < workers; fi
 [[ $workers == 12 || $workers == 24 ]]
 [[ $SLURM_JOB_NUM_NODES -eq $((workers / 4)) && $SLURM_NTASKS -eq $((workers + 3)) ]]
-mkdir RUNNING
+part=${2:-single}
+case "$part" in
+  single) test ! -f split; mkdir RUNNING ;;
+  first) test -f split; mkdir RUNNING ;;
+  resume)
+    test -f split && test -d CHECKPOINT || exit 1
+    mkdir RUNNING
+    for f in restart_atm_DOM0{1..4}.nc; do test -s "$f"; done
+    mv icon_master.namelist icon_master.first
+    sed -E 's/^( *lrestart += +)\.FALSE\./\1.TRUE./' icon_master.first > icon_master.namelist
+    grep -Eq '^ *lrestart += +\.TRUE\.' icon_master.namelist
+    mv icon.log icon.first
+    mv lhn.log lhn.first ;;
+  *) exit 2 ;;
+esac
 ulimit -s unlimited
 source ./icon.env
 export OMP_NUM_THREADS=1
@@ -27,6 +41,12 @@ export OMP_NUM_THREADS=1
 # The archived wrapper binds local ranks 0..3 to GPUs and rank 4 to CPU.
 srun --ntasks="$SLURM_NTASKS" --ntasks-per-node=5 --distribution=cyclic:block --cpu-bind=none \
     --kill-on-bad-exit=1 bash ./icon.sh ./icon >icon.log 2>&1
+if [[ $part == resume ]]; then
+  mv icon.log icon.second
+  mv lhn.log lhn.second
+  cat icon.first icon.second > icon.log
+  cat lhn.first lhn.second > lhn.log
+fi
 grep -q 'READ 1149 records.*lff' icon.log
 grep -q 'READ 2 records.*snow_ana_inc' icon.log
 if grep -qE 'average \|dPS/dt\| = *\*|CFL number exceeded|Maximum vertical CFL number .*\*' icon.log; then
@@ -35,6 +55,14 @@ if grep -qE 'average \|dPS/dt\| = *\*|CFL number exceeded|Maximum vertical CFL n
 fi
 test -s lhn.log
 test -s out/lffm00001000
+if [[ $part == first ]]; then
+  read -r t < split
+  printf -v tag '00%02d%02d00' "$((t/60))" "$((t%60))"
+  test -s "out/lffm$tag"
+  for f in restart_atm_DOM0{1..4}.nc; do test -s "$f"; done
+  mv RUNNING CHECKPOINT
+  exit 0
+fi
 if [[ "$minutes" == 120 ]]; then
   test -s out/lffm00020000
   if grep -q 'dom = 2' icon.namelist; then
