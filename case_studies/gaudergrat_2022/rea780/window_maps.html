@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gaudergrat · Wind across scales</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f3;color:#142e3a;font:14px/1.42 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+button,input,select{font:inherit;accent-color:#006960}button,select{background:#fff;color:inherit;cursor:pointer;border:1px solid #b7ccc6;border-radius:6px;padding:6px 9px}
+button:hover,select:hover,button:focus-visible{border-color:#006960;background:#e5f3ed}button:disabled{opacity:.45;cursor:default}
+main{margin:0 auto;padding:16px 22px 22px;max-width:min(1580px,max(1120px,calc(133vh + 54px)))}
+header,.line,.cap,.zoom,.play{display:flex;align-items:center;justify-content:space-between;gap:7px}
+header{margin-bottom:15px}h1{font-size:clamp(23px,2vw,31px);letter-spacing:-1px;margin:0;line-height:1.18}
+small{font-size:11px;letter-spacing:1.45px;color:#006860;font-weight:760}
+header .clock{color:#006860;font-size:18px;font-weight:690;text-align:right}#summary{font-size:12px;color:#50656f;text-align:right}
+section{display:grid;grid-template-columns:clamp(242px,21vw,280px) minmax(0,1fr);gap:22px}
+aside{font-size:13px;min-width:0}h2{font-size:11px;text-transform:uppercase;letter-spacing:1.1px;color:#47636b;margin:0 0 8px}
+.case{border:1px solid #cfdcd8;border-radius:9px;padding:8px 11px;background:#fff;margin-bottom:8px;cursor:pointer}
+.case.on{border-color:#00766d;background:#e4f2eb;box-shadow:inset 3px 0 #00766d}.case button{font-weight:750;border:0;padding:2px 0;font-size:14px;background:none}
+.case.on button,.case.on output{color:#006860}.case output{font-weight:700}
+input[type=range]{cursor:pointer;display:block;width:100%;margin:9px 0 1px;height:16px}
+.ticks{display:flex;justify-content:space-between;font-size:10.5px;color:#536f76}
+.play button{flex:1;padding:5px 6px;font-weight:640}.play #play{flex:2.6;background:#006860;color:white;border-color:#006860}
+#note{color:#37555e;font-size:12px;margin:9px 0;min-height:36px}#note strong{color:#153844}
+.group{padding:13px 0 8px;border-top:1px solid #cedad6}
+label.line{margin-bottom:7px;font-weight:570}select{max-width:68%;font-weight:480;font-size:12px;padding:5px}
+#ramp{height:11px;border-radius:3px;margin-top:10px}.ticks.r{font-size:11.5px;margin-top:3px;color:#2f515b}
+.zoom{margin:7px 0 9px}.zoom button{padding:5px 10px}.zoom button:nth-child(-n+2){font-weight:bold;font-size:16px;padding:3px 10px}
+.check{display:flex;flex-wrap:wrap;gap:6px 12px}.check label{display:flex;align-items:center;gap:4px;cursor:pointer}.check input{margin:0}
+#extent{font-weight:670;color:#006860}
+#grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;align-content:start}
+article{background:#fff;border-radius:8px;border:1px solid #d9e2de;overflow:hidden;min-width:0}
+.cap{padding:6px 8px;line-height:16px;font-weight:720;font-size:clamp(11px,.92vw,14px);gap:2px}.cap em{font-style:normal;color:#006860;font-weight:650;margin-left:4px}
+.cap b{font-size:11.5px;color:#285560;font-weight:600;white-space:nowrap}
+.layer{position:relative;aspect-ratio:1;background:#e2eae6;overflow:hidden}
+canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
+.pin{position:absolute;width:12px;height:12px;transform:translate(-50%,-50%);border-radius:50%;border:2px solid white;box-shadow:0 0 0 1px #102736, inset 0 0 0 1px #102736;display:none;pointer-events:none}
+.empty{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:18px;gap:6px;color:#4a656a;font-size:12px;background:#e8eeeb}
+.empty strong{font-size:14px;color:#264852}.empty[hidden]{display:none}
+.help,details,footer{font-size:12px;color:#4e676e}.help{margin:9px 0 0}.help strong{color:#006860}
+#status{padding:8px 0;font-size:12px;color:#486169}details{margin-top:13px;max-width:96ch}summary{cursor:pointer;font-weight:680;color:#244d57}
+footer{margin:12px 0;border-top:1px solid #d3dfda;padding-top:8px}a{color:#006860}
+@media(min-width:1000px){aside{position:sticky;align-self:start;top:10px}body.large main{max-width:1900px}}
+@media(max-width:1100px){section{gap:12px}main{padding:12px}#grid{gap:6px}.cap{padding:5px}.cap b{font-size:10px}}
+@media(max-width:930px){section{display:block}aside{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.group{padding:0;border:0}#grid{margin-top:10px}#fill{display:none}}
+@media(max-width:760px){aside{grid-template-columns:1fr 1fr}.view{grid-column:1/-1;display:flex;align-items:center;gap:12px;flex-wrap:wrap}.view h2,.help{display:none}.zoom{margin:2px 0}.cap{font-size:12px}#grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}header{flex-wrap:wrap}header .clock,#summary{text-align:left}#summary{display:none}.group label.line{flex-wrap:wrap}select{max-width:100%}#note{min-height:0}main{padding:10px}}
+@media(max-width:460px){aside{display:block}.time{display:grid;grid-template-columns:1fr 1fr;gap:7px}.case{padding:6px 7px;margin-bottom:0}.case button,.case output{font-size:11.5px}.case .line{gap:2px}.time h2,.time #note,.time .play{grid-column:1/-1}.time h2{display:none}#note{margin:0 0 8px}.group{margin-top:6px}.group h2{display:none}.display{display:grid;grid-template-columns:1fr 1fr;gap:6px}.display label.line{margin:0;display:block;font-size:11px}.display select{display:block;width:100%;margin-top:2px}.scale,#status{grid-column:1/-1}#ramp{margin-top:4px}#status{padding:1px}.cap{font-size:10.5px}.cap em{margin-left:1px}.cap b{font-size:10px}.ticks{font-size:9px}}
+</style></head>
+<body><main>
+<header><div><small>GAUDERGRAT &nbsp; / &nbsp; 2–3 MAY 2022</small><h1>Hourly wind speed at 10 m</h1></div><div><div class="clock" id="clock">Loading maps…</div><div id="summary">North up &nbsp; · &nbsp; ▲ Gaudergrat &nbsp; · &nbsp; Native cells</div></div></header>
+<section><aside>
+<div class="time"><h2>Study windows · UTC</h2>
+<div id="day2" class="case on"><div class="line"><button aria-pressed="true">2 May</button><output for="t2"></output></div><input aria-label="2 May hour" id="t2" type="range" min="0" max="8" value="4" step="1"><div class="ticks"></div></div>
+<div id="day3" class="case"><div class="line"><button aria-pressed="false">3 May</button><output for="t3"></output></div><input aria-label="3 May hour" id="t3" type="range" min="0" max="8" value="4" step="1"><div class="ticks"></div></div>
+<div class="play"><button id="prev" aria-label="Previous hour">←</button><button id="play">▶ &nbsp; Play day</button><button id="next" aria-label="Next hour">→</button></div>
+<div id="note" aria-live="polite"></div></div>
+<div class="group display"><h2>Wind fields</h2>
+<label class="line">ICON<select id="setup" aria-label="ICON experiment"><option value="R">Matched · 0.02</option><option value="I">Original · 0.075</option></select></label>
+<label class="line">MLWind<select id="network"><option value="0">Full network</option><option value="1">11 withheld</option></select></label>
+<label class="line">Palette<select id="palette"></select></label>
+<label class="line">Range<select id="max"><option value="6">0–6 m/s</option><option value="3">0–3 m/s</option><option value="9">0–9 m/s</option><option value="12">0–12 m/s</option></select></label>
+<div class="scale"><div id="ramp"></div><div class="ticks r" id="ticks"></div></div><div id="status"></div></div>
+<div class="group view"><div class="line"><h2>Map view</h2><span id="extent"></span></div>
+<div class="zoom"><button id="minus" aria-label="Zoom out">−</button><button id="plus" aria-label="Zoom in">+</button><button id="ridge">Ridge</button><button id="reset">Reset</button></div>
+<div class="check"><label><input type="checkbox" id="places" checked>Places</label><label><input type="checkbox" id="guide">16 km interior</label><label id="fill"><input type="checkbox" id="large">Enlarge maps</label></div>
+<p class="help">Point to compare values. Click to pin, drag to pan, or scroll over a map to zoom. Use ← and → to step through the hours.</p>
+<p id="coords" class="help"></p></div>
+</aside><div id="grid"></div></section>
+<details><summary>About the fields, timing and interpretation</summary>
+<p>Each date has its own remembered hour. Labels are UTC interval starts. The sliders step through measured or simulated hourly intervals, with no interpolation between hours. The ridge marker is the study centre. Lidar annotations use the scan clock as UTC. The scalar maps cannot diagnose flow direction or reversal.</p>
+<p>ICON uses the REA-L-CH1 experiment 780 replay, starting each day at 00 UTC. The two options set maximum lateral nudging on all domains. Original uses 0.075 through 255 m. Matched uses 0.02 through 127 m. Compare the four matched fields for the resolution test. Parent values may differ between configurations. Effective spacings are 1,018, 509, 255 and 127 m. The first field uses seven 10-minute samples, the nested grids use thirteen 5-minute samples. Each hour is a trapezoidal mean of scalar speed.</p>
+<p>HICAR uses the same 5-minute averaging. The central 16 km square is outside the terrain blending zone. The 50 m run used an experimental numerical correction. Full-network MLWind uses the delivered 250 m WmeanH and new fine-grid estimates. Withholding removes 11 local sites from conditioning. These dates were in training. Predictions below 250 m are experimental.</p>
+<p>All maps share a local north-up 32 km square. Each pixel takes its containing model cell without smoothing. Values are stored to 0.001 m/s. Colours saturate at the selected maximum. The synchronized point readout retains larger values.</p>
+<p>Observations from <a href="https://doi.org/10.16904/envidat.481">Reynolds et al. (EnviDat 481)</a>. Contains modified Copernicus Climate Change Service information 2022. Neither the European Commission nor ECMWF is responsible for any use that may be made of the Copernicus information or data it contains.</p>
+</details><footer>Gaudergrat · ICON REA-L-CH1 &nbsp; / &nbsp; HICAR &nbsp; / &nbsp; MLWind &nbsp; · &nbsp; 32 km comparison area</footer>
+</main><script>
+"use strict";
+const D=__DATA__;
+const el=id=>document.getElementById(id),maps=[],pad=i=>String(i).padStart(2,"0");
+let day=2, timer=0, scale=1, x0=0, y0=0, pin=null, hover=null, drag=null, ready=false, pending=false;
+const cases={2:[[13,"13:09"],[14,"14:09 · 14:39"],[15,"15:09 · 15:39"],[16,"16:09 · 16:39"],[17,"17:09 · 17:39"],[18,"18:09 · 18:39"],[19,"19:09"]],3:[[10,"10:09 · 10:39"],[11,"11:09"],[12,"12:09 · 12:39"]]};
+const hour=d=>(d===2?12:8)+Number(el("t"+d).value);
+function interval(d){let h=hour(d);return pad(h)+":00–"+pad(h+1)+":00"}
+function stop(){clearInterval(timer);timer=0;el("play").textContent="▶  Play day"}
+function step(by){const t=el("t"+day);t.value=(Number(t.value)+by+9)%9;draw()}
+function select(d){
+  stop();day=d;
+  if(!D.relaxed.includes(day))el("setup").value="I";
+  draw();
+}
+function uv(x,y){
+  let a=x/16000,b=y/16000,aa=a*a,bb=b*b,t=[1,a,b,aa,a*b,bb,a*aa,aa*b,a*bb,b*bb],e=0,n=0;
+  for(let k=0;k<10;k++){e+=D.coef[k][0]*t[k];n+=D.coef[k][1]*t[k]}return [e,n]
+}
+function controls(){
+ for(const d of [2,3]){
+  const node=el("day"+d), t=el("t"+d);
+  node.querySelector(".ticks").innerHTML=Array.from({length:9},(_,i)=>"<span>"+pad((d===2?12:8)+i)+"</span>").join("");
+  node.onclick=()=>select(d); t.oninput=()=>select(d);
+ }
+ for(const k in D.colors)el("palette").add(new Option(k,k));
+ el("setup").value=D.relaxed.includes(day)?"R":"I";
+ for(const id of ["palette","max","network","places","guide","setup"])el(id).onchange=draw;
+ el("large").onchange=()=>{document.body.classList.toggle("large",el("large").checked);draw()};
+ el("next").onclick=()=>{stop();step(1)};el("prev").onclick=()=>{stop();step(-1)};
+ el("play").onclick=()=>{if(timer)return stop();el("play").textContent="Ⅱ  Pause";timer=setInterval(()=>step(1),1300)};
+ el("plus").onclick=()=>zoom(2);el("minus").onclick=()=>zoom(.5);
+ function reset(z){scale=z;x0=y0=0;pin=hover=null;draw()}
+ el("reset").onclick=()=>reset(1);el("ridge").onclick=()=>reset(8);
+ window.addEventListener("keydown",e=>{
+   if(e.key==="Escape"){pin=hover=null;cursor(null)}
+   if(e.target.matches("select,input")||e.ctrlKey||e.altKey||e.metaKey)return;
+   if(["ArrowLeft","ArrowRight"].includes(e.key)){e.preventDefault();stop();step(e.key==="ArrowLeft"?-1:1)}
+ });
+ window.addEventListener("resize",draw);
+ for(const [name,dxs] of [["ICON",[1018,509,255,127]],["HICAR",[250,200,100,50]],["MLWind",[250,200,100,50]]]){
+   for(const dx of dxs){
+     const node=document.createElement("article"),label=dx===1018?"1.02 km":dx+" m";
+     node.innerHTML='<div class="cap"><div>'+name+' <em>'+label+'</em></div><b>—</b></div><div class="layer"><canvas></canvas><i class="pin"></i><div class="empty">Loading…</div></div>';
+     el("grid").append(node);
+     const canvas=node.querySelector("canvas");canvas.setAttribute("aria-label",name+" "+label);
+     const m={node,name,dx,canvas,point:node.querySelector("i"),value:node.querySelector("b"),empty:node.querySelector(".empty")};
+     maps.push(m);events(m);
+   }
+ }
+}
+async function inflate(data,Type){
+ const str=atob(data), raw=new Uint8Array(str.length);
+ for(let i=0;i<str.length;i++)raw[i]=str.charCodeAt(i);
+ const stream=new Blob([raw]).stream().pipeThrough(new DecompressionStream("deflate"));
+ return new Type(await new Response(stream).arrayBuffer())
+}
+function triangles(v,t,dx){
+ const start=-16200,spacing=dx*1.55,n=Math.ceil(32400/spacing);
+ const bucket=a=>Math.floor((a-start)/spacing), bins=Array.from({length:n*n},()=>[]);
+ for(let i=0;i<t.length;i+=3){
+   const a=2*t[i],b=2*t[i+1],c=2*t[i+2],x=v[a],y=v[a+1],u=v[b],w=v[b+1],p=v[c],q=v[c+1];
+   if((u-x)*(q-y)-(p-x)*(w-y)<=0)throw Error("Triangle orientation");
+   const i0=Math.max(0,bucket(Math.min(x,u,p))),i1=Math.min(n-1,bucket(Math.max(x,u,p)));
+   const j0=Math.max(0,bucket(Math.min(y,w,q))),j1=Math.min(n-1,bucket(Math.max(y,w,q)));
+   for(let j=j0;j<=j1;j++)for(let k=i0;k<=i1;k++)bins[j*n+k].push(i)
+ }
+ function side(a,b,x,y){return (v[b]-v[a])*(y-v[a+1])-(v[b+1]-v[a+1])*(x-v[a])}
+ return (x,y)=>{
+   const candidates=bins[bucket(y)*n+bucket(x)];
+   for(let i of candidates){
+     const a=2*t[i],b=2*t[i+1],c=2*t[i+2];
+     if(side(a,b,x,y)>=-1e-5&&side(b,c,x,y)>=-1e-5&&side(c,a,x,y)>=-1e-5)return i/3
+   }
+   throw Error("Outside mesh at "+x+", "+y)
+ }
+}
+function pos(p){return [x0+(p[0]-.5)*32000/scale,y0+(.5-p[1])*32000/scale]}
+function cursor(xy){
+ if(!ready)return;
+ const s=scale/32000,l=xy ? .5+(xy[0]-x0)*s:-1,h=xy ? .5-(xy[1]-y0)*s:-1;
+ const visible=l>=0&&l<=1&&h>=0&&h<=1;
+ for(const m of maps){
+   if(!visible||!m.data){m.point.style.display="none";m.value.textContent="—";continue}
+   m.point.style.display="block";m.point.style.left=100*l+"%";m.point.style.top=100*h+"%";
+   const i=m.g.index(...xy);m.value.textContent=(m.data[m.offset+i]/1000).toFixed(2)+" m/s";
+ }
+ el("coords").textContent=visible?(pin?"Pinned":"LV95")+" · "+uv(...xy).map(Math.round).join(" / "):"";
+}
+function limit(a){const r=16000*(1-1/scale);return Math.max(-r,Math.min(r,a))}
+function zoom(f,p=[.5,.5]){
+ let old=scale;scale=Math.max(1,Math.min(32,scale*f));
+ x0=limit(x0+(p[0]-.5)*32000*(1/old-1/scale));y0=limit(y0+(.5-p[1])*32000*(1/old-1/scale));hover=null;draw()
+}
+function events(m){
+ const a=m.canvas;
+ function where(e){const r=a.getBoundingClientRect();return [(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height]}
+ a.onpointerdown=e=>{a.setPointerCapture(e.pointerId);drag={id:e.pointerId,p:where(e),x:x0,y:y0,moved:false}};
+ a.onpointermove=e=>{
+   let p=where(e);
+   if(drag&&drag.id===e.pointerId){
+     if(Math.hypot(drag.p[0]-p[0],drag.p[1]-p[1])>.012)drag.moved=true;
+     if(drag.moved){x0=limit(drag.x+(drag.p[0]-p[0])*32000/scale);y0=limit(drag.y+(p[1]-drag.p[1])*32000/scale);draw()}
+   }else if(!pin){hover=pos(p);cursor(hover)}
+ };
+ a.onpointerup=e=>{if(drag&&!drag.moved){let pt=pos(where(e));pin=pin&&Math.hypot(pt[0]-pin[0],pt[1]-pin[1])<400/scale?null:pt;hover=null;cursor(pin)}drag=null};
+ a.onpointercancel=()=>{drag=null};
+ a.onpointerleave=()=>{hover=null;cursor(pin)};
+ a.addEventListener("wheel",e=>{if(e.ctrlKey||e.metaKey)return;e.preventDefault();zoom(Math.exp(-Math.sign(e.deltaY)*.24),where(e))},{passive:false});
+ a.ondblclick=e=>zoom(2,where(e));
+}
+function render(m,lookup,page){
+ const setup=el("setup").value, k=m.name==="ICON"?setup:m.name[0],g=D.grids[k+m.dx];
+ const c=m.canvas;
+ m.g=g;
+ if(!g){
+   m.data=null;m.empty.hidden=false;
+   m.empty.innerHTML=k==="I"?"<strong>127 m · separate run</strong>"+(D.relaxed.includes(day)?"Select Matched to see all four ICON grids.":"The full window is awaiting validation."):"<strong>50 m · processing</strong>Inference in progress.";
+   return
+ }
+ m.empty.hidden=true;
+ m.data=g.data[k==="M"?+el("network").value:0];m.offset=g.size*page;
+ const N=Math.min(1120,Math.ceil(c.clientWidth*(devicePixelRatio||1)));
+ if(!N)return;
+ c.width=c.height=N;
+ const ctx=c.getContext("2d"),im=ctx.createImageData(N,N),buf=new Uint32Array(im.data.buffer);
+ const key=[k,N,x0,y0,scale].join("/");
+ if(m.key!==key){
+   const idx=new Uint32Array(N*N),stride=32000/scale/N;
+   for(let j=0;j<N;j++){
+     const y=y0+(.5*N-j-.5)*stride;
+     for(let i=0;i<N;i++)idx[j*N+i]=g.index(x0+(i+.5-N*.5)*stride,y)
+   }
+   m.idx=idx;m.key=key
+ }
+ for(let i=0;i<buf.length;i++)buf[i]=lookup[m.data[m.offset+m.idx[i]]];
+  ctx.putImageData(im,0,0);const r=N/c.clientWidth;ctx.scale(r,r);
+  const w=c.clientWidth,s=w*scale/32000,px=x=>w/2+(x-x0)*s,py=y=>w/2-(y-y0)*s;
+  ctx.lineJoin='round';ctx.strokeStyle='#0c263c';ctx.fillStyle='white';
+  if(el('guide').checked){ctx.setLineDash([5,4]);ctx.lineWidth=2.5;ctx.strokeRect(px(-8000),py(8000),16000*s,16000*s);
+    ctx.strokeStyle='white';ctx.lineWidth=1.2;ctx.strokeRect(px(-8000),py(8000),16000*s,16000*s);ctx.setLineDash([])}
+  ctx.strokeStyle='#10293a';ctx.font='600 '+(w<230?9:11)+'px system-ui';
+  for(const [name,e,n] of D.marks){
+    let x=px(e),y=py(n);ctx.beginPath();
+    if(name==='Gaudergrat'){ctx.moveTo(x,y-6);ctx.lineTo(x-5,y+4);ctx.lineTo(x+5,y+4);ctx.closePath()}
+    else{if(!el('places').checked||x<0||x>w||y<0||y>w)continue;
+      ctx.arc(x,y,2.6,0,2*Math.PI);ctx.lineWidth=2.4;ctx.strokeText(name,x+5,y+3);ctx.fillText(name,x+5,y+3)}
+    ctx.lineWidth=1.3;ctx.fill();ctx.stroke()
+  }
+}
+
+function draw(){
+ if(!ready||pending)return;
+ pending=true;
+ requestAnimationFrame(()=>{
+  pending=false;
+  for(const d of [2,3]){
+    const node=el("day"+d);node.classList.toggle("on",day===d);
+    node.querySelector("button").setAttribute("aria-pressed",day===d);
+    node.querySelector("output").textContent=interval(d);
+    el("t"+d).setAttribute("aria-valuetext",interval(d)+" UTC")
+  }
+  const h=hour(day),page=(day-2)*9+(+el("t"+day).value);
+  el("clock").textContent=day+" May   ·   "+interval(day)+" UTC";
+  const scan=cases[day].find(pair=>pair[0]===h);
+  el("note").innerHTML=scan?"<strong>Lidar toward "+(day===2?"SE":"NW")+"</strong> &nbsp; "+scan[1]+(h===16&&day===2?"<br>Lee reversal at 16:39.":""):"No paired lidar scan passed the selection for this hour.";
+  el("setup").options[0].disabled=!D.relaxed.includes(day);
+  el("status").textContent=el("setup").value==="R"?"All four ICON grids use the same weaker lateral relaxation.":"Original lateral relaxation through 255 m.";
+  el("extent").textContent=Number((32/scale).toFixed(2))+" km per side";
+  el("minus").disabled=scale===1;el("plus").disabled=scale===32;
+  const max=+el("max").value,colors=D.colors[el("palette").value];
+  el("ticks").innerHTML=[0,1,2,3].map(i=>"<span>"+(max*i/3)+(i===3?"+ m/s":"")+"</span>").join("");
+  el("ramp").style.background="linear-gradient(to right,"+colors.map(a=>"rgb("+a.join(",")+")").join(",")+")";
+  const lut=new Uint32Array(65536);
+  for(let i=0;i<lut.length;i++){const [a,b,c]=colors[Math.min(255,Math.floor(i*256/(max*1000)))];lut[i]=a|(b<<8)|(c<<16)|0xff000000}
+  for(const m of maps)render(m,lut,page);
+  cursor(pin||hover);
+  document.body.dataset.rendered=page;
+ });
+}
+async function init(){
+ controls();
+ for(const [key,g] of Object.entries(D.grids)){
+    const dx=+key.slice(1);
+    for(let i=0;i<g.data.length;i++)g.data[i]=await inflate(g.data[i],Uint16Array);
+    if(g.triangles){
+      const v=await inflate(g.vertices,Float32Array),t=await inflate(g.triangles,Uint32Array);
+      delete g.vertices;delete g.triangles;g.index=triangles(v,t,dx)
+    }else{
+      const [bx,by]=g.base;
+      g.size=g.data[0].length/18;
+      g.index=(x,y)=>{
+        if(key[0]==="M")[x,y]=uv(x,y);
+        return Math.floor((y-by)/dx)*g.nx+Math.floor((x-bx)/dx)
+      }
+    }
+    if(g.data.some(d=>d.length!==g.size*(key[0]==="R"?9*D.relaxed.length:18)))throw Error("Unexpected field length")
+ }
+ ready=true;draw()
+}
+init().catch(e=>{el("clock").textContent="Map error · "+e.message;console.error(e)});
+</script></body></html>

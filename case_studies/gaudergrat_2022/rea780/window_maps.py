@@ -1,0 +1,139 @@
+"""Self-contained native-grid comparison. Run from the local windows/ staging directory."""
+from pathlib import Path
+import argparse
+import base64
+import json
+import os
+import zlib
+
+import matplotlib.pyplot as plt
+import numpy as np
+from pyproj import Transformer
+from matplotlib.tri import Triangulation
+
+from snapshots import geometry, pack, PALETTE, DX, HOURS as ORIGINAL
+
+HOURS = np.r_[13:22, 33:42]
+HIGHLIGHTS = np.searchsorted(HOURS, ORIGINAL)
+
+
+def encode(x, dtype):
+    return base64.b64encode(zlib.compress(np.asarray(x, dtype=dtype).tobytes(), 6)).decode()
+
+
+def regular(dx, cores, partial):
+    previous = cores / "snapshots"
+    h = dict(np.load(f"speed-{dx}.npz"))
+    np.testing.assert_array_equal(h["hours"], HOURS)
+    np.testing.assert_array_equal(h["axis"], np.arange(-16000, 16001, dx))
+    with np.load(previous / f"speed-{dx}.npz") as ref:
+        np.testing.assert_array_equal(h["speed"][HIGHLIGHTS], ref["speed"])
+    with np.load(next(cores.glob(f"core-{int(h['job'])}-*.npz"))) as c:
+        assert h["revision"] == c["model"]
+        j = np.searchsorted(h["axis"], c["axis8"])
+        s = np.hypot(c["u10"], c["v10"])
+        for i, hour in enumerate(HOURS):
+            k = hour * 12
+            a = (.5 * (s[k] + s[k-12]) + s[k-11:k].sum(0)) / 12
+            np.testing.assert_allclose(h["speed"][i][np.ix_(j, j)], a, atol=1e-6)
+        crs = str(c["crs"])
+    result = {f"H{dx}": dict(base=[-16000-dx/2]*2, nx=len(h["axis"]), data=[pack(h["speed"])])}
+    path = previous / f"mlwind-{dx}-windows.npz"
+    if partial and not path.with_suffix(".ready").exists():
+        return crs, result
+    assert path.with_suffix(".ready").exists()
+    m = dict(np.load(path))
+    np.testing.assert_array_equal(m["t"], HOURS + 20448)
+    x, y = np.unique(m["x"]), np.unique(m["y"])
+    assert (np.diff(x) == dx).all() and (np.diff(y) == dx).all()
+    np.testing.assert_array_equal(np.meshgrid(x, y), [m[k].reshape(len(y), -1) for k in ("x", "y")])
+    with np.load(previous / f"mlwind-{dx}-domain.npz") as ref, np.load(cores / f"mlwind-{dx}.npz") as old:
+        n = (4000 // dx)**2
+        ix = np.searchsorted(x, old["x"][:n]) + len(x)*np.searchsorted(y, old["y"][:n])
+        for k in ["full", "withheld"]:
+            np.testing.assert_allclose(m[k][:, ix], old[k][HOURS, :n], atol=.0001)
+            np.testing.assert_allclose(m[k][HIGHLIGHTS], ref[k], atol=.0001)
+        if dx == 250:
+            np.testing.assert_array_equal(m["delivered"][HIGHLIGHTS], ref["delivered"])
+    result[f"M{dx}"] = dict(base=[x[0]-dx/2, y[0]-dx/2], nx=len(x),
+                            data=[pack(m[k]) for k in ("delivered" if dx == 250 else "full", "withheld")])
+    return crs, result
+
+
+def icon(dom, crs, relaxed, cores):
+    tag = "R" if relaxed else "I"
+    label = tag + str([0, 1018, 509, 255, 127][dom])
+    wind = []
+    for day in [2, 3]:
+        if relaxed and day not in relaxed:
+            continue
+        src = Path(f"{tag}{day}/map{dom}.npz")
+        assert src.with_suffix(".ready").exists()
+        d = dict(np.load(src))
+        np.testing.assert_array_equal(d["hours"], HOURS[9*(day-2):9*(day-1)])
+        if not wind:
+            tr = Transformer.from_crs(4326, crs, always_xy=True)
+            x, y = tr.transform(d["vlon"], d["vlat"])
+            tri = Triangulation(x, y, d["tri"])
+            # Check coverage, including the extreme corners.
+            cover = tri.get_trifinder()(*np.meshgrid(*([np.linspace(-16000, 16000, 321)]*2)))
+            assert cover.min() >= 0
+            use = np.flatnonzero((abs(x[tri.triangles]) <= 16500).any(1) &
+                                 (abs(y[tri.triangles]) <= 16500).any(1))
+            vi, ix = np.unique(tri.triangles[use], return_inverse=True)
+            vertices = np.column_stack((x[vi], y[vi]))
+            ref = d
+        for k in ["tri", "cells", "vlon", "vlat", "uuid"]:
+            np.testing.assert_array_equal(d[k], ref[k])
+        if dom > 1:
+            subset = cores / "icon" / (("relax" if relaxed else "") + f"may{day}_d0{dom}.npz")
+            with np.load(subset) as sample:
+                idx = np.searchsorted(d["cells"], sample["cells"])
+                np.testing.assert_array_equal(d["cells"][idx], sample["cells"])
+                s = np.hypot(sample["u10"], sample["v10"])
+                for i in range(9):
+                    a = s[12*i:12*i+13]
+                    np.testing.assert_allclose(d["speed"][i, idx], (.5*(a[0]+a[-1])+a[1:-1].sum(0))/12, atol=1e-9)
+        wind.append(d["speed"][:, use])
+    return label, dict(size=len(use), vertices=encode(vertices, "<f4"), triangles=encode(ix, "<u4"),
+                       data=[pack(np.concatenate(wind))])
+
+
+def build(out, cores, relaxed, partial):
+    assert relaxed in ([], [2], [2, 3])
+    grids = {}
+    for dx in DX:
+        crs, regulars = regular(dx, cores, partial)
+        if dx == 250:
+            projection = crs
+            _, coef, marks = geometry(crs)
+        assert crs == projection
+        grids.update(regulars)
+        print(dx, "regular grids checked", flush=True)
+    for mode, count in [([], 3)] + ([(relaxed, 4)] if relaxed else []):
+        for dom in range(1, count+1):
+            key, data = icon(dom, crs, mode, cores)
+            grids[key] = data
+            print(key, data["size"], flush=True)
+    colors = {k: np.rint(c(np.linspace(0, 1, 256))[:, :3]*255).astype(int).tolist()
+              for k, c in [("Alpine", PALETTE), ("Viridis", plt.get_cmap("viridis")),
+                           ("Inferno", plt.get_cmap("inferno")), ("Cividis", plt.get_cmap("cividis")), ("Turbo", plt.get_cmap("turbo"))]}
+    payload = dict(grids=grids, marks=marks, coef=coef, colors=colors, relaxed=relaxed)
+    template = Path(__file__).with_name("window_maps.html").read_text()
+    assert template.count("__DATA__") == 1
+    html = template.replace("__DATA__", json.dumps(payload, separators=(",", ":"), allow_nan=False))
+    out.parent.mkdir(exist_ok=True, parents=True)
+    tmp = out.with_suffix(".tmp.html")
+    tmp.write_text(html)
+    assert tmp.stat().st_size == len(html.encode())
+    os.replace(tmp, out)
+    print(out, out.stat().st_size)
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser()
+    p.add_argument("out", type=Path)
+    p.add_argument("--cores", type=Path, default=Path(".."))
+    p.add_argument("--relaxed", nargs="*", type=int, default=[])
+    p.add_argument("--partial", action="store_true", help="allow missing MLWind while computing")
+    build(**vars(p.parse_args()))
