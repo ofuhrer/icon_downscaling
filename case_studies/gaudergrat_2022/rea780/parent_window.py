@@ -8,6 +8,34 @@ from check_case import sample
 from verify import fields
 
 
+def verify_radar(run, reference, cycle):
+    original = reference / "obs" / f"radardata_{cycle}.grib"
+    current = run / "obs" / original.name
+    if not (run / "split").exists():
+        assert current.samefile(original)
+        return
+    from datetime import datetime, timedelta
+    import eccodes as ec
+
+    assert (run / "obs" / "full.grib").samefile(original)
+    split = int((run / "split").read_text())
+    first = datetime.strptime(cycle, "%Y%m%d%H") + timedelta(minutes=split-10)
+    with current.open("rb") as suffix, original.open("rb") as source:
+        handle = ec.codes_grib_new_from_file(suffix)
+        try:
+            assert ec.codes_get(handle, "shortName") == "RAD_PRECIP"
+            assert ec.codes_get(handle, "validityDate") == int(first.strftime("%Y%m%d"))
+            assert ec.codes_get(handle, "validityTime") == int(first.strftime("%H%M"))
+        finally:
+            ec.codes_release(handle)
+        suffix.seek(0)
+        source.seek(-current.stat().st_size, 2)
+        while block := suffix.read(8 * 1024**2):
+            assert source.read(len(block)) == block
+        assert not source.read(1)
+    print("D01 radar suffix matches original from", first)
+
+
 def window(run, reference, exact, subset):
     cycle, duration = (run / "cycle").read_text().split()
     assert (reference / "cycle").read_text().split()[0] == cycle
@@ -17,8 +45,7 @@ def window(run, reference, exact, subset):
     start = int(duration)//60 - 9
     for name in ["lff"+cycle, "snow_ana_inc", "sst.nc", "sic.nc"]:
         assert (run / "out" / name).samefile(reference / "out" / name)
-    assert (run / "obs" / f"radardata_{cycle}.grib").samefile(
-        reference / "obs" / f"radardata_{cycle}.grib")
+    verify_radar(run, reference, cycle)
     total = different = 0
     if subset:
         region = np.load(subset)

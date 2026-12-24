@@ -33,7 +33,8 @@ def verify(run, reference=None, inner=False, fine=False, extract=None):
             "online initialization")
     lhn = (run / "lhn.log").read_text(encoding="latin1")
     down = [int(n) for n in re.findall(r"points with downscaling *: *(\d+)", lhn)]
-    require(down and max(down) > 0 and "radar_data_td_dom_01" in log
+    require(len(down) == end * 60 // dt and max(down) > 0 and "LHN turned off due" not in log
+            and "radar_data_td_dom_01" in log
             and f"radar_data_td_dom_0{dom}" not in log, "D01 radar activity")
     pressure = np.array([float(s) for s in re.findall(
         rf"average \|dPS/dt\| = +([\d.]+) Pa/s in domain  {dom}", log)])
