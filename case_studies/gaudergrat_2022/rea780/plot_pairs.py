@@ -146,6 +146,53 @@ def speed(source, target):
     plt.close(fig)
 
 
+def scans(source, target):
+    """Compare each complete lower scan with its own model prediction."""
+    data = pd.read_csv(source / "event_scores.csv").query(
+        "mode == 'RHE' and shift == 0 and test == 'primary'")
+    runs = ["obs", "H100", "R255", "R127"]
+    if not set(runs).issubset(data.run):
+        return
+    drop, err = [data.pivot(index="event", columns="run", values=key)[runs].sort_index()
+                 for key in ("deficit", "mae")]
+    if drop.index.str[:10].nunique() != 2:
+        return
+    assert len(drop) == 17 and drop.notna().all().all() and err.notna().all().all()
+    fig, axes = plt.subplots(1, 2, sharey=True, figsize=(12.3, 9))
+    fig.subplots_adjust(left=.133, right=.959, top=.783, bottom=.14, wspace=.14)
+    fig.text(.058, .938, "Gaudergrat   /   How well did each scan match?", fontsize=18, weight="bold")
+    fig.text(.059, .899, "2–3 May 2022   ·   Horizontal beam at 2,306 m ASL   ·   Scan clock as UTC   ·   Grid spacing in metres", fontsize=11)
+    markers = dict(obs="o", H100="^", R255="s", R127="D")
+    handles = [Line2D([], [], color=COLORS[k], marker=markers[k], ms=7, lw=0,
+                      label=NAMES[k].rstrip("*")) for k in runs]
+    fig.legend(handles=handles, ncol=4, loc="upper left", bbox_to_anchor=(.05,.886), frameon=False)
+    times = pd.to_datetime(drop.index)
+    y = np.arange(17) + (times.day == 3).astype(float)
+    axes[0].set_yticks(y, times.strftime("%-d May   %H:%M"))
+    axes[0].set_ylim(y[-1]+.8, -.8)
+    for ax, frame, title in zip(axes, (drop, err.drop(columns="obs")),
+                                 ("Crest minus lee velocity", "Mean absolute error across seven bins")):
+        ax.set_title(title)
+        ax.set_xlabel("m/s")
+        ax.grid(axis="x", alpha=.2)
+        ax.spines["left"].set_visible(False)
+        ax.tick_params(axis="y", length=0, pad=9, labelsize=9)
+        ax.axhline(12, color="#b6c6c9", lw=.8)
+        for j in range(len(y)):
+            if j % 2 == 0:
+                ax.axhspan(y[j]-.47, y[j]+.47, color="#f1f5f5", zorder=-1)
+        ax.axvline(0, color=INK, lw=.9)
+        for j, name in enumerate(frame):
+            pos = y + .19 * (j - (len(frame.columns)-1)/2)
+            ax.scatter(frame[name], pos, s=32, color=COLORS[name], marker=markers[name], zorder=4)
+        ax.margins(x=.055)
+    axes[1].set_xlim(left=0)
+    fig.text(.059,.061, "Left   ·   Positive values indicate slower flow 270 m downwind.     Right   ·   Errors include the sign of the radial velocity.")
+    fig.text(.059,.032, "Both ICON grids use the same daily restart and lateral relaxation of 0.02.   ·   Reynolds et al., EnviDat 481", fontsize=9)
+    fig.savefig(target / "gaudergrat-scans.png", dpi=160)
+    plt.close(fig)
+
+
 if __name__ == "__main__":
-    for figure in (radial, reversals, speed):
+    for figure in (radial, reversals, scans, speed):
         figure(Path(sys.argv[1]), Path(sys.argv[2]))

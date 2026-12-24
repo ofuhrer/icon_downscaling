@@ -117,9 +117,12 @@ def comparison_figures(folder):
     if folder is None:
         return ""
     parts = []
-    for name, title in [("reversals", "Lidar · Two possible lee reversals"),
-                        ("lidar", "Lidar · Mean profiles at two heights"),
-                        ("speed", "Hourly speed · Ridge and Weissfluhjoch station")]:
+    charts = [("reversals", "Lidar · Two possible lee reversals"),
+              ("lidar", "Lidar · Mean profiles at two heights"),
+              ("speed", "Hourly speed · Ridge and Weissfluhjoch station")]
+    if (folder / "gaudergrat-scans.png").is_file():
+        charts.insert(1, ("scans", "Lidar · Slowdown and error for each scan"))
+    for name, title in charts:
         data = (folder / f"gaudergrat-{name}.png").read_bytes()
         src = "data:image/png;base64," + base64.b64encode(data).decode()
         parts.append(f'<details class="chart" id="{name}"><summary>{title}</summary>'
@@ -165,6 +168,6 @@ if __name__ == "__main__":
     p.add_argument("out", type=Path)
     p.add_argument("--cores", type=Path, default=Path(".."))
     p.add_argument("--relaxed", nargs="*", type=int, default=[])
-    p.add_argument("--figures", type=Path, help="embed the three paired comparison figures")
+    p.add_argument("--figures", type=Path, help="embed the paired comparison figures")
     p.add_argument("--partial", action="store_true", help="allow missing MLWind while computing")
     build(**vars(p.parse_args()))
