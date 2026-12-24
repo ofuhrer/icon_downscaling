@@ -1,45 +1,47 @@
-"""Check one-way D02 initialization, dynamics and radar isolation on 2 May."""
+"""Check one-way D02/D03 initialization, dynamics and radar isolation on 2 May."""
+import argparse
 from datetime import datetime, timedelta
 from pathlib import Path
 import re
-import sys
 
 import numpy as np
 from netCDF4 import Dataset, num2date
 
-from nest500 import CHILD, require
+from nest500 import CHILD, INNER, require
 
 FIELDS = ("u_10m v_10m PS T_2M T_G H_SNOW W_SNOW HSURF HHL U V W T QV TKE "
           "tot_prec ttend_lhn qvtend_lhn lpi lpi_max dbz_cmax").split()
 
 
-def verify(run, reference=None):
+def verify(run, reference=None, inner=False):
+    dom, start, gridfile, label = (3, 70, INNER, "inner") if inner else (2, 40, CHILD, "child")
+    per_ten = 240 if inner else 120
     require((run / "FINISHED").is_dir(), "incomplete integration")
     if reference is not None:
         require((reference / "FINISHED").is_dir(), "incomplete reference")
     log = (run / "icon.log").read_text(encoding="latin1")
-    require("NO_D02_RADAR not found, llhn/llhnverif set to false" in log, "child LHN")
-    require("Nest initialization, domain  1 => 2" in log and "Switching back to GPU" in log,
+    require(f"NO_D0{dom}_RADAR not found, llhn/llhnverif set to false" in log, "child LHN")
+    require(f"Nest initialization, domain  {dom-1} => {dom}" in log and "Switching back to GPU" in log,
             "online initialization")
     lhn = (run / "lhn.log").read_text(encoding="latin1")
     down = [int(n) for n in re.findall(r"points with downscaling *: *(\d+)", lhn)]
     require(down and max(down) > 0 and "radar_data_td_dom_01" in log
-            and "radar_data_td_dom_02" not in log, "D01 radar activity")
+            and f"radar_data_td_dom_0{dom}" not in log, "D01 radar activity")
     pressure = np.array([float(s) for s in re.findall(
-        r"average \|dPS/dt\| = +([\d.]+) Pa/s in domain  2", log)])
-    require(pressure.size > 120, "missing pressure diagnostics")
+        rf"average \|dPS/dt\| = +([\d.]+) Pa/s in domain  {dom}", log)])
+    require(pressure.size == (6 if inner else 9) * per_ten, "missing pressure diagnostics")
     print("D01 LHN downscaling counts", len(down), max(down))
-    print("D02 mean |dPS/dt| Pa/s", len(pressure), "peak", pressure.max(),
-          "sample 120", pressure[119], "last", pressure[-1])
-    with Dataset(run / CHILD) as grid:
+    print(f"D0{dom} mean |dPS/dt| Pa/s", len(pressure), "peak", pressure.max(),
+          "after 10 min", pressure[per_ten-1], "last", pressure[-1])
+    with Dataset(run / gridfile) as grid:
         uuid = grid.uuidOfHGrid
         lon, lat = np.degrees(grid["clon"][:]), np.degrees(grid["clat"][:])
         dist = 111.2 * np.hypot((lon - 9.797038053) * np.cos(np.radians(lat)), lat - 46.856781515)
         near = dist <= 5
         require(near.any(), "centre outside grid")
     print("minute max_speed10 max_abs_w min_qv snow_cells_5km max_snow_5km max_speed10_5km")
-    for minute in range(40, 121, 10):
-        name = f"child_00{minute // 60:02}{minute % 60:02}00.nc"
+    for minute in range(start, 121, 10):
+        name = f"{label}_00{minute // 60:02}{minute % 60:02}00.nc"
         with Dataset(run / "out" / name) as d:
             require(d.uuidOfHGrid.lower() == uuid.lower(), name)
             time = d["time"]
@@ -59,7 +61,7 @@ def verify(run, reference=None):
             h = data["HHL"]
             require(h.shape[0] == 81 and np.all(h[:-1] > h[1:]), "layer thickness")
             np.testing.assert_allclose(h[-1], data["HSURF"], atol=1e-4, rtol=0)
-            if minute == 40:
+            if minute == start:
                 print("min dz, nearest distance km, height m", (h[:-1]-h[1:]).min(),
                       dist.min(), h[-1, dist.argmin()])
             speed = np.hypot(data["u_10m"], data["v_10m"])
@@ -79,4 +81,8 @@ def verify(run, reference=None):
 
 
 if __name__ == "__main__":
-    verify(*(Path(arg) for arg in sys.argv[1:]))
+    parser = argparse.ArgumentParser()
+    parser.add_argument("run", type=Path)
+    parser.add_argument("reference", type=Path, nargs="?")
+    parser.add_argument("--inner", action="store_true", help="verify D03 instead of D02")
+    verify(**vars(parser.parse_args()))
