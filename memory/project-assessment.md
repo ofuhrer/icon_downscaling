@@ -131,13 +131,19 @@ The next first guesses matched every byte except the GRIB creation times.
 Each parent day took about 26 min on 12 GPUs and produced about 292 GiB.
 
 The [509 m one-way pilot](../case_studies/gaudergrat_2022/rea780/nest500.md)
-completed 00–02 UTC on 2 May with D02 starting at 00:30. Keep the original
-12 GPU workers, one cell block per domain per worker, mode-6 sea forcing,
-parent-only radar and matching child lightning and reflectivity maxima.
+completed 00–02 UTC on 2 May with D02 starting at 00:30 on 12 GPU workers.
+Keep one cell block per domain per worker, mode-6 sea forcing, parent-only
+radar and matching child lightning and reflectivity maxima.
 All 14,049 D01 GRIB messages matched the verified replay outside creation
 timestamps. The 3,600 wind extrema and 39,108 radar log lines matched production.
-Test 255 m activation at 01:00 next. The short pilot cannot establish wind
-skill or sufficient spin-up for the lidar windows.
+The [255 m pilot](../case_studies/gaudergrat_2022/rea780/nest255.md)
+activated D03 at 01:00 and completed at 02:00 on 24 workers after the
+12-worker layout exhausted GPU memory. The matched 24-worker control retained
+identical D01 GRIBs outside creation times and 665,555,220 identical D02
+values after adding D03. The model ridge is above both flanks
+on the central transect but its peak is still 44 m low. Next test the
+incident flow in the 2 May lidar windows after spin-up. Evaluate actual
+beam height and terrain-relative sampling separately before a 127 m run.
 
 Fourteen Swiss cells above 3,709 m account for 217 cell-hours above 60 m/s.
 The maximum at 46.09474 N, 7.86293 E on 11 February 02 UTC reached
