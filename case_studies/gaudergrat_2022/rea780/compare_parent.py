@@ -8,8 +8,17 @@ from check_case import sample
 from verify import FIELDS, fields
 
 
-def compare(control, run):
+def compare(control, run, coords=None):
     n_fields = unequal = 0
+    if coords is not None:
+        with np.load(coords) as grid:
+            lon, lat = grid["lon"], grid["lat"]
+        x = 111.2 * (lon - 9.797038053) * np.cos(np.radians(46.856781515))
+        y = 111.2 * (lat - 46.856781515)
+        local = (np.abs(x) <= 16) & (np.abs(y) <= 16)
+        if local.shape != (1147980,) or not local.any():
+            raise ValueError("invalid CH1 coordinates")
+        print("32 km square", local.sum(), "cells, extra columns are local MAE, local max, global peak lon/lat")
     for minutes in range(10, 121, 10):
         hhmm = f"{minutes // 60:02d}{minutes % 60:02d}"
         key = "20220502" + hhmm
@@ -23,7 +32,11 @@ def compare(control, run):
             delta = np.abs(a[var] - b[var])
             if not np.isfinite(delta).all():
                 raise ValueError((key, var))
-            print(key, var, np.count_nonzero(delta), delta.mean(), delta.max(), flush=True)
+            extra = ()
+            if coords is not None:
+                i = delta.argmax()
+                extra = (delta[local].mean(), delta[local].max(), lon[i], lat[i])
+            print(key, var, np.count_nonzero(delta), delta.mean(), delta.max(), *extra, flush=True)
             n_fields += 1
             unequal += np.count_nonzero(delta)
     if n_fields != 12 * len(FIELDS) + 14:
@@ -32,4 +45,4 @@ def compare(control, run):
 
 
 if __name__ == "__main__":
-    compare(Path(sys.argv[1]), Path(sys.argv[2]))
+    compare(*(Path(p) for p in sys.argv[1:]))
