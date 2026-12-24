@@ -1,7 +1,8 @@
 """Prepare a two-hour 2 May 2022 one-way nest from the verified 780 control."""
+import argparse
+from datetime import datetime
 from pathlib import Path
 import re
-import sys
 import tempfile
 
 from netCDF4 import Dataset
@@ -9,7 +10,6 @@ import numpy as np
 
 from forcing import CH1, ROOT, TUNED, require, times
 from prepare import GRID_NAME, link
-from datetime import datetime
 
 CASE = ROOT / "nest500"
 CONTROL = ROOT / "replay02"
@@ -49,7 +49,7 @@ def validate(grid, ext, sea):
                 require(v.shape == (2, len(p)) and np.ma.count_masked(v) == v.size, field)
 
 
-def namelist(dest):
+def namelist(dest, fixed_sst=False, standalone=False):
     data = (CONTROL / "icon.namelist").read_text().replace(str(CONTROL), str(dest))
 
     def change(key, value=None):
@@ -61,15 +61,19 @@ def namelist(dest):
         data, n = re.subn(pattern, replace, data)
         require(n == 1, (key, n))
 
+    # The REA-L build rejects adaptive nblocks_c for multiple domains.
+    change("nblocks_c", "0")
+    change("nproma_sub", "12288\n nproma = 12288")
+    if fixed_sst:
+        change("sstice_mode", "1")
+    if standalone:
+        return data
     for key in ("num_lev n_iter_smooth_topo hgtdiff_max_smooth_topo heightdiff_threshold "
                 "lredgrid_phys lfeedback damp_height rayleigh_coeff inwp_gscp inwp_convection "
                 "lshallowconv_only lgrayzone_deepconv inwp_radiation inwp_cldcover inwp_turb "
                 "inwp_satad inwp_sso inwp_gwd inwp_surface latm_above_top ldetrain_conv_prec "
                 "dt_rad islope_rad").split():
         change(key)
-    # The REA-L build rejects adaptive nblocks_c for multiple domains.
-    change("nblocks_c", "0")
-    change("nproma_sub", "12288\n nproma = 12288")
     change("dynamics_grid_filename", f"'{GRID_NAME}', '{CHILD}'")
     change("dynamics_parent_grid_id", "0, 1")
     change("start_time", "0., 1800.")
@@ -95,7 +99,7 @@ def namelist(dest):
 """
 
 
-def stage(dest, grid, ext, sea):
+def stage(dest, grid, ext, sea, fixed_sst=False, standalone=False):
     require(dest.parent == CASE and not dest.exists(), dest)
     require((CONTROL / "FINISHED").is_dir(), "control missing")
     validate(grid, ext, sea)
@@ -120,7 +124,7 @@ def stage(dest, grid, ext, sea):
     (work / "icon_master.namelist").write_text(master.replace("2022-05-03T00:00:00Z",
                                                              "2022-05-02T02:00:00Z"))
     (work / "icon.env").write_bytes((CONTROL / "icon.env").read_bytes())
-    (work / "icon.namelist").write_text(namelist(dest))
+    (work / "icon.namelist").write_text(namelist(dest, fixed_sst, standalone))
     (work / "cycle").write_text("2022050200 120\n")
     work.rename(dest)
     (dest / "PREPARED").touch(exist_ok=False)
@@ -128,4 +132,9 @@ def stage(dest, grid, ext, sea):
 
 
 if __name__ == "__main__":
-    stage(*(Path(arg).resolve() for arg in sys.argv[1:]))
+    parser = argparse.ArgumentParser()
+    for name in ("dest", "grid", "ext", "sea"):
+        parser.add_argument(name, type=lambda x: Path(x).resolve())
+    parser.add_argument("--fixed-sst", action="store_true", help="hold initial SST constant (mode 1)")
+    parser.add_argument("--standalone", action="store_true", help="same blocking, D01 only")
+    stage(**vars(parser.parse_args()))
