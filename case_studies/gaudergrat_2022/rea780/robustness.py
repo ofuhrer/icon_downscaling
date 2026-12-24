@@ -15,7 +15,7 @@ def compute(root):
         g = g[g.groupby("event").event.transform("size") == 7]
         if g.empty:
             continue
-        names = [k for k in g if k.startswith(("I", "H")) and k[1:].isdigit()]
+        names = [k for k in g if k.startswith(("I", "H", "R")) and k[1:].isdigit()]
 
         def matrix(k):
             return g.pivot(index="event", columns="offset_m", values=k).sort_index(axis=1)
@@ -33,7 +33,7 @@ def compute(root):
                           crest_sign=np.sign(x[:, 3]) == np.sign(obs[:, 3]),
                           drop=x[:, 3] - x[:, -1], drop_error=error[:, 3] - error[:, -1],
                           drop_mae=abs(error[:, 3] - error[:, -1]))
-            for baseline in ["H250", "I509", "I255"]:
+            for baseline in ["H250", "I509", "I255", "R255"]:
                 if baseline in names and model != baseline:
                     losses["vs_" + baseline] = losses["mae"] - abs(matrix(baseline).to_numpy() - obs).mean(axis=1)
             for key, v in losses.items():

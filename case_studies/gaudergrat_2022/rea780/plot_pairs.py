@@ -9,10 +9,10 @@ from matplotlib.lines import Line2D
 
 INK = "#112e3a"
 COLORS = dict(obs=INK, H250="#c66317", H100="#a95591", I509="#818696",
-              I255="#06827e", I127="#2252b5", withheld250="#8455a7")
+              I255="#06827e", R255="#93438b", R127="#2252b5", withheld250="#8455a7")
 NAMES = dict(obs="Observed", H250="HICAR 250", H100="HICAR 100", I509="ICON 509",
-             I255="ICON 255", I127="ICON 127", withheld250="MLWind 250")
-STYLES = dict(obs="-", H250="--", H100=":", I509="--", I255="-", I127="-", withheld250="-.")
+             I255="ICON 255", R255="ICON 255*", R127="ICON 127*", withheld250="MLWind 250")
+STYLES = dict(obs="-", H250="--", H100=":", I509="--", I255="-", R255="--", R127="-", withheld250="-.")
 BINS = np.arange(-270, 271, 90)
 plt.rcParams.update({"text.color": INK, "axes.labelcolor": INK, "xtick.color": INK,
                      "ytick.color": INK, "axes.titlecolor": INK, "axes.titlelocation": "left",
@@ -45,7 +45,7 @@ def style(ax, center=True):
 def radial(source, target):
     df = pd.read_csv(source / "profiles.csv")
     primary = df.query("test == 'primary' and shift == 0 and mode != 'reference'")
-    labels = [k for k in COLORS if k in primary.columns]
+    labels = [k for k in COLORS if k in primary.columns and k != "H100"]
     fig, axes = plt.subplots(2, 2, figsize=(12.3, 8.3), sharex=True, sharey=True)
     fig.subplots_adjust(left=.078, right=.97, top=.763, bottom=.18, wspace=.11, hspace=.30)
     head(fig, "Gaudergrat   /   Wind along the lidar beams",
@@ -66,7 +66,7 @@ def radial(source, target):
             if r:
                 ax.set_xlabel("Upwind  ←   Crest distance (m)   →  Lee")
     fig.text(.078, .061, "Positive values follow the observed upper flow. A negative value means the opposite radial direction. Only complete profiles enter each mean.")
-    fig.text(.078, .032, "Reynolds et al., EnviDat 481   ·   Matched valid gates in 90 m bins   ·   Model winds interpolated to the measured beam height and time", fontsize=9)
+    fig.text(.078, .032, "* Weaker lateral relaxation (0.02 vs 0.075)   ·   Reynolds et al., EnviDat 481   ·   Matched gates in 90 m bins at the measured beam height and time", fontsize=9)
     fig.savefig(target / "gaudergrat-lidar.png", dpi=160)
     plt.close(fig)
 
@@ -76,7 +76,7 @@ def speed(source, target):
     a = pd.read_csv(source / "scalar.csv").query("support == 'LV95_250m' and shift == 0").copy()
     a = a[a.model.isin(["HICAR", "ICON"]) | ((a.model == "MLWind withheld") & (a.dx == 250))]
     a.loc[a.model == "MLWind withheld", "run"] = "withheld250"
-    labels = ["obs"] + [k for k in ["H250", "I509", "I255", "I127", "withheld250"] if k in set(a.run)]
+    labels = ["obs"] + [k for k in ["H250", "I509", "I255", "R255", "R127", "withheld250"] if k in set(a.run)]
     fig, axes = plt.subplots(2, 2, figsize=(12.3, 8.3), sharey="row")
     fig.subplots_adjust(left=.078, right=.97, top=.763, bottom=.184, wspace=.11, hspace=.37)
     head(fig, "Gaudergrat   /   Hourly wind speed at 10 m",
@@ -101,7 +101,7 @@ def speed(source, target):
         style(ax, False)
     for ax in axes[:, 0]:
         ax.set_ylabel("Mean speed (m/s)")
-    fig.text(.078, .070, "Top   ·   Common 250 m LV95 cells, averaged over distinct scan hours. No observed 10 m transect is available.")
+    fig.text(.078, .070, "Top   ·   Common 250 m LV95 cells, averaged over distinct scan hours.   * Weaker lateral relaxation (0.02 vs 0.075).")
     fig.text(.078, .038, "Bottom   ·   Station measurements and native-cell predictions. WFJ was absent from the MLWind training sites. The dates were in training.")
     fig.savefig(target / "gaudergrat-speed.png", dpi=160)
     plt.close(fig)

@@ -91,7 +91,7 @@ def stations(lines, obs, out):
     summary.to_csv(out / "station_scores.csv")
 
 
-def comparison(root, scans, out, days, domains):
+def comparison(root, scans, out, days, domains, matched=False):
     out.mkdir(parents=True, exist_ok=True)
     e = events(scans)
     assert e.groupby(e.rhe_clock.dt.day).size().to_dict() == {2: 12, 3: 5}
@@ -105,11 +105,13 @@ def comparison(root, scans, out, days, domains):
     lines, masts, obs = baselines(root, e, days)
     prefixes = [root / f"H{dx}" for dx in HICAR]
     support = []
-    for dom in domains:
-        name = NESTS[dom]
+    runs = [(dom, NESTS[dom], "") for dom in domains if dom < 4 or not matched]
+    if matched:
+        runs.extend((dom, NESTS[dom].replace("I", "R"), "relax") for dom in domains)
+    for dom, name, tag in runs:
         parts = []
         for day in days:
-            with np.load(root / "icon" / f"may{day}_d0{dom}.npz") as data:
+            with np.load(root / "icon" / f"{tag}may{day}_d0{dom}.npz") as data:
                 d = dict(data)
             assert str(d["cycle"]) == f"2022050{day}00"
             np.testing.assert_array_equal(d["time"], np.arange((HOURS[day][0]-1)*3600,
@@ -151,5 +153,6 @@ if __name__ == "__main__":
     p.add_argument("scans", type=Path)
     p.add_argument("out", type=Path)
     p.add_argument("--days", type=int, choices=HOURS, nargs="+", default=[2, 3])
+    p.add_argument("--matched", action="store_true", help="add all three nests at relaxation 0.02")
     p.add_argument("--domains", type=int, choices=NESTS, nargs="*", default=[2, 3, 4])
     comparison(**vars(p.parse_args()))
