@@ -109,7 +109,7 @@ def stage(dest, grid, ext, sea, fixed_sst=False, standalone=False):
     for file in CONTROL.iterdir():
         if file.is_symlink():
             link(file, work / file.name)
-    for name in ("lff2022050200", "snow_ana_inc"):
+    for name in ("lff2022050200", "snow_ana_inc", "sst.nc", "sic.nc"):
         link(CONTROL / "out" / name, work / "out" / name)
     radar = "radardata_2022050200.grib"
     link(CONTROL / "obs" / radar, work / "obs" / radar)
