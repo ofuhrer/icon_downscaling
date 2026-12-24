@@ -42,6 +42,9 @@ footer{margin:12px 0;border-top:1px solid #d3dfda;padding-top:8px}a{color:#00686
 @media(max-width:930px){section{display:block}aside{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.group{padding:0;border:0}#grid{margin-top:10px}#fill{display:none}}
 @media(max-width:760px){aside{grid-template-columns:1fr 1fr}.view{grid-column:1/-1;display:flex;align-items:center;gap:12px;flex-wrap:wrap}.view h2,.help{display:none}.zoom{margin:2px 0}.cap{font-size:12px}#grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}header{flex-wrap:wrap}header .clock,#summary{text-align:left}#summary{display:none}.group label.line{flex-wrap:wrap}select{max-width:100%}#note{min-height:0}main{padding:10px}}
 @media(max-width:460px){aside{display:block}.time{display:grid;grid-template-columns:1fr 1fr;gap:7px}.case{padding:6px 7px;margin-bottom:0}.case button,.case output{font-size:11.5px}.case .line{gap:2px}.time h2,.time #note,.time .play{grid-column:1/-1}.time h2{display:none}#note{margin:0 0 8px}.group{margin-top:6px}.group h2{display:none}.display{display:grid;grid-template-columns:1fr 1fr;gap:6px}.display label.line{margin:0;display:block;font-size:11px}.display select{display:block;width:100%;margin-top:2px}.scale,#status{grid-column:1/-1}#ramp{margin-top:4px}#status{padding:1px}.cap{font-size:10.5px}.cap em{margin-left:1px}.cap b{font-size:10px}.ticks{font-size:9px}}
+details.chart{max-width:1120px;margin-top:10px}
+.chart img{width:100%;height:auto;border:1px solid #cedad6;border-radius:6px}
+#note a{color:#006860}
 </style></head>
 <body><main>
 <header><div><small>GAUDERGRAT &nbsp; / &nbsp; 2–3 MAY 2022</small><h1>Hourly wind speed at 10 m</h1></div><div><div class="clock" id="clock">Loading maps…</div><div id="summary">North up &nbsp; · &nbsp; ▲ Gaudergrat &nbsp; · &nbsp; Native cells</div></div></header>
@@ -64,6 +67,7 @@ footer{margin:12px 0;border-top:1px solid #d3dfda;padding-top:8px}a{color:#00686
 <p class="help">Point to compare values. Click to pin, drag to pan, or scroll over a map to zoom. Use ← and → to step through the hours.</p>
 <p id="coords" class="help"></p></div>
 </aside><div id="grid"></div></section>
+<!--FIGURES-->
 <details><summary>About the fields, timing and interpretation</summary>
 <p>Each date has its own remembered hour. Labels are UTC interval starts. The sliders step through measured or simulated hourly intervals, with no interpolation between hours. The ridge marker is the study centre. Lidar annotations use the scan clock as UTC. The scalar maps cannot diagnose flow direction or reversal.</p>
 <p>ICON uses the REA-L-CH1 experiment 780 replay, starting each day at 00 UTC. The two options set maximum lateral nudging on all domains. Original uses 0.075 through 255 m. Matched uses 0.02 through 127 m. Compare the four matched fields for the resolution test. Parent values may differ between configurations. Effective spacings are 1,018, 509, 255 and 127 m. The first field uses seven 10-minute samples, the nested grids use thirteen 5-minute samples. Each hour is a trapezoidal mean of scalar speed.</p>
@@ -92,6 +96,9 @@ function uv(x,y){
   for(let k=0;k<10;k++){e+=D.coef[k][0]*t[k];n+=D.coef[k][1]*t[k]}return [e,n]
 }
 function controls(){
+ el("note").onclick=e=>{
+   if(e.target.tagName==="A"){stop();el("reversals").open=true}
+ };
  for(const d of [2,3]){
   const node=el("day"+d), t=el("t"+d);
   node.querySelector(".ticks").innerHTML=Array.from({length:9},(_,i)=>"<span>"+pad((d===2?12:8)+i)+"</span>").join("");
@@ -242,7 +249,7 @@ function draw(){
   const h=hour(day),page=(day-2)*9+(+el("t"+day).value);
   el("clock").textContent=day+" May   ·   "+interval(day)+" UTC";
   const scan=cases[day].find(pair=>pair[0]===h);
-  el("note").innerHTML=scan?"<strong>Lidar toward "+(day===2?"SE":"NW")+"</strong> &nbsp; "+scan[1]+(h===16&&day===2?"<br>Lee reversal at 16:39.":""):"No paired lidar scan passed the selection for this hour.";
+  el("note").innerHTML=scan?"<strong>Lidar toward "+(day===2?"SE":"NW")+"</strong> &nbsp; "+scan[1]+(h===(day===2?16:12)?"<br>"+(el("reversals")?'<a href="#reversals">Possible reversal at '+h+':39 ↘</a>':"Possible reversal at "+h+":39."):""):"No paired lidar scan passed the selection for this hour.";
   el("setup").options[0].disabled=!D.relaxed.includes(day);
   el("status").textContent=el("setup").value==="R"?"All four ICON grids use the same weaker lateral relaxation.":"Original lateral relaxation through 255 m.";
   el("extent").textContent=Number((32/scale).toFixed(2))+" km per side";

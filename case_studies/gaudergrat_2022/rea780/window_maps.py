@@ -113,7 +113,22 @@ def icon(dom, crs, relaxed, cores):
                        data=[pack(np.concatenate(wind))])
 
 
-def build(out, cores, relaxed, partial):
+def comparison_figures(folder):
+    if folder is None:
+        return ""
+    parts = []
+    for name, title in [("reversals", "Lidar · Two possible lee reversals"),
+                        ("lidar", "Lidar · Mean profiles at two heights"),
+                        ("speed", "Hourly speed · Ridge and Weissfluhjoch station")]:
+        data = (folder / f"gaudergrat-{name}.png").read_bytes()
+        src = "data:image/png;base64," + base64.b64encode(data).decode()
+        parts.append(f'<details class="chart" id="{name}"><summary>{title}</summary>'
+                     f'<p>Both cases with fixed settings. The map controls do not change this figure.</p>'
+                     f'<img loading="lazy" src="{src}" alt="{title}"></details>')
+    return "".join(parts)
+
+
+def build(out, cores, relaxed, partial, figures=None):
     assert relaxed in ([], [2], [2, 3])
     grids = {}
     for dx in [250, 100, 50, 500, 1000]:
@@ -135,6 +150,7 @@ def build(out, cores, relaxed, partial):
     payload = dict(grids=grids, marks=marks, coef=coef, colors=colors, relaxed=relaxed)
     template = Path(__file__).with_name("window_maps.html").read_text()
     assert template.count("__DATA__") == 1
+    template = template.replace("<!--FIGURES-->", comparison_figures(figures))
     html = template.replace("__DATA__", json.dumps(payload, separators=(",", ":"), allow_nan=False))
     out.parent.mkdir(exist_ok=True, parents=True)
     tmp = out.with_suffix(".tmp.html")
@@ -149,5 +165,6 @@ if __name__ == "__main__":
     p.add_argument("out", type=Path)
     p.add_argument("--cores", type=Path, default=Path(".."))
     p.add_argument("--relaxed", nargs="*", type=int, default=[])
+    p.add_argument("--figures", type=Path, help="embed the three paired comparison figures")
     p.add_argument("--partial", action="store_true", help="allow missing MLWind while computing")
     build(**vars(p.parse_args()))

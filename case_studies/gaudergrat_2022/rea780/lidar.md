@@ -109,9 +109,9 @@ out=tmp/gg22/icon/base
 python3 -m rea780.paired tmp/gg22 tmp/ridge/trial/scans.csv "$out" --domains 2 3
 python3 -m rea780.robustness "$out"
 MPLBACKEND=Agg python3 -m rea780.plot_pairs "$out" "$out"
-(cd tmp/gg22/windows && python3 -m rea780.window_maps trial/Explore.html)
+(cd tmp/gg22/windows && python3 -m rea780.window_maps trial/Explore.html --figures ../icon/base)
 ```
 
-For matched runs write a separate output folder, use `--domains 2 3 4 --matched`, and add `R{day}` maps and `--relaxed 2 3` to the viewer. The builder checks grid geometry, time axes, overlap with the earlier snapshots and hourly speeds against the independent child extracts.
+For matched runs write a separate output folder, use `--domains 2 3 4 --matched`, and add `R{day}` maps and `--relaxed 2 3` to the viewer, pointing `--figures` at the new plot folder. The builder checks grid geometry, time axes, overlap with the earlier snapshots and hourly speeds against the independent child extracts.
 
 **Data attribution.** [ERA5, Copernicus Climate Change Service](https://doi.org/10.24381/cds.143582cf), via the suite's local C2SM/DKRZ subset. Used the `ecmwf-weather` and `ecmwf-cds-ads` skills. No ECMWF MCP, CDS API or Earth Data Hub calls. Contains modified Copernicus Climate Change Service information 2022. Neither the European Commission nor ECMWF is responsible for any use that may be made of the Copernicus information or data it contains.
