@@ -154,5 +154,8 @@ if __name__ == "__main__":
     p.add_argument("out", type=Path)
     p.add_argument("--days", type=int, choices=HOURS, nargs="+", default=[2, 3])
     p.add_argument("--matched", action="store_true", help="add all three nests at relaxation 0.02")
-    p.add_argument("--domains", type=int, choices=NESTS, nargs="*", default=[2, 3, 4])
-    comparison(**vars(p.parse_args()))
+    p.add_argument("--domains", type=int, choices=NESTS, nargs="+")
+    args = p.parse_args()
+    if args.domains is None:
+        args.domains = [2, 3, 4] if args.matched else [2, 3]
+    comparison(**vars(args))

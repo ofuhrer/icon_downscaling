@@ -1,5 +1,7 @@
 # Gaudergrat, 1–9 May 2022
 
+See [the nested ICON comparison, scores and interactive map recipe](rea780/lidar.md) for both lidar windows.
+
 ## Prospective comparison
 
 The first test is a two-hour cold start on 2 May at 00 UTC. It qualifies the pipeline only. The primary windows cover 2 May 12–21 and 3 May 08–17 UTC, with a paired clock test (file times read as UTC and as UTC+1). Retain both, without optimising the offset against either model. Use [Gaudergrat scans](https://doi.org/10.16904/envidat.481) and [IMIS](https://doi.org/10.16904/envidat.406) from [WSL Institute for Snow and Avalanche Research SLF](https://www.slf.ch/) (IMIS CC BY 4.0). See ../../analysis/wind2020/ridge/gaudergrat.py for observation selection. Check PAR2 and WFJ2 sensor heights, completeness and predictor overlap before direct surface scoring.

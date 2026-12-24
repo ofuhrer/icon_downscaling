@@ -1,6 +1,6 @@
 # REA-L-CH1 experiment 780 | Gaudergrat control, 2–3 May 2022
 
-**Both independent 24 h parent controls completed on Balfrin.** Each started at 00 UTC with its archived first guess and snow increment. This preserves the daily analysis and isolates drift between cycles. The 2 May replay provided the D01 reference for the [verified 509 m activation test](nest500.md). The [255 m pilot](nest255.md) used a matched 24-worker control. See the [nest design](../icon_nesting.md) for the proposed 127 m sensitivity.
+**Both independent 24 h parent controls completed on Balfrin.** Each started at 00 UTC with its archived first guess and snow increment. This preserves the daily analysis and isolates drift between cycles. The 2 May replay provided the D01 reference for the [verified 509 m activation test](nest500.md). The [255 m pilot](nest255.md) used a matched 24-worker control. See the [lidar comparison](lidar.md) for both 255 m windows and the 127 m sensitivity.
 
 | Cycle | ICON job | Wall time | Raw output | Next first guess |
 |---|---:|---:|---|---|

@@ -1,5 +1,7 @@
 # Gaudergrat • 2–3 May 2022
 
+See [the nested ICON comparison, scores and interactive map recipe](rea780/lidar.md) for both lidar windows.
+
 ## Initial HICAR qualification
 
 The 00–02 UTC pilot passed. It is outside the selected afternoon verification window. The central cell surface is 2253.3 m ASL and mass levels start at 2262.9, 2284.4 and 2311.0 m. Thus the 2306 m beam crosses the second and third level interval directly over grid centre. The 2 m swissALTI3D terrain near the central-ray crest reaches about 2281.5 m. Report actual-height and terrain-relative sampling separately.

@@ -141,9 +141,19 @@ activated D03 at 01:00 and completed at 02:00 on 24 workers after the
 12-worker layout exhausted GPU memory. The matched 24-worker control retained
 identical D01 GRIBs outside creation times and 665,555,220 identical D02
 values after adding D03. The model ridge is above both flanks
-on the central transect but its peak is still 44 m low. Next test the
-incident flow in the 2 May lidar windows after spin-up. Evaluate actual
-beam height and terrain-relative sampling separately before a 127 m run.
+on the central transect but its peak is still 44 m low.
+
+[Both 255 m lidar windows](../case_studies/gaudergrat_2022/rea780/lidar.md)
+passed field checks. On 2 May, refinement from 509 to 255 m strengthened
+the mean crest-to-lee slowdown from 0.036 to 0.144 m/s (observed 0.575),
+but increased lower-beam MAE from 0.836 to 1.129 m/s. On 3 May the
+255 m run matched three of five crest signs and only one upper reference.
+Its apparently accurate slowdown depends strongly on sampling height.
+The 24-worker parent drifts from the 12-worker replay over the day.
+D04 reduces the peak height error to 3.3 m. The 127 m pilot failed with
+inherited relaxation and passed with 0.02 across all domains. Compare
+127 m to 255 m at 0.02 before attributing a change to refinement.
+New 1 km and 500 m HICAR runs and MLWind inference cover both map windows.
 
 Fourteen Swiss cells above 3,709 m account for 217 cell-hours above 60 m/s.
 The maximum at 46.09474 N, 7.86293 E on 11 February 02 UTC reached
