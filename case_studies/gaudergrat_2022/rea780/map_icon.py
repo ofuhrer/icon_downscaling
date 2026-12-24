@@ -7,7 +7,7 @@ import os
 import numpy as np
 
 GRIDS = ["icon_grid_0001_R19B08_mch.nc"] + [f"gaudergrat_R19B{i:02}.nc" for i in (9, 10, 11)]
-LABELS = ["lffm", "child", "inner", "fine"]
+LABELS = ["lffm", "child_", "inner_", "fine_"]
 
 
 def publish(file, **data):
