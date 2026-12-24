@@ -1,6 +1,6 @@
 # Gaudergrat, 1–9 May 2022
 
-See [the nested ICON comparison, scores and interactive map recipe](rea780/lidar.md) for both lidar windows.
+See [the wind field analysis and paired HICAR terrain experiment](fields.md) for both windows, the TPI switch and the map build command. The [nested ICON comparison](rea780/lidar.md) gives the original lidar scores and controls.
 
 ## Prospective comparison
 

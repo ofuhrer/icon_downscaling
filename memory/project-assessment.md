@@ -160,6 +160,16 @@ nest reproduced either lidar reversal candidate. Changing the setup at
 flow and timing before refining again. The viewer pairs all four ICON
 grids with HICAR and MLWind at 1 km, 500, 250 and 100 m, with 50 m detail.
 
+The [18-hour field comparison](../case_studies/gaudergrat_2022/fields.md)
+separates timing from placement. ICON 127 and HICAR 100 correlate at 0.95
+in domain-mean time series but only 0.22 in hourly maps. Removing the TPI
+speed multiplier raises map correlation to 0.44 and northern valley speed
+from 1.10 to 2.14 m/s, with a median direction change of 0.71 degrees on
+common windier cells. Davos improves at all four spacings while MMSAS and
+GRDAP worsen. The 100 and 250 m pairs still miss both lidar reversals.
+Keep the paired switch for diagnosis. Try 25% of the original reduction
+at 250 m and test forcing extrapolation separately before changing defaults.
+
 Fourteen Swiss cells above 3,709 m account for 217 cell-hours above 60 m/s.
 The maximum at 46.09474 N, 7.86293 E on 11 February 02 UTC reached
 96.87 m/s hourly and 102.12 m/s for ten minutes. The 3 by 3 median was
