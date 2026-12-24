@@ -61,7 +61,7 @@ def validate(grid, ext, sea, parent=None, day=2):
 
 
 def namelist(dest, fixed_sst=False, standalone=False, layout="multi", d03=None, afternoon=False,
-             d04=None, day=2, fine_dh=None):
+             d04=None, day=2, fine_dh=None, substeps=None):
     control = ROOT / f"replay{day:02}"
     data = (control / "icon.namelist").read_text().replace(str(control), str(dest))
     grids = [GRID_NAME, CHILD] + ([INNER] if d03 else []) + ([FINE] if d04 else [])
@@ -91,6 +91,8 @@ def namelist(dest, fixed_sst=False, standalone=False, layout="multi", d03=None, 
                 "inwp_satad inwp_sso inwp_gwd inwp_surface latm_above_top ldetrain_conv_prec "
                 "dt_rad islope_rad").split():
         change(key)
+    if substeps is not None:
+        change("ndyn_substeps", str(substeps))
     if fine_dh is not None:
         require(d04 and fine_dh > 0, "D04 only")
         change("heightdiff_threshold", f"1500., 1500., 1500., {fine_dh}.")
@@ -131,7 +133,7 @@ def namelist(dest, fixed_sst=False, standalone=False, layout="multi", d03=None, 
 
 
 def stage(dest, grid, ext, sea, fixed_sst=False, standalone=False, layout="multi", d03=None,
-          afternoon=False, d04=None, day=2, sea03=None, fine_dh=None):
+          afternoon=False, d04=None, day=2, sea03=None, fine_dh=None, substeps=None):
     root = ROOT / "nest127" if d04 else ROOT / "nest255" if d03 else CASE
     control = ROOT / f"replay{day:02}"
     cycle = f"202205{day:02}00"
@@ -183,7 +185,7 @@ def stage(dest, grid, ext, sea, fixed_sst=False, standalone=False, layout="multi
         master.replace(midnight, f"2022-05-{day:02}T{end:02}:00:00Z"))
     (work / "icon.env").write_bytes((control / "icon.env").read_bytes())
     (work / "icon.namelist").write_text(namelist(dest, fixed_sst, standalone, layout, d03,
-                                                  afternoon, d04, day, fine_dh))
+                                                  afternoon, d04, day, fine_dh, substeps))
     (work / "cycle").write_text(f"{cycle} {60 * end}\n")
     (work / "workers").write_text("24\n" if layout == "pad24" else "12\n")
     work.rename(dest)
@@ -197,6 +199,7 @@ if __name__ == "__main__":
         parser.add_argument(name, type=lambda x: Path(x).resolve())
     parser.add_argument("--afternoon", action="store_true", help="run through the selected lidar window")
     parser.add_argument("--day", type=int, choices=(2, 3), default=2)
+    parser.add_argument("--substeps", type=int, choices=[5, 7], help="dynamical substeps on all grids")
     parser.add_argument("--fine-dh", type=int, help="local terrain smoothing threshold in m on D04")
     parser.add_argument("--d04", type=lambda x: Path(x).resolve(), help="127 m bundle")
     parser.add_argument("--sea03", type=lambda x: Path(x).resolve(), help="3 May child sea files")
