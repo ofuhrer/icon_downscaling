@@ -33,16 +33,16 @@ def compare(out):
                         n=len(low),
                     )
                 )
-        for k, l in combinations(names, 2):
-            x, y = arrays[k][sl], arrays[l][sl]
+        for k, other in combinations(names, 2):
+            x, y = arrays[k][sl], arrays[other][sl]
             xa, ya = x - x.mean(0), y - y.mean(0)
             r = (xa * ya).mean(0) / (x.std(0) * y.std(0))
             timing.append(
                 dict(
                     day=day,
                     run1=k,
-                    run2=l,
-                    temporal=np.corrcoef(means[k], means[l])[0, 1],
+                    run2=other,
+                    temporal=np.corrcoef(means[k], means[other])[0, 1],
                     cell_median=np.nanmedian(r),
                     pattern=np.corrcoef(x.mean(0).ravel(), y.mean(0).ravel())[0, 1],
                     departures=np.corrcoef(xa.ravel(), ya.ravel())[0, 1],
