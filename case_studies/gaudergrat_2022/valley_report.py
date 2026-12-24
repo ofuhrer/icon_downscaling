@@ -108,9 +108,9 @@ def traces(d, surf, runs, masks):
     return df
 
 
-def observations(key):
+def observations(key, directory=Path(".")):
     cols = ["reference_timestamp", "dkl010z0", "fkl010z0"]
-    obs = pd.read_csv(key.lower() + ".csv", sep=";", usecols=cols, encoding="latin1")
+    obs = pd.read_csv(directory / (key.lower() + ".csv"), sep=";", usecols=cols, encoding="latin1")
     obs = obs[obs.reference_timestamp.str.match(r"0[23]\.05\.2022 ")]
     obs = obs.set_index(pd.to_datetime(obs.reference_timestamp, format="%d.%m.%Y %H:%M"))
     obs = obs.loc[pd.date_range(START, periods=247, freq="10min")[1:]]
