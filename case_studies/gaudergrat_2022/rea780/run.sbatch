@@ -40,13 +40,23 @@ if [[ "$minutes" == 120 ]]; then
     grep -q 'Nest initialization, domain  2 => 3' icon.log
     test -s out/inner_00020000.nc
   fi
+  if grep -q 'dom = 4' icon.namelist; then
+    grep -q 'Nest initialization, domain  3 => 4' icon.log
+    test -s out/fine_00020000.nc
+  fi
 fi
-if [[ "$minutes" == 1260 ]]; then
+if [[ "$minutes" == 1260 || "$minutes" == 1020 ]]; then
   grep -q 'Nest initialization, domain  2 => 3' icon.log
-  test -s out/lffm00210000
-  test -s out/lfff00210000
-  for field in child inner; do
-    for ((t=720;t<=1260;t+=5)); do
+  printf -v tag '00%02d0000' "$((minutes/60))"
+  test -s "out/lffm$tag"
+  test -s "out/lfff$tag"
+  fields=(child inner)
+  if grep -q 'dom = 4' icon.namelist; then
+    grep -q 'Nest initialization, domain  3 => 4' icon.log
+    fields+=(fine)
+  fi
+  for field in "${fields[@]}"; do
+    for ((t=minutes-540;t<=minutes;t+=5)); do
       printf -v name 'out/%s_00%02d%02d00.nc' "$field" "$((t/60))" "$((t%60))"
       test -s "$name"
     done

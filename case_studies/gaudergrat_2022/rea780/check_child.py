@@ -1,4 +1,4 @@
-"""Check one-way D02/D03 initialization, dynamics and radar isolation on 2 May."""
+"""Check one-way D02/D03/D04 initialization, dynamics and radar isolation on 2–3 May."""
 import argparse
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -7,15 +7,21 @@ import re
 import numpy as np
 from netCDF4 import Dataset, num2date
 
-from nest500 import CHILD, INNER, require
+from nest500 import CHILD, INNER, FINE, require
 
 FIELDS = ("u_10m v_10m PS T_2M T_G H_SNOW W_SNOW HSURF HHL U V W T QV TKE "
           "tot_prec ttend_lhn qvtend_lhn lpi lpi_max dbz_cmax").split()
 
 
-def verify(run, reference=None, inner=False):
-    dom, start, gridfile, label = (3, 70, INNER, "inner") if inner else (2, 40, CHILD, "child")
-    per_ten = 240 if inner else 120
+def verify(run, reference=None, inner=False, fine=False):
+    dom = 4 if fine else 3 if inner else 2
+    first, gridfile, label = {2: (40, CHILD, "child"), 3: (70, INNER, "inner"),
+                              4: (100, FINE, "fine")}[dom]
+    per_ten = 60 * 2 ** (dom-1)
+    cycle, duration = (run / "cycle").read_text().split()
+    midnight = datetime.strptime(cycle, "%Y%m%d%H")
+    end = int(duration)
+    start, interval = (first, 10) if end == 120 else (end-540, 5)
     require((run / "FINISHED").is_dir(), "incomplete integration")
     if reference is not None:
         require((reference / "FINISHED").is_dir(), "incomplete reference")
@@ -29,7 +35,7 @@ def verify(run, reference=None, inner=False):
             and f"radar_data_td_dom_0{dom}" not in log, "D01 radar activity")
     pressure = np.array([float(s) for s in re.findall(
         rf"average \|dPS/dt\| = +([\d.]+) Pa/s in domain  {dom}", log)])
-    require(pressure.size == (6 if inner else 9) * per_ten, "missing pressure diagnostics")
+    require(pressure.size == (end-first+10) * per_ten // 10, "missing pressure diagnostics")
     print("D01 LHN downscaling counts", len(down), max(down))
     print(f"D0{dom} mean |dPS/dt| Pa/s", len(pressure), "peak", pressure.max(),
           "after 10 min", pressure[per_ten-1], "last", pressure[-1])
@@ -40,13 +46,13 @@ def verify(run, reference=None, inner=False):
         near = dist <= 5
         require(near.any(), "centre outside grid")
     print("minute max_speed10 max_abs_w min_qv snow_cells_5km max_snow_5km max_speed10_5km")
-    for minute in range(start, 121, 10):
+    for minute in range(start, end + 1, interval):
         name = f"{label}_00{minute // 60:02}{minute % 60:02}00.nc"
         with Dataset(run / "out" / name) as d:
             require(d.uuidOfHGrid.lower() == uuid.lower(), name)
             time = d["time"]
             require(time.size == 1 and num2date(time[0], time.units) ==
-                    datetime(2022, 5, 2) + timedelta(minutes=minute), name)
+                    midnight + timedelta(minutes=minute), name)
             data = {}
             for var in FIELDS:
                 a = d[var][:].squeeze()
@@ -84,5 +90,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("run", type=Path)
     parser.add_argument("reference", type=Path, nargs="?")
-    parser.add_argument("--inner", action="store_true", help="verify D03 instead of D02")
+    domains = parser.add_mutually_exclusive_group()
+    domains.add_argument("--fine", action="store_true", help="verify D04")
+    domains.add_argument("--inner", action="store_true", help="verify D03 instead of D02")
     verify(**vars(parser.parse_args()))
