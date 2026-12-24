@@ -82,6 +82,7 @@ def namelist(dest, fixed_sst=False, standalone=False):
     change("ci_td_filename", "'sic_<gridfile>'")
     change("radardata_file", "'radardata_2022050200.grib', 'NO_D02_RADAR'")
     change("dt_sso", "120., 120.")
+    # initialize_nest writes these child arrays based on D01 output flags.
     return data + f"""
 &output_nml
  dom = 2
@@ -94,7 +95,8 @@ def namelist(dest, fixed_sst=False, standalone=False):
  steps_per_file = 1
  mode = 1
  ml_varlist = 'U_10M','V_10M','PS','T_2M','T_G','H_SNOW','W_SNOW','HSURF','HHL',
-              'U','V','W','T','QV','TKE','TOT_PREC','ttend_lhn','qvtend_lhn'
+              'U','V','W','T','QV','TKE','TOT_PREC','ttend_lhn','qvtend_lhn',
+              'LPI','LPI_MAX','DBZ_CMAX'
 /
 """
 
