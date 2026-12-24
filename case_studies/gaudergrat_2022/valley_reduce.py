@@ -10,10 +10,10 @@ import netCDF4 as nc
 import numpy as np
 
 
-def targets(root, count):
+def targets(root, count, size=161):
     files = sorted(root.glob("valley-*.bin"))
     assert len(files) == 4
-    uv = np.full((count, 4, 2, 161, 161), np.nan, "f4")
+    uv = np.full((count, 4, 2, size, size), np.nan, "f4")
     seconds = []
     for file in files:
         times = []
