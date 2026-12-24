@@ -13,8 +13,10 @@ FIELDS = ("u_10m v_10m PS T_2M T_G H_SNOW W_SNOW HSURF HHL U V W T QV TKE "
           "tot_prec ttend_lhn qvtend_lhn lpi lpi_max dbz_cmax").split()
 
 
-def verify(run):
+def verify(run, reference=None):
     require((run / "FINISHED").is_dir(), "incomplete integration")
+    if reference is not None:
+        require((reference / "FINISHED").is_dir(), "incomplete reference")
     log = (run / "icon.log").read_text(encoding="latin1")
     require("NO_D02_RADAR not found, llhn/llhnverif set to false" in log, "child LHN")
     require("Nest initialization, domain  1 => 2" in log and "Switching back to GPU" in log,
@@ -64,7 +66,17 @@ def verify(run):
             snow = data["H_SNOW"][near]
             print(minute, speed.max(), np.abs(data["W"]).max(), data["QV"].min(),
                   np.count_nonzero(snow), snow.max(), speed[near].max(), flush=True)
+            if reference is not None:
+                with Dataset(reference / "out" / name) as ref:
+                    require(ref.uuidOfHGrid.lower() == uuid.lower()
+                            and num2date(ref["time"][0], ref["time"].units) ==
+                            num2date(time[0], time.units), "reference grid or time")
+                    diff = np.hypot(data["u_10m"] - ref["u_10m"][0, 0],
+                                    data["v_10m"] - ref["v_10m"][0, 0])
+                    require(not np.ma.count_masked(diff) and np.isfinite(diff).all(), "reference wind")
+                    print("10 m vector difference", minute, "mean", diff.mean(), "max", diff.max(),
+                          "max within 5 km", diff[near].max(), flush=True)
 
 
 if __name__ == "__main__":
-    verify(Path(sys.argv[1]))
+    verify(*(Path(arg) for arg in sys.argv[1:]))
