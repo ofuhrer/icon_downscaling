@@ -20,6 +20,17 @@ The horizontal beam was at 2,306 m ASL. Positive signed radial velocity follows 
 - **Clock.** Sampling one hour earlier gives lower-beam MAEs of 1.018, 1.176 and 1.297 on 2 May, then 1.810, 1.344 and 1.492 on 3 May (I509, I255, HICAR 250). The I255 upper sign on 3 May then misses all five scans.
 - **Height.** On the intersection of supports, the I255 drop at actual height and at equal terrain clearance is +0.227 and +0.096 on 2 May (observed +0.619), +0.224 and +0.731 on 3 May (observed +0.232). The 3 May drop is strongly height-sensitive.
 
+### Reversal candidates
+
+Under the [frozen criterion](../verify.py), the crest must reach +0.50 m/s and the +180 m and +270 m bins must both be at or below −0.25 m/s. Neither I509 nor I255 nor HICAR 250 or 100 reproduced either candidate at either clock. The [figure](plot_pairs.py) uses the same observations in both rows.
+
+| Scan clock | Observed crest / +180 / +270 | I255 at scan clock | I255 one hour earlier |
+|---|---|---|---|
+| 2 May 16:39:22 | +1.300 / −0.505 / −0.366 | +1.152 / +1.104 / +1.043 | +2.930 / +2.805 / +2.692 |
+| 3 May 12:39:41 | +0.519 / −0.440 / −0.382 | −1.523 / −1.519 / −1.569 | +0.530 / +0.337 / ≈0 |
+
+On 2 May the 255 m run captured a similar crest speed but maintained positive radial velocity downwind. On 3 May the observed crest exceeded the cutoff by only 0.019 m/s. Sampling one hour earlier recovers the crest direction but misses the negative lee magnitudes. These are radial sign changes with limited spatial support. They cannot by themselves establish a closed circulation.
+
 ## Scalar wind at 10 m
 
 On the same 18 ending hours, WFJ speed MAE was 1.072 for I509, 1.176 for I255, 1.165 for HICAR 250 and 0.898 for MLWind 250 with nearby stations withheld. At ARO the corresponding values were 0.703, 0.552, 1.022 and 0.282. I255 underpredicted WFJ by 1.136 on average. These are two different station contexts, not an independent regional benchmark.

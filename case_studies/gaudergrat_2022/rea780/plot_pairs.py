@@ -42,10 +42,49 @@ def style(ax, center=True):
         ax.set(xticks=BINS, xlim=(-285, 285))
 
 
+def reversals(source, target):
+    df = pd.read_csv(source / "profiles.csv").query("test == 'primary' and mode == 'RHE'")
+    if df.event.str[:10].nunique() < 2:
+        return
+    labels = beam_labels(df)
+    fig, axes = plt.subplots(2, 2, figsize=(12.3, 8.3), sharex=True, sharey=True)
+    fig.subplots_adjust(left=.078, right=.97, top=.763, bottom=.18, wspace=.11, hspace=.30)
+    head(fig, "Gaudergrat   /   Two possible lee reversals",
+         "Horizontal lidar beam at 2,306 m ASL   ·   2–3 May 2022   ·   Positive follows the upper flow   ·   Grid spacing in metres", labels)
+    for col, (event, title) in enumerate([("2022-05-02 16:39:22", "2 May, toward SE"),
+                                          ("2022-05-03 12:39:41", "3 May, toward NW")]):
+        for r, clock in enumerate(["Scan clock", "One hour earlier"]):
+            ax = axes[r, col]
+            profile = df[(df.event == event) & (df["shift"] == -r)].set_index("offset_m")
+            for name in labels:
+                line(ax, BINS, profile.loc[BINS, name], name)
+            ax.axhline(0, color=INK, lw=.8)
+            ax.fill_between([165, 285], -.25, -2.5, color="#d9efed", alpha=.72)
+            style(ax)
+            stamp = pd.Timestamp(event) - pd.Timedelta(hours=r)
+            ax.set_title(f"{title}   /   {stamp:%H:%M:%S} UTC   ·   {clock}")
+            if not col:
+                ax.set_ylabel("Radial velocity (m/s)")
+            if r:
+                ax.set_xlabel("Upwind  ←   Crest distance (m)   →  Lee")
+    fig.text(.078, .061, "A candidate requires at least +0.50 m/s at the crest and both lee bins at +180 and +270 m in the shaded range (≤ −0.25 m/s).")
+    fig.text(.078, .032, note(labels) + "Reynolds et al., EnviDat 481   ·   Same lidar scans in both rows. Only the model sampling time changes.", fontsize=9)
+    fig.savefig(target / "gaudergrat-reversals.png", dpi=160)
+    plt.close(fig)
+
+
+def beam_labels(df):
+    return [k for k in COLORS if k in df.columns and (k != "H100" or "R127" not in df)]
+
+
+def note(labels):
+    return "* Weaker lateral relaxation (0.02 vs 0.075)   ·   " if "R127" in labels else ""
+
+
 def radial(source, target):
     df = pd.read_csv(source / "profiles.csv")
     primary = df.query("test == 'primary' and shift == 0 and mode != 'reference'")
-    labels = [k for k in COLORS if k in primary.columns and k != "H100"]
+    labels = beam_labels(primary)
     fig, axes = plt.subplots(2, 2, figsize=(12.3, 8.3), sharex=True, sharey=True)
     fig.subplots_adjust(left=.078, right=.97, top=.763, bottom=.18, wspace=.11, hspace=.30)
     head(fig, "Gaudergrat   /   Wind along the lidar beams",
@@ -66,7 +105,7 @@ def radial(source, target):
             if r:
                 ax.set_xlabel("Upwind  ←   Crest distance (m)   →  Lee")
     fig.text(.078, .061, "Positive values follow the observed upper flow. A negative value means the opposite radial direction. Only complete profiles enter each mean.")
-    fig.text(.078, .032, "* Weaker lateral relaxation (0.02 vs 0.075)   ·   Reynolds et al., EnviDat 481   ·   Matched gates in 90 m bins at the measured beam height and time", fontsize=9)
+    fig.text(.078, .032, note(labels) + "Reynolds et al., EnviDat 481   ·   Matched gates in 90 m bins at the measured beam height and time", fontsize=9)
     fig.savefig(target / "gaudergrat-lidar.png", dpi=160)
     plt.close(fig)
 
@@ -101,12 +140,12 @@ def speed(source, target):
         style(ax, False)
     for ax in axes[:, 0]:
         ax.set_ylabel("Mean speed (m/s)")
-    fig.text(.078, .070, "Top   ·   Common 250 m LV95 cells, averaged over distinct scan hours.   * Weaker lateral relaxation (0.02 vs 0.075).")
+    fig.text(.078, .070, "Top   ·   Common 250 m LV95 cells, averaged over distinct scan hours.   " + note(labels).strip(" ·"))
     fig.text(.078, .038, "Bottom   ·   Station measurements and native-cell predictions. WFJ was absent from the MLWind training sites. The dates were in training.")
     fig.savefig(target / "gaudergrat-speed.png", dpi=160)
     plt.close(fig)
 
 
 if __name__ == "__main__":
-    for figure in (radial, speed):
+    for figure in (radial, reversals, speed):
         figure(Path(sys.argv[1]), Path(sys.argv[2]))
