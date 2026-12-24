@@ -36,6 +36,10 @@ if [[ "$minutes" == 120 ]]; then
   if grep -q 'dom = 2' icon.namelist; then
     test -s out/child_00020000.nc
   fi
+  if grep -q 'dom = 3' icon.namelist; then
+    grep -q 'Nest initialization, domain  2 => 3' icon.log
+    test -s out/inner_00020000.nc
+  fi
 fi
 if [[ "$minutes" == 1440 ]]; then
   next=$(date -u -d "${cycle:0:8} +1 day" +%Y%m%d00)
