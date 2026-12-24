@@ -24,7 +24,7 @@ def messages(path):
                 ec.codes_release(handle)
 
 
-def sample(path, date, hours):
+def sample(path, date, hours, *, restart_hour=None):
     result = {}
     for h in messages(path):
         field = ec.codes_get(h, "shortName")
@@ -39,9 +39,12 @@ def sample(path, date, hours):
                 ec.codes_get(h, "dataDate") != date or ec.codes_get(h, "dataTime") != 0 or
                 ec.codes_get(h, "numberOfPoints") != 1147980 or key in result):
             raise ValueError((path, key, date, valid))
-        if field == "TOT_PREC" and (ec.codes_get(h, "stepType") != "accum" or
-                                    ec.codes_get(h, "startStep") != 0):
-            raise ValueError("expected precipitation since 00 UTC")
+        if field == "TOT_PREC":
+            # ICON relabels the interval at restart even if it retains the accumulator.
+            start = restart_hour if restart_hour and valid > restart_hour * 100 else 0
+            if (ec.codes_get(h, "stepType") != "accum" or
+                    str(ec.codes_get(h, "startStep")) not in {str(start), f"{start*60}m"}):
+                raise ValueError(("unexpected precipitation start", path, start))
         result[key] = ec.codes_get_values(h)
     expected = {(hour, v, level) for hour in hours for v, level in EXPECTED}
     if result.keys() != expected:

@@ -36,7 +36,7 @@ def verify_radar(run, reference, cycle):
     print("D01 radar suffix matches original from", first)
 
 
-def window(run, reference, exact, subset):
+def window(run, reference, exact, subset, boundary=None):
     cycle, duration = (run / "cycle").read_text().split()
     assert (reference / "cycle").read_text().split()[0] == cycle
     for folder in (run, reference):
@@ -46,6 +46,12 @@ def window(run, reference, exact, subset):
     for name in ["lff"+cycle, "snow_ana_inc", "sst.nc", "sic.nc"]:
         assert (run / "out" / name).samefile(reference / "out" / name)
     verify_radar(run, reference, cycle)
+    restart = None
+    if (run / "split").exists():
+        restart, remainder = divmod(int((run / "split").read_text()), 60)
+        assert not remainder and boundary is not None
+        rim = np.load(boundary)
+        assert rim.shape == (1147980,) and rim.dtype == bool and rim.sum() == 25176
     total = different = 0
     if subset:
         region = np.load(subset)
@@ -54,11 +60,19 @@ def window(run, reference, exact, subset):
         for folder in (run, reference):
             file = folder / "out" / f"lffm00{hour:02d}0000"
             values = fields(file, date + f"{hour:02d}00")
-            values.update({f"{k}_{lev}": v for (_, k, lev), v in sample(file, int(date), [hour]).items()})
+            first = folder == run
+            extra = sample(file, int(date), [hour], restart_hour=restart if first else None)
+            values.update({f"{k}_{lev}": v for (_, k, lev), v in extra.items()})
+            if first and restart and hour > restart:
+                missing = values["T_2M"] == 0
+                print(hour, "D01 T_2M zero in boundary rows", missing.sum())
+                assert not (missing & ~rim).any()
             pair.append(values)
         for key, v in sorted(pair[0].items()):
             delta = abs(v - pair[1][key])
             assert np.isfinite(delta).all()
+            if restart and hour > restart and key in {"U_10M", "V_10M", "T_2M"}:
+                delta = delta[~rim]
             total += len(v)
             different += np.count_nonzero(delta)
             print(hour, key, np.count_nonzero(delta), delta.mean(), delta.max(), flush=True)
@@ -78,5 +92,6 @@ if __name__ == "__main__":
     p.add_argument("run", type=Path)
     p.add_argument("reference", type=Path)
     p.add_argument("--subset", type=Path, help="CH1 indices sorted by distance")
+    p.add_argument("--boundary", type=Path, help="CH1 refinement rows 1–4 for restart diagnostics")
     p.add_argument("--exact", action="store_true")
     window(**vars(p.parse_args()))
