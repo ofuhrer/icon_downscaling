@@ -39,7 +39,7 @@ def plot(path, target):
     ink, teal, red = "#153646", "#067b79", "#bd4a23"
     with np.load(path) as d:
         fig, (a, b) = plt.subplots(1, 2, figsize=(12, 5.4), gridspec_kw={"width_ratios":[1,1.5]})
-        fig.subplots_adjust(left=.069, right=.965, top=.745, bottom=.21, wspace=.29)
+        fig.subplots_adjust(left=.069, right=.965, top=.745, bottom=.23, wspace=.29)
         fig.text(.065,.902,"Gaudergrat  /  First 90 minutes of the 509 m nest",
                  color=ink, fontsize=19, weight="bold")
         fig.text(.066,.84,"2 May 2022 UTC    ·    REA-L-CH1    ·    One-way nesting    ·    Time-varying SST and sea ice",
@@ -48,9 +48,9 @@ def plot(path, target):
         z = a.tricontourf(d["x"],d["y"],d["z"],levels=np.arange(1000,3501,100), cmap=cmap, extend="both")
         a.tricontour(d["x"],d["y"],d["z"],levels=[1500,2000,2500,3000],linewidths=.45,colors=ink,alpha=.6)
         a.scatter(0,0,marker="*",s=170,c=red,edgecolor="white",linewidth=1.2,zorder=3)
-        a.set(xlim=(-8,8),ylim=(-8,8),aspect="equal", ylabel="North of centre (km)",xticks=[-8,-4,0,4,8],yticks=[-8,-4,0,4,8])
+        a.set(xlim=(-8,8),ylim=(-8,8),aspect="equal", xlabel="East of centre (km)", ylabel="North of centre (km)",xticks=[-8,-4,0,4,8],yticks=[-8,-4,0,4,8])
         a.set_title("Model terrain around the nest centre",loc="left",fontsize=11,weight="bold",color=ink,pad=10)
-        cb = fig.colorbar(z, cax=a.inset_axes([0,-.2,1,.04]), orientation="horizontal", ticks=[1000,1500,2000,2500,3000,3500])
+        cb = fig.colorbar(z, cax=a.inset_axes([0,-.225,1,.04]), orientation="horizontal", ticks=[1000,1500,2000,2500,3000,3500])
         cb.ax.tick_params(labelsize=8)
         cb.set_label("Height above sea level (m)",size=9)
         b.semilogy(np.arange(1,721)/6,d["p1"],color=teal,lw=1.5,label="D01   1,018 m")
@@ -62,7 +62,7 @@ def plot(path, target):
         b.set_title("Domain-mean absolute surface pressure tendency",loc="left",fontsize=11,weight="bold",color=ink,pad=10)
         b.grid(axis="y",which="major",alpha=.25)
         b.legend(frameon=False,loc="upper right",fontsize=9)
-        b.text(0,-.23,"D02 is initialized from D01 after the 10-minute snow analysis.\nThe pressure adjustment alone does not establish wind spin-up.",transform=b.transAxes,fontsize=10,color=ink,va="top")
+        b.text(0,-.235,"D02 is initialized from D01 after the 10-minute snow analysis.\nThe pressure adjustment alone does not establish wind spin-up.",transform=b.transAxes,fontsize=10,color=ink,va="top")
         for ax in (a,b):
             ax.spines[["top","right"]].set_visible(False)
             ax.tick_params(colors=ink,labelsize=9)

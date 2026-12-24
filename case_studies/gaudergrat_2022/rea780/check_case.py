@@ -74,6 +74,12 @@ def next_guess(run, cycle):
     name = f"lff{tomorrow:%Y%m%d%H}"
     source = ARCH / "CYCLING/2022" / name
     output = run / "out" / name
+    total, different = compare_grib(source, output)
+    return total == 1166 and different == 0
+
+
+def compare_grib(source, output):
+    name = output.name
     # For these CH1 GRIB2 files, ecCodes grib_dump -O identifies local
     # section 253 octets 9..15 as localCreationDateYear through Second.
     # Require all other bytes, including message order, to be identical.
@@ -101,7 +107,7 @@ def next_guess(run, cycle):
                 different += 1
     print(name, total, "records, creation time changed", changed_time,
           "other differences", different)
-    return total == 1166 and different == 0
+    return total, different
 
 
 if __name__ == "__main__":
