@@ -1,5 +1,4 @@
 """Check the lidar windows and the next first guess in a completed 780 replay."""
-from collections import Counter
 from datetime import datetime, timedelta
 from pathlib import Path
 import subprocess
@@ -75,30 +74,34 @@ def next_guess(run, cycle):
     name = f"lff{tomorrow:%Y%m%d%H}"
     source = ARCH / "CYCLING/2022" / name
     output = run / "out" / name
-    identical = subprocess.run(["cmp", "-s", source, output]).returncode
-    if identical > 1:
-        raise OSError(name)
-    print(name, "file bytes identical", not identical)
-    if not identical:
-        return True
-
-    # Match grid, product definition (including tile and layer), bitmap and
-    # packed values, independent of message order and creation timestamps.
-    def inventory(path):
-        records = Counter()
-        for h in messages(path):
-            if (ec.codes_get(h, "validityDate") != int(tomorrow.strftime("%Y%m%d")) or
-                    ec.codes_get(h, "validityTime") != 0):
-                raise ValueError(path)
-            records[(ec.codes_get(h, "shortName"),) + tuple(
-                ec.codes_get(h, f"md5Section{i}") for i in (3, 4, 5, 6, 7))] += 1
-        if sum(records.values()) != 1166:
-            raise ValueError((path, sum(records.values())))
-        return records
-
-    a, b = inventory(source), inventory(output)
-    print(name, "1166 records, unmatched field counts", Counter(k[0] for k in (a - b).elements()))
-    return a == b
+    # For these CH1 GRIB2 files, ecCodes grib_dump -O identifies local
+    # section 253 octets 9..15 as localCreationDateYear through Second.
+    # Require all other bytes, including message order, to be identical.
+    total = different = changed_time = 0
+    with source.open("rb") as original, output.open("rb") as replay:
+        while True:
+            header = original.read(16)
+            if not header:
+                if replay.read(1):
+                    raise ValueError("unexpected extra GRIB data")
+                break
+            if (header[:4] != b"GRIB" or header[7] != 2 or header != replay.read(16)):
+                raise ValueError((name, total + 1, "unequal GRIB2 headers"))
+            length = int.from_bytes(header[8:16], "big") - 16
+            x, y = original.read(length), replay.read(length)
+            if len(x) != length or x[-4:] != b"7777" or x[4] != 1:
+                raise ValueError((name, total + 1, "invalid archive record"))
+            start = int.from_bytes(x[:4], "big")
+            if (int.from_bytes(x[start:start+4], "big") != 30 or x[start+4] != 2 or
+                    int.from_bytes(x[start+5:start+7], "big") != 253):
+                raise ValueError((name, total + 1, "unexpected local section"))
+            total += 1
+            changed_time += x[start+8:start+15] != y[start+8:start+15]
+            if x[:start+8] != y[:start+8] or x[start+15:] != y[start+15:]:
+                different += 1
+    print(name, total, "records, creation time changed", changed_time,
+          "other differences", different)
+    return total == 1166 and different == 0
 
 
 if __name__ == "__main__":
