@@ -17,7 +17,9 @@ def verify(run, reference=None, inner=False, fine=False, extract=None):
     dom = 4 if fine else 3 if inner else 2
     first, gridfile, label = {2: (40, CHILD, "child"), 3: (70, INNER, "inner"),
                               4: (100, FINE, "fine")}[dom]
-    per_ten = 60 * 2 ** (dom-1)
+    dt = float(re.search(r"(?im)^\s*dtime\s*=\s*([\d.]+)", (run / "icon.namelist").read_text())[1])
+    require(dt in (6, 10), dt)
+    per_ten = int(600 / dt) * 2 ** (dom-1)
     cycle, duration = (run / "cycle").read_text().split()
     midnight = datetime.strptime(cycle, "%Y%m%d%H")
     end = int(duration)
