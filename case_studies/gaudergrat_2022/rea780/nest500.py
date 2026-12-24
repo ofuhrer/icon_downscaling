@@ -1,4 +1,4 @@
-"""Prepare two-hour 2 May 2022 one-way nests from the verified 780 control."""
+"""Prepare 2 May 2022 one-way nests from the verified 780 control."""
 import argparse
 from datetime import datetime
 from pathlib import Path
@@ -54,7 +54,7 @@ def validate(grid, ext, sea, parent=None):
                 require(v.shape == (2, len(p)) and np.ma.count_masked(v) == v.size, field)
 
 
-def namelist(dest, fixed_sst=False, standalone=False, layout="multi", d03=None):
+def namelist(dest, fixed_sst=False, standalone=False, layout="multi", d03=None, afternoon=False):
     data = (CONTROL / "icon.namelist").read_text().replace(str(CONTROL), str(dest))
 
     def change(key, value=None):
@@ -94,6 +94,8 @@ def namelist(dest, fixed_sst=False, standalone=False, layout="multi", d03=None):
 
     # initialize_nest writes these child arrays based on D01 output flags.
     def output(dom, label, start):
+        # Match the HICAR archives at five-minute intervals for both clock tests.
+        bounds = '43200.,75600.,300.' if afternoon else f'{start}.,7200.,600.'
         return f"""
 &output_nml
  dom = {dom}
@@ -102,7 +104,7 @@ def namelist(dest, fixed_sst=False, standalone=False, layout="multi", d03=None):
  filename_format = '{dest}/out/<output_filename>_<ddhhmmss>'
  output_grid = .false.
  output_time_unit = 1
- output_bounds = {start}.,7200.,600.
+ output_bounds = {bounds}
  steps_per_file = 1
  mode = 1
  ml_varlist = 'U_10M','V_10M','PS','T_2M','T_G','H_SNOW','W_SNOW','HSURF','HHL',
@@ -114,9 +116,14 @@ def namelist(dest, fixed_sst=False, standalone=False, layout="multi", d03=None):
     return data + output(2, "child", 2400) + (output(3, "inner", 4200) if d03 else "")
 
 
-def stage(dest, grid, ext, sea, fixed_sst=False, standalone=False, layout="multi", d03=None):
+def stage(dest, grid, ext, sea, fixed_sst=False, standalone=False, layout="multi", d03=None, afternoon=False):
     root = ROOT / "nest255" if d03 else CASE
     require(dest.parent == root and not dest.exists(), dest)
+    if afternoon:
+        require(d03 and layout == "pad24", "afternoon requires the qualified 24-worker D03 setup")
+        require((root / "pad24" / "FINISHED").is_dir(), "D03 pilot missing")
+        for hour in range(22):
+            require((ROOT / "2022050200" / f"lbff00{hour:02}0000.nc").is_file(), hour)
     if d03:
         require(not standalone and not fixed_sst and layout in ("pad12", "pad24"),
                 "D03 requires one cell block per domain")
@@ -148,11 +155,12 @@ def stage(dest, grid, ext, sea, fixed_sst=False, standalone=False, layout="multi
             link(d03 / (var + ".nc"), work / (var + "_" + INNER))
     master = (CONTROL / "icon_master.namelist").read_text()
     require(master.count("2022-05-03T00:00:00Z") == 1, "master end time")
-    (work / "icon_master.namelist").write_text(master.replace("2022-05-03T00:00:00Z",
-                                                             "2022-05-02T02:00:00Z"))
+    end = 21 if afternoon else 2
+    (work / "icon_master.namelist").write_text(
+        master.replace("2022-05-03T00:00:00Z", f"2022-05-02T{end:02}:00:00Z"))
     (work / "icon.env").write_bytes((CONTROL / "icon.env").read_bytes())
-    (work / "icon.namelist").write_text(namelist(dest, fixed_sst, standalone, layout, d03))
-    (work / "cycle").write_text("2022050200 120\n")
+    (work / "icon.namelist").write_text(namelist(dest, fixed_sst, standalone, layout, d03, afternoon))
+    (work / "cycle").write_text(f"2022050200 {60 * end}\n")
     (work / "workers").write_text("24\n" if layout == "pad24" else "12\n")
     work.rename(dest)
     (dest / "PREPARED").touch(exist_ok=False)
@@ -163,6 +171,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     for name in ("dest", "grid", "ext", "sea"):
         parser.add_argument(name, type=lambda x: Path(x).resolve())
+    parser.add_argument("--afternoon", action="store_true", help="run to 21 UTC with 5 min nest output from noon")
     parser.add_argument("--d03", type=lambda x: Path(x).resolve(), help="validated 255 m bundle")
     parser.add_argument("--fixed-sst", action="store_true", help="hold initial SST constant (mode 1)")
     parser.add_argument("--standalone", action="store_true", help="same blocking, D01 only")

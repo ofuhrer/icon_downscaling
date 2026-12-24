@@ -41,6 +41,17 @@ if [[ "$minutes" == 120 ]]; then
     test -s out/inner_00020000.nc
   fi
 fi
+if [[ "$minutes" == 1260 ]]; then
+  grep -q 'Nest initialization, domain  2 => 3' icon.log
+  test -s out/lffm00210000
+  test -s out/lfff00210000
+  for field in child inner; do
+    for ((t=720;t<=1260;t+=5)); do
+      printf -v name 'out/%s_00%02d%02d00.nc' "$field" "$((t/60))" "$((t%60))"
+      test -s "$name"
+    done
+  done
+fi
 if [[ "$minutes" == 1440 ]]; then
   next=$(date -u -d "${cycle:0:8} +1 day" +%Y%m%d00)
   test -s "out/lff$next"
