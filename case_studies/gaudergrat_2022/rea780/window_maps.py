@@ -11,7 +11,7 @@ import numpy as np
 from pyproj import Transformer
 from matplotlib.tri import Triangulation
 
-from snapshots import geometry, pack, PALETTE, DX, HOURS as ORIGINAL
+from snapshots import geometry, pack, PALETTE, HOURS as ORIGINAL
 
 HOURS = np.r_[13:22, 33:42]
 HIGHLIGHTS = np.searchsorted(HOURS, ORIGINAL)
@@ -26,17 +26,21 @@ def regular(dx, cores, partial):
     h = dict(np.load(f"speed-{dx}.npz"))
     np.testing.assert_array_equal(h["hours"], HOURS)
     np.testing.assert_array_equal(h["axis"], np.arange(-16000, 16001, dx))
-    with np.load(previous / f"speed-{dx}.npz") as ref:
-        np.testing.assert_array_equal(h["speed"][HIGHLIGHTS], ref["speed"])
-    with np.load(next(cores.glob(f"core-{int(h['job'])}-*.npz"))) as c:
-        assert h["revision"] == c["model"]
-        j = np.searchsorted(h["axis"], c["axis8"])
-        s = np.hypot(c["u10"], c["v10"])
-        for i, hour in enumerate(HOURS):
-            k = hour * 12
-            a = (.5 * (s[k] + s[k-12]) + s[k-11:k].sum(0)) / 12
-            np.testing.assert_allclose(h["speed"][i][np.ix_(j, j)], a, atol=1e-6)
-        crs = str(c["crs"])
+    if dx > 250:
+        assert h["speed"].shape == (18, len(h["axis"]), len(h["axis"]))
+        crs = str(np.load(next(cores.glob("core-6011061-*.npz")))["crs"])
+    else:
+        with np.load(previous / f"speed-{dx}.npz") as ref:
+            np.testing.assert_array_equal(h["speed"][HIGHLIGHTS], ref["speed"])
+        with np.load(next(cores.glob(f"core-{int(h['job'])}-*.npz"))) as c:
+            assert h["revision"] == c["model"]
+            j = np.searchsorted(h["axis"], c["axis8"])
+            s = np.hypot(c["u10"], c["v10"])
+            for i, hour in enumerate(HOURS):
+                k = hour * 12
+                a = (.5 * (s[k] + s[k-12]) + s[k-11:k].sum(0)) / 12
+                np.testing.assert_allclose(h["speed"][i][np.ix_(j, j)], a, atol=1e-6)
+            crs = str(c["crs"])
     result = {f"H{dx}": dict(base=[-16000-dx/2]*2, nx=len(h["axis"]), data=[pack(h["speed"])])}
     path = previous / f"mlwind-{dx}-windows.npz"
     if partial and not path.with_suffix(".ready").exists():
@@ -47,14 +51,24 @@ def regular(dx, cores, partial):
     x, y = np.unique(m["x"]), np.unique(m["y"])
     assert (np.diff(x) == dx).all() and (np.diff(y) == dx).all()
     np.testing.assert_array_equal(np.meshgrid(x, y), [m[k].reshape(len(y), -1) for k in ("x", "y")])
-    with np.load(previous / f"mlwind-{dx}-domain.npz") as ref, np.load(cores / f"mlwind-{dx}.npz") as old:
-        n = (4000 // dx)**2
-        ix = np.searchsorted(x, old["x"][:n]) + len(x)*np.searchsorted(y, old["y"][:n])
+    if dx > 250:
         for k in ["full", "withheld"]:
-            np.testing.assert_allclose(m[k][:, ix], old[k][HOURS, :n], atol=.0001)
-            np.testing.assert_allclose(m[k][HIGHLIGHTS], ref[k], atol=.0001)
-        if dx == 250:
-            np.testing.assert_array_equal(m["delivered"][HIGHLIGHTS], ref["delivered"])
+            assert m[k].shape == (18, len(x)*len(y))
+        # Validate the coarse buffered LV95 grids against the actual map limits.
+        lo = [x[0]-dx/2, y[0]-dx/2]
+        hi = [x[-1]+dx/2, y[-1]+dx/2]
+        corners = Transformer.from_crs(crs, 2056, always_xy=True).transform(
+            [-16000, 16000, 16000, -16000], [-16000, -16000, 16000, 16000])
+        assert all(min(c) > lower and max(c) < upper for c, lower, upper in zip(corners, lo, hi))
+    else:
+        with np.load(previous / f"mlwind-{dx}-domain.npz") as ref, np.load(cores / f"mlwind-{dx}.npz") as old:
+            n = (4000 // dx)**2
+            ix = np.searchsorted(x, old["x"][:n]) + len(x)*np.searchsorted(y, old["y"][:n])
+            for k in ["full", "withheld"]:
+                np.testing.assert_allclose(m[k][:, ix], old[k][HOURS, :n], atol=.0001)
+                np.testing.assert_allclose(m[k][HIGHLIGHTS], ref[k], atol=.0001)
+            if dx == 250:
+                np.testing.assert_array_equal(m["delivered"][HIGHLIGHTS], ref["delivered"])
     result[f"M{dx}"] = dict(base=[x[0]-dx/2, y[0]-dx/2], nx=len(x),
                             data=[pack(m[k]) for k in ("delivered" if dx == 250 else "full", "withheld")])
     return crs, result
@@ -102,7 +116,7 @@ def icon(dom, crs, relaxed, cores):
 def build(out, cores, relaxed, partial):
     assert relaxed in ([], [2], [2, 3])
     grids = {}
-    for dx in DX:
+    for dx in [250, 100, 50, 500, 1000]:
         crs, regulars = regular(dx, cores, partial)
         if dx == 250:
             projection = crs

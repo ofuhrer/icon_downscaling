@@ -63,6 +63,9 @@ def speed(path, dx):
 
 if __name__ == "__main__":
     root = Path(os.environ["RESULTS"]).parent
+    if os.environ["KIND"] == "windows" and os.environ.get("MAP_RUNS"):
+        RUNS = {int(k): int(v) for k, v in json.loads(os.environ["MAP_RUNS"]).items()}
+        assert set(RUNS) <= {500, 1000} and all(v > 0 for v in RUNS.values())
     if os.environ["KIND"] == "grid":
         # Allow for grid convergence between LV95 and HICAR's projection.
         grid(17000)

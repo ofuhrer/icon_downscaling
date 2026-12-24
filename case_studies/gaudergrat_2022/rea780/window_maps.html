@@ -54,6 +54,7 @@ footer{margin:12px 0;border-top:1px solid #d3dfda;padding-top:8px}a{color:#00686
 <div class="group display"><h2>Wind fields</h2>
 <label class="line">ICON<select id="setup" aria-label="ICON experiment"><option value="R">Matched · 0.02</option><option value="I">Original · 0.075</option></select></label>
 <label class="line">MLWind<select id="network"><option value="0">Full network</option><option value="1">11 withheld</option></select></label>
+<label class="line">Fine pair<select id="detail"><option value="100">100 m · aligned</option><option value="50">50 m · detail</option></select></label>
 <label class="line">Palette<select id="palette"></select></label>
 <label class="line">Range<select id="max"><option value="6">0–6 m/s</option><option value="3">0–3 m/s</option><option value="9">0–9 m/s</option><option value="12">0–12 m/s</option></select></label>
 <div class="scale"><div id="ramp"></div><div class="ticks r" id="ticks"></div></div><div id="status"></div></div>
@@ -66,7 +67,7 @@ footer{margin:12px 0;border-top:1px solid #d3dfda;padding-top:8px}a{color:#00686
 <details><summary>About the fields, timing and interpretation</summary>
 <p>Each date has its own remembered hour. Labels are UTC interval starts. The sliders step through measured or simulated hourly intervals, with no interpolation between hours. The ridge marker is the study centre. Lidar annotations use the scan clock as UTC. The scalar maps cannot diagnose flow direction or reversal.</p>
 <p>ICON uses the REA-L-CH1 experiment 780 replay, starting each day at 00 UTC. The two options set maximum lateral nudging on all domains. Original uses 0.075 through 255 m. Matched uses 0.02 through 127 m. Compare the four matched fields for the resolution test. Parent values may differ between configurations. Effective spacings are 1,018, 509, 255 and 127 m. The first field uses seven 10-minute samples, the nested grids use thirteen 5-minute samples. Each hour is a trapezoidal mean of scalar speed.</p>
-<p>HICAR uses the same 5-minute averaging. The central 16 km square is outside the terrain blending zone. The 50 m run used an experimental numerical correction. Full-network MLWind uses the delivered 250 m WmeanH and new fine-grid estimates. Withholding removes 11 local sites from conditioning. These dates were in training. Predictions below 250 m are experimental.</p>
+<p>Each column matches nominal spacing. The last pairs 127 m with 100 m by default. The 50 m detail setting changes only HICAR and MLWind. All three models retain their own cell geometry and grid placement.</p><p>HICAR uses the same 5-minute averaging. At 1 km the 600 m Sx terrain-sheltering radius contains no neighbours and the scheme sets Sx to zero. The central 16 km square is outside the terrain blending zone. The 50 m run used an experimental numerical correction. Full-network MLWind uses the delivered 250 m WmeanH and new predictions at all other spacings. Withholding removes 11 local sites from conditioning. These dates were in training. Predictions away from 250 m are experimental. Each uses the frozen model, native target locations, terrain predictors and 50 m sheltering samples averaged over each target cell.</p>
 <p>All maps share a local north-up 32 km square. Each pixel takes its containing model cell without smoothing. Values are stored to 0.001 m/s. Colours saturate at the selected maximum. The synchronized point readout retains larger values.</p>
 <p>Observations from <a href="https://doi.org/10.16904/envidat.481">Reynolds et al. (EnviDat 481)</a>. Contains modified Copernicus Climate Change Service information 2022. Neither the European Commission nor ECMWF is responsible for any use that may be made of the Copernicus information or data it contains.</p>
 </details><footer>Gaudergrat · ICON REA-L-CH1 &nbsp; / &nbsp; HICAR &nbsp; / &nbsp; MLWind &nbsp; · &nbsp; 32 km comparison area</footer>
@@ -81,8 +82,9 @@ function interval(d){let h=hour(d);return pad(h)+":00–"+pad(h+1)+":00"}
 function stop(){clearInterval(timer);timer=0;el("play").textContent="▶  Play day"}
 function step(by){const t=el("t"+day);t.value=(Number(t.value)+by+9)%9;draw()}
 function select(d){
-  stop();day=d;
+  stop();const previous=day;day=d;
   if(!D.relaxed.includes(day))el("setup").value="I";
+  else if(previous!==day&&D.relaxed.length===1)el("setup").value="R";
   draw();
 }
 function uv(x,y){
@@ -97,7 +99,7 @@ function controls(){
  }
  for(const k in D.colors)el("palette").add(new Option(k,k));
  el("setup").value=D.relaxed.includes(day)?"R":"I";
- for(const id of ["palette","max","network","places","guide","setup"])el(id).onchange=draw;
+ for(const id of ["palette","max","network","detail","places","guide","setup"])el(id).onchange=draw;
  el("large").onchange=()=>{document.body.classList.toggle("large",el("large").checked);draw()};
  el("next").onclick=()=>{stop();step(1)};el("prev").onclick=()=>{stop();step(-1)};
  el("play").onclick=()=>{if(timer)return stop();el("play").textContent="Ⅱ  Pause";timer=setInterval(()=>step(1),1300)};
@@ -110,9 +112,9 @@ function controls(){
    if(["ArrowLeft","ArrowRight"].includes(e.key)){e.preventDefault();stop();step(e.key==="ArrowLeft"?-1:1)}
  });
  window.addEventListener("resize",draw);
- for(const [name,dxs] of [["ICON",[1018,509,255,127]],["HICAR",[250,200,100,50]],["MLWind",[250,200,100,50]]]){
+ for(const [name,dxs] of [["ICON",[1018,509,255,127]],["HICAR",[1000,500,250,100]],["MLWind",[1000,500,250,100]]]){
    for(const dx of dxs){
-     const node=document.createElement("article"),label=dx===1018?"1.02 km":dx+" m";
+     const node=document.createElement("article"),label=dx===1018?"1,018 m":dx===1000?"1 km":dx+" m";
      node.innerHTML='<div class="cap"><div>'+name+' <em>'+label+'</em></div><b>—</b></div><div class="layer"><canvas></canvas><i class="pin"></i><div class="empty">Loading…</div></div>';
      el("grid").append(node);
      const canvas=node.querySelector("canvas");canvas.setAttribute("aria-label",name+" "+label);
@@ -182,6 +184,11 @@ function events(m){
  a.ondblclick=e=>zoom(2,where(e));
 }
 function render(m,lookup,page){
+ if(m.name!=="ICON"&&m.dx<=100){
+   m.dx=Number(el("detail").value);
+   m.node.querySelector("em").textContent=m.dx+" m";
+   m.canvas.setAttribute("aria-label",m.name+" "+m.dx+" m")
+ }
  const setup=el("setup").value, k=m.name==="ICON"?setup:m.name[0],g=D.grids[k+m.dx];
  const c=m.canvas;
  m.g=g;
@@ -196,7 +203,7 @@ function render(m,lookup,page){
  if(!N)return;
  c.width=c.height=N;
  const ctx=c.getContext("2d"),im=ctx.createImageData(N,N),buf=new Uint32Array(im.data.buffer);
- const key=[k,N,x0,y0,scale].join("/");
+ const key=[k,m.dx,N,x0,y0,scale].join("/");
  if(m.key!==key){
    const idx=new Uint32Array(N*N),stride=32000/scale/N;
    for(let j=0;j<N;j++){
