@@ -1,0 +1,23 @@
+&gridgen_nml
+ filename="ch1.nc"
+ centre=215
+ subcentre=0
+ lspring_dynamics=.true.
+ maxit=50000
+ max_ncells=200000
+ beta_spring=0.9
+ lfixed_boundary=.true.
+ initial_refinement=.true.
+ dom(1)%region_type=3
+ dom(1)%outfile="gaudergrat_R19B09"
+ dom(1)%number_of_grid_used=5
+ dom(1)%lwrite_parent=.false.
+ dom(1)%center_lon=9.797038053
+ dom(1)%center_lat=46.856781515
+ dom(1)%hwidth_lon=1.052108
+ dom(1)%hwidth_lat=0.719457
+ dom(1)%lrotate=.false.
+ dom(1)%pole_lon=-180.
+ dom(1)%pole_lat=90.
+ parent_id=0
+/
