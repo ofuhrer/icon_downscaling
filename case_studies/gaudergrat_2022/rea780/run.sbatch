@@ -22,13 +22,24 @@ if [[ -f workers ]]; then read -r workers < workers; fi
 part=${2:-single}
 case "$part" in
   single) test ! -f split; mkdir RUNNING ;;
-  first) test -f split; mkdir RUNNING ;;
+  first)
+    read -r t < split
+    mkdir RUNNING
+    mv icon_master.namelist icon_master.full
+    printf -v cutoff '%s-%s-%sT%02d:%02d:00Z' "${cycle:0:4}" "${cycle:4:2}" "${cycle:6:2}" "$((t/60))" "$((t%60))"
+    sed -E "/end_datetime_string/s/[0-9-]{10}T[0-9:]{8}Z/$cutoff/" icon_master.full > icon_master.namelist
+    grep -q "$cutoff" icon_master.namelist ;;
+  testresume)
+    mkdir RUNNING
+    for f in restart_ATMO_DOM0{1..4}.nc; do test -s "$f"; done
+    mv icon_master.namelist icon_master.full
+    sed -E 's/^( *lrestart += +)\.FALSE\./\1.TRUE./' icon_master.full > icon_master.namelist ;;
   resume)
     test -f split && test -d CHECKPOINT || exit 1
     mkdir RUNNING
-    for f in restart_atm_DOM0{1..4}.nc; do test -s "$f"; done
+    for f in restart_ATMO_DOM0{1..4}.nc; do test -s "$f"; done
     mv icon_master.namelist icon_master.first
-    sed -E 's/^( *lrestart += +)\.FALSE\./\1.TRUE./' icon_master.first > icon_master.namelist
+    sed -E 's/^( *lrestart += +)\.FALSE\./\1.TRUE./' icon_master.full | sed '/dt_restart/d' > icon_master.namelist
     grep -Eq '^ *lrestart += +\.TRUE\.' icon_master.namelist
     mv icon.log icon.first
     mv lhn.log lhn.first ;;
@@ -41,6 +52,12 @@ export OMP_NUM_THREADS=1
 # The archived wrapper binds local ranks 0..3 to GPUs and rank 4 to CPU.
 srun --ntasks="$SLURM_NTASKS" --ntasks-per-node=5 --distribution=cyclic:block --cpu-bind=none \
     --kill-on-bad-exit=1 bash ./icon.sh ./icon >icon.log 2>&1
+if [[ $part == testresume ]]; then
+  test -s out/fine_00020000.nc
+  test -s out/lffm00020000
+  mv RUNNING FINISHED
+  exit 0
+fi
 if [[ $part == resume ]]; then
   mv icon.log icon.second
   mv lhn.log lhn.second
@@ -59,7 +76,7 @@ if [[ $part == first ]]; then
   read -r t < split
   printf -v tag '00%02d%02d00' "$((t/60))" "$((t%60))"
   test -s "out/lffm$tag"
-  for f in restart_atm_DOM0{1..4}.nc; do test -s "$f"; done
+  for f in restart_ATMO_DOM0{1..4}.nc; do test -s "$f"; done
   mv RUNNING CHECKPOINT
   exit 0
 fi
