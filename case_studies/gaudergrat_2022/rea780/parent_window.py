@@ -20,19 +20,23 @@ def verify_radar(run, reference, cycle):
     assert (run / "obs" / "full.grib").samefile(original)
     split = int((run / "split").read_text())
     first = datetime.strptime(cycle, "%Y%m%d%H") + timedelta(minutes=split-10)
-    with current.open("rb") as suffix, original.open("rb") as source:
-        handle = ec.codes_grib_new_from_file(suffix)
-        try:
-            assert ec.codes_get(handle, "shortName") == "RAD_PRECIP"
-            assert ec.codes_get(handle, "validityDate") == int(first.strftime("%Y%m%d"))
-            assert ec.codes_get(handle, "validityTime") == int(first.strftime("%H%M"))
-        finally:
-            ec.codes_release(handle)
-        suffix.seek(0)
-        source.seek(-current.stat().st_size, 2)
-        while block := suffix.read(8 * 1024**2):
-            assert source.read(len(block)) == block
-        assert not source.read(1)
+    # The archive pads individual messages. Compare the entire encoded
+    # GRIB messages in sequence, excluding only their inter-record padding.
+    from check_case import messages
+    start = (split - 10 + 5) // 5 * 2
+    continuation = messages(current)
+    total = 0
+    for index, source in enumerate(messages(original)):
+        if index < start:
+            continue
+        record = next(continuation)
+        if index == start:
+            assert ec.codes_get(record, "shortName") == "RAD_PRECIP"
+            assert ec.codes_get(record, "validityDate") == int(first.strftime("%Y%m%d"))
+            assert ec.codes_get(record, "validityTime") == int(first.strftime("%H%M"))
+        assert ec.codes_get_message(source) == ec.codes_get_message(record)
+        total += 1
+    assert next(continuation, None) is None and total == 580 - start
     print("D01 radar suffix matches original from", first)
 
 

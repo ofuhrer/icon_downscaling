@@ -36,9 +36,22 @@ def verify(run, reference=None, inner=False, fine=False, extract=None):
     require(len(down) == end * 60 // dt and max(down) > 0 and "LHN turned off due" not in log
             and "radar_data_td_dom_01" in log
             and f"radar_data_td_dom_0{dom}" not in log, "D01 radar activity")
-    pressure = np.array([float(s) for s in re.findall(
-        rf"average \|dPS/dt\| = +([\d.]+) Pa/s in domain  {dom}", log)])
-    require(pressure.size == (end-first+10) * per_ten // 10, "missing pressure diagnostics")
+    pattern = rf"average \|dPS/dt\| = +([\d.]+) Pa/s in domain  {dom}"
+    pressure = np.array([float(s) for s in re.findall(pattern, log)])
+    expected = (end-first+10) * per_ten // 10
+    if (run / "split").exists():
+        # compute_dpsdt skips the first difference when pres_sfc_old is zero.
+        # Verify its precise location and the count on every other step.
+        restart_step = int((run / "split").read_text()) * 60 // dt + 1
+        steps = list(re.finditer(r"Time step: +(\d+), model time:", log))
+        require([int(m[1]) for m in steps] == list(range(1, end*60//dt+1)), "step sequence")
+        for i, step in enumerate(steps, 1):
+            stop = steps[i].start() if i < len(steps) else len(log)
+            count = len(re.findall(pattern, log[step.end():stop]))
+            nominal = 2 ** (dom-1) if i > (first-10) * 60 // dt else 0
+            require(count == nominal - int(i == restart_step), ("pressure count", i, count))
+        expected -= 1
+    require(pressure.size == expected and np.isfinite(pressure).all(), "pressure diagnostics")
     print("D01 LHN downscaling counts", len(down), max(down))
     print(f"D0{dom} mean |dPS/dt| Pa/s", len(pressure), "peak", pressure.max(),
           "after 10 min", pressure[per_ten-1], "last", pressure[-1])
