@@ -118,7 +118,8 @@ def stage(dest, grid, ext, sea, fixed_sst=False, standalone=False, layout="multi
     root = ROOT / "nest255" if d03 else CASE
     require(dest.parent == root and not dest.exists(), dest)
     if d03:
-        require(not standalone and not fixed_sst and layout == "pad12", "D03 requires --original-layout")
+        require(not standalone and not fixed_sst and layout in ("pad12", "pad24"),
+                "D03 requires one cell block per domain")
         require((d03 / "READY").is_file(), "D03 bundle missing")
         inner = d03 / "gaudergrat_R19B10_DOM01.nc"
         validate(inner, d03 / "external_parameter.nc", d03, parent=grid)
@@ -171,8 +172,8 @@ if __name__ == "__main__":
     layouts.add_argument("--original-layout", dest="layout", action="store_const", const="pad12",
                          help="pad both domains for the original 12 workers")
     args = parser.parse_args()
-    if args.d03 and (args.fixed_sst or args.standalone or args.layout != "pad12"):
-        parser.error("--d03 requires --original-layout and the nested mode-6 configuration")
+    if args.d03 and (args.fixed_sst or args.standalone or not args.layout):
+        parser.error("--d03 requires a single-block layout and nested mode 6")
     if args.layout is None:
         if not args.fixed_sst and not args.standalone:
             parser.error("choose --single-block or --original-layout for nested SST mode 6")
