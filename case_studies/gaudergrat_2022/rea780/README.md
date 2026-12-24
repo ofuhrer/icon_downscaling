@@ -1,10 +1,31 @@
 # REA-L-CH1 experiment 780 | Gaudergrat control, 2–3 May 2022
 
-**Two independent 24 h parent runs starting at 00 UTC.** Both starts have passed a 20-minute ICON replay against production. Full days are staged on Balfrin and have yet to run. Preserve the archived 3 May analysis cycle even if the 2 May integration produces an equally good first guess. This reproduces the daily snow update and isolates any model drift. The [nest design](../icon_nesting.md) comes after the parent control.
+**Both independent 24 h parent controls completed on Balfrin.** Each started at 00 UTC with its archived first guess and snow increment. This preserves the daily analysis and isolates drift between cycles. The two completed runs serve as the D01 reference for the [nest design](../icon_nesting.md).
 
-## Run the staged cases
+| Cycle | ICON job | Wall time | Raw output | Next first guess |
+|---|---:|---:|---|---|
+| 2 May | 6011790 | 26 min 09 s | `replay02/out/` | `lff2022050300` |
+| 3 May | 6011791 | 26 min 36 s | `replay03/out/` | `lff2022050400` |
 
-As `olifu` on Balfrin, the root is `$SCRATCH/icon_hicar/gg_replay_780`. The launcher below is from pushed coordinator commit `dea58be44c8ffad783954b8d1beb575180e36487`. It validates the selected partition immediately before each submission. The first two commands after changing directories use Slurm's test mode only.
+Each integration used 12 GPUs. Combined cost was 10.55 GPU-hours (2.64 GPU node-hours). Both output directories are on temporary scratch under `/scratch/mch/olifu/icon_hicar/gg_replay_780`. The producer archive and FDB were read only.
+
+## Agreement with production
+
+All 152 field and time combinations below matched FDB `r001` exactly after decoding. Each field covers 1,147,980 CH1 cells, for 174,492,960 comparisons. The maximum absolute difference was zero. This establishes a reproducible control for the nesting experiment. The previously reported discrepancies with the lidar remain relevant.
+
+| Check | 2 May UTC | 3 May UTC | Fields |
+|---|---|---|---|
+| Surface, 96 fields | +10 and +20 min, +1, +6, +12, +15, +20 and +24 h | Same leads | U_10M, V_10M, T_2M, T_G, PS, H_SNOW |
+| Lidar windows, 56 fields | 14, 15, 16, 17, 19 and 20 UTC | 12 and 13 UTC | U and V on model levels 70, 77 and 80 plus TOT_PREC accumulated since 00 UTC |
+| Next first guess | 3 May 00 UTC | 4 May 00 UTC | All 1,166 messages per day match byte for byte except for GRIB2 local creation timestamps (section 2, octets 9–15). |
+
+Each day has 145 output markers including the initial time. Both runs reproduced every logged VN/W maximum (43,200 lines per run) and LHN diagnostic (469,164 lines per run) after trimming whitespace. The output directories occupy about 291 and 292 GiB. Keep these as the reference for the one-way nest check while scratch persists.
+
+CPU jobs 6011802 and 6011803 used [verify.py](verify.py) from `dea58be44c` and the event check from `a6ae1006cddece77413e5dc117ac65fb095175dc` in `fdb/5.21:v2` with the `rea-l-ch1` view. Jobs 6011902 and 6011903 applied the stricter byte comparison in [check_case.py](check_case.py) at `8bc00e94aa3c6d91b957ca568dd99981c83fc74e` and independently checked the diagnostic counts and values. The two 24 h runs used the same tested executable and namelists as the startup tests with updated duration and paths.
+
+## Repeating the controls
+
+As `olifu` on Balfrin, the root is `$SCRATCH/icon_hicar/gg_replay_780`. The launcher below is from pushed coordinator commit `dea58be44c8ffad783954b8d1beb575180e36487`. It validates the selected partition immediately before each submission. The launcher guards completed runs against reuse. The following commands apply to a fresh preparation after [restaging](#after-scratch-expiry). The first two commands after changing directories use Slurm's test mode only.
 
 ```bash
 cd "$SCRATCH/icon_hicar/gg_replay_780/release-dea58be44c/case_studies/gaudergrat_2022/rea780"
@@ -26,7 +47,7 @@ bash submit.sh verify 03
 
 - `replay02/` and `replay03/` each contain `PREPARED`, `cycle`, the two ICON namelists, runtime environment, model, grid, radiation and parameter links, radar in `obs/` and initial and ocean inputs in `out/`. Keep the directories in place because the namelists use absolute paths. A run creates `RUNNING` and renames it to `FINISHED` after checking the log and final products. Investigate any remaining `RUNNING` directory before attempting a new run in a fresh directory.
 - Each job requests three exclusive GPU nodes on `short` for 55 minutes, 12 GPU workers, two I/O ranks and one prefetch rank. The original 2 May model timer was 23 min 54 s. Allow roughly 300 GB of raw output per day based on the observed file sizes and output schedule. Check remaining scratch space before submission. No suite postprocessing, FDB writes or archive publication are enabled.
-- See `job-<id>.log` under the root and `icon.log`, `lhn.log`, `nml.atmo.log` and `out/` under the run. Verification on `pp-short` checks the archived LHN and maximum wind diagnostics, then six full-grid FDB fields at +10 min, +20 min, +1, +6, +12, +15, +20 and +24 h. A difference gives a nonzero exit. For a deeper check, compare the generated `out/lffYYYYMMDD00` with the corresponding **next** midnight in `/archive/mch/msopr/arpagaus/REA-L-CH1/780/CYCLING/2022/`. Both 3 and 4 May files exist. Compare decoded fields before the next snow increment. Check winds aloft and precipitation through the lidar windows before enabling nesting.
+- See `job-<id>.log` under the root and `icon.log`, `lhn.log`, `nml.atmo.log` and `out/` under the run. Verification on `pp-short` checks the archived LHN and maximum wind diagnostics, then six full-grid FDB fields at +10 min, +20 min, +1, +6, +12, +15, +20 and +24 h. A difference gives a nonzero exit. For the event and next-midnight checks, run [check_case.py](check_case.py) from commit `8bc00e94aa3c6d91b957ca568dd99981c83fc74e` on a live-validated `pp-short` allocation using `uenv run --view=rea-l-ch1 fdb/5.21:v2 -- python check_case.py "$SCRATCH/icon_hicar/gg_replay_780/replay02"`, substituting `replay03` for the second day. The archived next first guesses are in `/archive/mch/msopr/arpagaus/REA-L-CH1/780/CYCLING/2022/`.
 
 ## Reconstructing the inputs
 
@@ -62,6 +83,6 @@ Forcing uses one exclusive CPU node per day on `pp-short`, with 128 threads for 
 | Startup | Jobs 6011668 and 6011680 from `601e5558e3f25c3339a47ac62e28b6f1c50eb333` completed 120 steps each on `debug`. The 2 May pilot used fewer Fieldextra threads. The pilot inputs were checked against production forcing. Both ICON starts read 1,149 first-guess records and both snow records. The 1,710-line atmospheric namelist logs differ from production only in paths and times. |
 | Comparison | Jobs 6011687 and 6011688, repeatable with `bash submit.sh verify-start 02` and `03`. Each run matched 600 logged VN/W extrema and 6,582 LHN lines. All decoded U_10M, V_10M, T_2M, T_G, PS and H_SNOW values matched FDB `r001` at minutes 10 and 20, across 1,147,980 cells. The later six reference times are available for both dates. |
 
-The original suite ICON binary identifies as `icon-2024.10-mch-1.0-rea-l-0-g3c8313fb80c0ce723b552b31485bc356791ee946-dirty`. Its SHA-256 and that of the tuned EXTPAR are pinned in [replay.py](replay.py). HICAR `0294a983bcd7077d8f5ca605cce19d2755deed83` was unused. The launcher changes the obsolete ecCodes definition path from `opr.emme` to `opr.inn` at the same resource version. Some operational dictionaries and resources have changed since production. Exact startup agreement does not establish full-day identity or byte equality to the lost forcing files.
+The original suite ICON binary identifies as `icon-2024.10-mch-1.0-rea-l-0-g3c8313fb80c0ce723b552b31485bc356791ee946-dirty`. Its SHA-256 and that of the tuned EXTPAR are pinned in [replay.py](replay.py). HICAR `0294a983bcd7077d8f5ca605cce19d2755deed83` was unused. The launcher changes the obsolete ecCodes definition path from `opr.emme` to `opr.inn` at the same resource version. Some operational dictionaries and resources have changed since production. The checks establish agreement for the tested outputs. The original intermediate forcing files were unavailable for direct comparison.
 
 **Data attribution.** [ERA5, Copernicus Climate Change Service](https://doi.org/10.24381/cds.143582cf), via the suite's local C2SM/DKRZ subset. Used the `ecmwf-weather` and `ecmwf-cds-ads` skills. No ECMWF MCP, CDS API or Earth Data Hub calls. Contains modified Copernicus Climate Change Service information 2022. Neither the European Commission nor ECMWF is responsible for any use that may be made of the Copernicus information or data it contains.

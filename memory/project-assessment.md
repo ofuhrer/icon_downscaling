@@ -123,14 +123,14 @@ the wrong crest sign for all five NW crossings. Test weaker damping and
 below-ground extrapolation separately. Diagnose SE lee flow separately
 from the NW direction error. Retain production settings for now.
 
-The [experiment 780 controls](../case_studies/gaudergrat_2022/rea780/README.md)
-for Gaudergrat on 2–3 May 2022 are staged on Balfrin. Both daily starts
-use the archived first guesses, snow increments, radar and ICON binary
-with regenerated hourly boundaries, SST and sea ice. Each 20-minute
-replay matched all six checked FDB surface fields at +10 and +20 min
-across CH1, as well as the LHN and wind extrema logs. Check both full
-days against the archive before [nesting](../case_studies/gaudergrat_2022/icon_nesting.md).
-The archived 3 and 4 May first guesses provide pre-analysis checks at +24 h.
+Both [experiment 780 controls](../case_studies/gaudergrat_2022/rea780/README.md)
+for Gaudergrat on 2–3 May 2022 completed on Balfrin. With regenerated
+boundaries and sea fields, the two 24 h ICON replays matched all 152
+checked FDB fields, including event winds and accumulated precipitation.
+The next first guesses matched every byte except the GRIB creation times.
+Use the 2 May control for a two-hour, one-way [500 m nest](../case_studies/gaudergrat_2022/icon_nesting.md)
+test and verify that D01 remains unchanged. Each parent day took about
+26 min on 12 GPUs and produced about 292 GiB of raw output.
 
 Fourteen Swiss cells above 3,709 m account for 217 cell-hours above 60 m/s.
 The maximum at 46.09474 N, 7.86293 E on 11 February 02 UTC reached
