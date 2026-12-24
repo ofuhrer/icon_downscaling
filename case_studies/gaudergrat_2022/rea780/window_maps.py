@@ -113,7 +113,7 @@ def icon(dom, crs, relaxed, cores):
                        data=[pack(np.concatenate(wind))])
 
 
-def comparison_figures(folder):
+def comparison_figures(folder, paired=False):
     if folder is None:
         return ""
     parts = []
@@ -122,6 +122,9 @@ def comparison_figures(folder):
               ("speed", "Hourly speed · Ridge and Weissfluhjoch station")]
     if (folder / "gaudergrat-scans.png").is_file():
         charts.insert(1, ("scans", "Lidar · Slowdown and error for each scan"))
+    if paired:
+        charts = [("terrain", "Wind patterns · Valley and ridge speeds on common ground"),
+                  ("response", "TPI experiment · Valley response and station errors")]
     for name, title in charts:
         data = (folder / f"gaudergrat-{name}.png").read_bytes()
         src = "data:image/png;base64," + base64.b64encode(data).decode()
@@ -131,7 +134,7 @@ def comparison_figures(folder):
     return "".join(parts)
 
 
-def build(out, cores, relaxed, partial, figures=None):
+def build(out, cores, relaxed, partial, figures=None, tpi=None):
     assert relaxed in ([], [2], [2, 3])
     grids = {}
     for dx in [250, 100, 50, 500, 1000]:
@@ -140,6 +143,20 @@ def build(out, cores, relaxed, partial, figures=None):
             projection = crs
             _, coef, marks = geometry(crs)
         assert crs == projection
+        if tpi and dx != 50:
+            with np.load(f"speed-{dx}.npz") as base:
+                series = regulars[f"H{dx}"]["data"]
+                for mode in ("on", "off"):
+                    with np.load(tpi / "pair" / mode / f"speed-{dx}.npz") as d:
+                        for key in ("hours", "axis", "topo"):
+                            np.testing.assert_array_equal(base[key], d[key])
+                        assert d["mode"] == mode and d["speed"].shape == base["speed"].shape
+                        if mode == "on":
+                            diff = np.abs(base["speed"] - d["speed"])
+                            print(dx, "control vs original, mean/max", diff.mean(), diff.max())
+                            if dx != 100:
+                                np.testing.assert_allclose(diff, 0, atol=2e-6)
+                        series.append(pack(d["speed"]))
         grids.update(regulars)
         print(dx, "regular grids checked", flush=True)
     for mode, count in [([], 3)] + ([(relaxed, 4)] if relaxed else []):
@@ -150,10 +167,10 @@ def build(out, cores, relaxed, partial, figures=None):
     colors = {k: np.rint(c(np.linspace(0, 1, 256))[:, :3]*255).astype(int).tolist()
               for k, c in [("Alpine", PALETTE), ("Viridis", plt.get_cmap("viridis")),
                            ("Inferno", plt.get_cmap("inferno")), ("Cividis", plt.get_cmap("cividis")), ("Turbo", plt.get_cmap("turbo"))]}
-    payload = dict(grids=grids, marks=marks, coef=coef, colors=colors, relaxed=relaxed)
+    payload = dict(grids=grids, marks=marks, coef=coef, colors=colors, relaxed=relaxed, paired=bool(tpi))
     template = Path(__file__).with_name("window_maps.html").read_text()
     assert template.count("__DATA__") == 1
-    template = template.replace("<!--FIGURES-->", comparison_figures(figures))
+    template = template.replace("<!--FIGURES-->", comparison_figures(tpi, True) + comparison_figures(figures))
     html = template.replace("__DATA__", json.dumps(payload, separators=(",", ":"), allow_nan=False))
     out.parent.mkdir(exist_ok=True, parents=True)
     tmp = out.with_suffix(".tmp.html")
@@ -169,5 +186,6 @@ if __name__ == "__main__":
     p.add_argument("--cores", type=Path, default=Path(".."))
     p.add_argument("--relaxed", nargs="*", type=int, default=[])
     p.add_argument("--figures", type=Path, help="embed the paired comparison figures")
+    p.add_argument("--tpi", type=Path, help="paired HICAR runs and terrain figures")
     p.add_argument("--partial", action="store_true", help="allow missing MLWind while computing")
     build(**vars(p.parse_args()))

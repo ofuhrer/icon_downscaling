@@ -44,6 +44,10 @@ footer{margin:12px 0;border-top:1px solid #d3dfda;padding-top:8px}a{color:#00686
 @media(max-width:460px){aside{display:block}.time{display:grid;grid-template-columns:1fr 1fr;gap:7px}.case{padding:6px 7px;margin-bottom:0}.case button,.case output{font-size:11.5px}.case .line{gap:2px}.time h2,.time #note,.time .play{grid-column:1/-1}.time h2{display:none}#note{margin:0 0 8px}.group{margin-top:6px}.group h2{display:none}.display{display:grid;grid-template-columns:1fr 1fr;gap:6px}.display label.line{margin:0;display:block;font-size:11px}.display select{display:block;width:100%;margin-top:2px}.scale,#status{grid-column:1/-1}#ramp{margin-top:4px}#status{padding:1px}.cap{font-size:10.5px}.cap em{margin-left:1px}.cap b{font-size:10px}.ticks{font-size:9px}}
 details.chart{max-width:1120px;margin-top:10px}
 .chart img{width:100%;height:auto;border:1px solid #cedad6;border-radius:6px}
+[hidden]{display:none!important}
+#deltaScale{font-size:11.5px;color:#2f515b;margin-top:7px}
+#deltaRamp{height:10px;border-radius:3px;margin-top:3px;background:linear-gradient(to right,#096582,#f7f5ec,#bc4313)}
+.zoom button{padding-left:7px;padding-right:7px}
 #note a{color:#006860}
 </style></head>
 <body><main>
@@ -56,13 +60,14 @@ details.chart{max-width:1120px;margin-top:10px}
 <div id="note" aria-live="polite"></div></div>
 <div class="group display"><h2>Wind fields</h2>
 <label class="line">ICON<select id="setup" aria-label="ICON experiment"><option value="R">Matched · 0.02</option><option value="I">Original · 0.075</option></select></label>
+<label class="line" id="toggle" hidden>HICAR TPI<select id="tpi"><option value="1">On · paired</option><option value="2">Off</option><option value="3">Off − on</option><option value="0">On · original</option></select></label>
 <label class="line">MLWind<select id="network"><option value="0">Full network</option><option value="1">11 withheld</option></select></label>
 <label class="line">Fine pair<select id="detail"><option value="100">100 m · aligned</option><option value="50">50 m · detail</option></select></label>
 <label class="line">Palette<select id="palette"></select></label>
 <label class="line">Range<select id="max"><option value="6">0–6 m/s</option><option value="3">0–3 m/s</option><option value="9">0–9 m/s</option><option value="12">0–12 m/s</option></select></label>
-<div class="scale"><div id="ramp"></div><div class="ticks r" id="ticks"></div></div><div id="status"></div></div>
+<div class="scale"><div id="ramp"></div><div class="ticks r" id="ticks"></div></div><div id="deltaScale" hidden><b>HICAR change · m/s</b><div id="deltaRamp"></div><div class="ticks r"><span>−2</span><span>0</span><span>+2</span></div></div><div id="status"></div></div>
 <div class="group view"><div class="line"><h2>Map view</h2><span id="extent"></span></div>
-<div class="zoom"><button id="minus" aria-label="Zoom out">−</button><button id="plus" aria-label="Zoom in">+</button><button id="ridge">Ridge</button><button id="reset">Reset</button></div>
+<div class="zoom"><button id="minus" aria-label="Zoom out">−</button><button id="plus" aria-label="Zoom in">+</button><button id="ridge">Ridge</button><button id="valley">Valley</button><button id="reset">Reset</button></div>
 <div class="check"><label><input type="checkbox" id="places" checked>Places</label><label><input type="checkbox" id="guide">16 km interior</label><label id="fill"><input type="checkbox" id="large">Enlarge maps</label></div>
 <p class="help">Point to compare values. Click to pin, drag to pan, or scroll over a map to zoom. Use ← and → to step through the hours.</p>
 <p id="coords" class="help"></p></div>
@@ -72,6 +77,7 @@ details.chart{max-width:1120px;margin-top:10px}
 <p>Each date has its own remembered hour. Labels are UTC interval starts. The sliders step through measured or simulated hourly intervals, with no interpolation between hours. The ridge marker is the study centre. Lidar annotations use the scan clock as UTC. The scalar maps cannot diagnose flow direction or reversal.</p>
 <p>ICON uses the REA-L-CH1 experiment 780 replay, starting each day at 00 UTC. The two options set maximum lateral nudging on all domains. Original uses 0.075 through 255 m. Matched uses 0.02 through 127 m. Compare the four matched fields for the resolution test. The matched runs restart at 12 UTC on 2 May and 09 UTC on 3 May. They retain the daily analysis and parent radar observations. Restarting can also change the wind, so compare 127 m with the matched 255 m field. Effective spacings are 1,018, 509, 255 and 127 m. The first field uses seven 10-minute samples, the nested grids use thirteen 5-minute samples. Each hour is a trapezoidal mean of scalar speed.</p>
 <p>Each column matches nominal spacing. The last pairs 127 m with 100 m by default. The 50 m detail setting changes only HICAR and MLWind. All three models retain their own cell geometry and grid placement.</p><p>HICAR uses the same 5-minute averaging. At 1 km the 600 m Sx terrain-sheltering radius contains no neighbours and the scheme sets Sx to zero. The central 16 km square is outside the terrain blending zone. The 50 m run used an experimental numerical correction. Full-network MLWind uses the delivered 250 m WmeanH and new predictions at all other spacings. Withholding removes 11 local sites from conditioning. These dates were in training. Predictions away from 250 m are experimental. Each uses the frozen model, native target locations, terrain predictors and 50 m sheltering samples averaged over each target cell.</p>
+<p id="tpiInfo" hidden>HICAR TPI switches the wind reduction in depressions relative to the 4 km neighbourhood. Directional sheltering stays enabled. The paired runs use identical solver settings within each resolution. Original restores the previous maps. Off − on shows the signed speed change in the HICAR row only. Orange means faster without damping, blue means slower. The 50 m panel always shows the original simulation with damping on.</p>
 <p>All maps share a local north-up 32 km square. Each pixel takes its containing model cell without smoothing. Values are stored to 0.001 m/s. Colours saturate at the selected maximum. The synchronized point readout retains larger values.</p>
 <p>Observations from <a href="https://doi.org/10.16904/envidat.481">Reynolds et al. (EnviDat 481)</a>. Contains modified Copernicus Climate Change Service information 2022. Neither the European Commission nor ECMWF is responsible for any use that may be made of the Copernicus information or data it contains.</p>
 </details><footer>Gaudergrat · ICON REA-L-CH1 &nbsp; / &nbsp; HICAR &nbsp; / &nbsp; MLWind &nbsp; · &nbsp; 32 km comparison area</footer>
@@ -106,13 +112,15 @@ function controls(){
  }
  for(const k in D.colors)el("palette").add(new Option(k,k));
  el("setup").value=D.relaxed.includes(day)?"R":"I";
- for(const id of ["palette","max","network","detail","places","guide","setup"])el(id).onchange=draw;
+ el("toggle").hidden=el("tpiInfo").hidden=!D.paired;
+ el("tpi").value=D.paired?"1":"0";
+ for(const id of ["tpi","palette","max","network","detail","places","guide","setup"])el(id).onchange=draw;
  el("large").onchange=()=>{document.body.classList.toggle("large",el("large").checked);draw()};
  el("next").onclick=()=>{stop();step(1)};el("prev").onclick=()=>{stop();step(-1)};
  el("play").onclick=()=>{if(timer)return stop();el("play").textContent="Ⅱ  Pause";timer=setInterval(()=>step(1),1300)};
  el("plus").onclick=()=>zoom(2);el("minus").onclick=()=>zoom(.5);
  function reset(z){scale=z;x0=y0=0;pin=hover=null;draw()}
- el("reset").onclick=()=>reset(1);el("ridge").onclick=()=>reset(8);
+ el("reset").onclick=()=>reset(1);el("ridge").onclick=()=>reset(8);el("valley").onclick=()=>{reset(4);y0=6000};
  window.addEventListener("keydown",e=>{
    if(e.key==="Escape"){pin=hover=null;cursor(null)}
    if(e.target.matches("select,input")||e.ctrlKey||e.altKey||e.metaKey)return;
@@ -190,6 +198,11 @@ function events(m){
  a.addEventListener("wheel",e=>{if(e.ctrlKey||e.metaKey)return;e.preventDefault();zoom(Math.exp(-Math.sign(e.deltaY)*.24),where(e))},{passive:false});
  a.ondblclick=e=>zoom(2,where(e));
 }
+const deltaColors=Uint32Array.from({length:4001},(_,i)=>{
+ const edge=i<2000?[9,101,130]:[188,67,19],t=Math.abs(i-2000)/2000;
+ const [a,b,c]=[247,245,236].map((z,j)=>Math.round(z+(edge[j]-z)*t));
+ return a|(b<<8)|(c<<16)|0xff000000
+});
 function render(m,lookup,page){
  if(m.name!=="ICON"&&m.dx<=100){
    m.dx=Number(el("detail").value);
@@ -205,7 +218,13 @@ function render(m,lookup,page){
    return
  }
  m.empty.hidden=true;
- m.data=g.data[k==="M"?+el("network").value:0];m.offset=g.size*page;
+ const mode=k==="H"&&m.dx!==50?+el("tpi").value:0,diff=mode===3;
+ if(k==="H"&&D.paired){
+    const name=diff?"Δ HICAR":mode===2?"HICAR off":mode===1?"HICAR on":"HICAR orig.";
+    m.node.querySelector(".cap div").firstChild.nodeValue=name+" ";
+    c.setAttribute("aria-label",name+" "+m.dx+" m")
+ }
+ m.data=diff?g.delta:g.data[k==="M"?+el("network").value:mode];m.offset=g.size*page;
  const N=Math.min(1120,Math.ceil(c.clientWidth*(devicePixelRatio||1)));
  if(!N)return;
  c.width=c.height=N;
@@ -219,7 +238,9 @@ function render(m,lookup,page){
    }
    m.idx=idx;m.key=key
  }
- for(let i=0;i<buf.length;i++)buf[i]=lookup[m.data[m.offset+m.idx[i]]];
+ if(diff){
+   for(let i=0;i<buf.length;i++)buf[i]=deltaColors[Math.max(0,Math.min(4000,2000+m.data[m.offset+m.idx[i]]))]
+ }else for(let i=0;i<buf.length;i++)buf[i]=lookup[m.data[m.offset+m.idx[i]]];
   ctx.putImageData(im,0,0);const r=N/c.clientWidth;ctx.scale(r,r);
   const w=c.clientWidth,s=w*scale/32000,px=x=>w/2+(x-x0)*s,py=y=>w/2-(y-y0)*s;
   ctx.lineJoin='round';ctx.strokeStyle='#0c263c';ctx.fillStyle='white';
@@ -252,6 +273,8 @@ function draw(){
   el("note").innerHTML=scan?"<strong>Lidar toward "+(day===2?"SE":"NW")+"</strong> &nbsp; "+scan[1]+(h===(day===2?16:12)?"<br>"+(el("reversals")?'<a href="#reversals">Possible reversal at '+h+':39 ↘</a>':"Possible reversal at "+h+":39."):""):"No paired lidar scan passed the selection for this hour.";
   el("setup").options[0].disabled=!D.relaxed.includes(day);
   el("status").textContent=el("setup").value==="R"?"All four ICON grids use 0.02. Restart at "+(day===2?"12":"09")+":00 UTC.":"Original lateral relaxation through 255 m.";
+  el("deltaScale").hidden=el("tpi").value!=="3";
+  if(D.paired&&el("detail").value==="50")el("status").textContent+=" HICAR 50 m stays on the original speed scale with TPI on.";
   el("extent").textContent=Number((32/scale).toFixed(2))+" km per side";
   el("minus").disabled=scale===1;el("plus").disabled=scale===32;
   const max=+el("max").value,colors=D.colors[el("palette").value];
@@ -269,6 +292,7 @@ async function init(){
  for(const [key,g] of Object.entries(D.grids)){
     const dx=+key.slice(1);
     for(let i=0;i<g.data.length;i++)g.data[i]=await inflate(g.data[i],Uint16Array);
+    if(key[0]==="H"&&g.data.length===3)g.delta=Int32Array.from(g.data[2],(v,i)=>v-g.data[1][i]);
     if(g.triangles){
       const v=await inflate(g.vertices,Float32Array),t=await inflate(g.triangles,Uint32Array);
       delete g.vertices;delete g.triangles;g.index=triangles(v,t,dx)
