@@ -19,6 +19,7 @@ def verify(run, reference=None, inner=False, fine=False, extract=None):
                               4: (100, FINE, "fine")}[dom]
     dt = float(re.search(r"(?im)^\s*dtime\s*=\s*([\d.]+)", (run / "icon.namelist").read_text())[1])
     require(dt in (6, 10), dt)
+    dt = int(dt)
     per_ten = int(600 / dt) * 2 ** (dom-1)
     cycle, duration = (run / "cycle").read_text().split()
     midnight = datetime.strptime(cycle, "%Y%m%d%H")
