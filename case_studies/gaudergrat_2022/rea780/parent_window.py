@@ -8,7 +8,7 @@ from check_case import sample
 from verify import fields
 
 
-def window(run, reference, exact):
+def window(run, reference, exact, subset):
     cycle, duration = (run / "cycle").read_text().split()
     assert (reference / "cycle").read_text().split()[0] == cycle
     for folder in (run, reference):
@@ -20,6 +20,8 @@ def window(run, reference, exact):
     assert (run / "obs" / f"radardata_{cycle}.grib").samefile(
         reference / "obs" / f"radardata_{cycle}.grib")
     total = different = 0
+    if subset:
+        region = np.load(subset)
     for hour in [1, *range(start, start+10)]:
         pair = []
         for folder in (run, reference):
@@ -33,6 +35,12 @@ def window(run, reference, exact):
             total += len(v)
             different += np.count_nonzero(delta)
             print(hour, key, np.count_nonzero(delta), delta.mean(), delta.max(), flush=True)
+        if subset:
+            for lev in ["10M", "80", "77", "70"]:
+                u, v = [pair[0][k+"_"+lev] - pair[1][k+"_"+lev] for k in ["U", "V"]]
+                delta = np.hypot(u, v)
+                print("vector", hour, lev, len(region), delta.mean(), delta[region].mean(),
+                      delta[region].max(), delta[region[0]], flush=True)
     print("D01", cycle, different, "of", total, "unequal")
     if exact and different:
         raise ValueError("matched-layout parent differs")
@@ -42,5 +50,6 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("run", type=Path)
     p.add_argument("reference", type=Path)
+    p.add_argument("--subset", type=Path, help="CH1 indices sorted by distance")
     p.add_argument("--exact", action="store_true")
     window(**vars(p.parse_args()))
