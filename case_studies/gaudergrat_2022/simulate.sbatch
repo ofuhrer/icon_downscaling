@@ -24,7 +24,8 @@ unset HICAR_ENABLE_THERMAL HICAR_THERMAL_TRANSFER HICAR_VALLEY_TRACE HICAR_DISAB
 case "$mode" in
   tpi-on|tpi-off)
     # 50 m uses a different column solver. Keep it out of this A/B test.
-    [[ $HICAR_TARGET_DX != 50 && ${EXTENT_KM:-32} == 32 && $day == 02 && ${PASSES:-2} == 6 ]]
+    [[ $HICAR_TARGET_DX != 50 && ${EXTENT_KM:-32} == 32 && $day == 02 ]]
+    [[ ${PASSES:-2} == 6 || ( $HICAR_TARGET_DX == 100 && ${PASSES:-2} == 10 ) ]]
     build=$s/gaudergrat_2022_v1/valley-build-6011623
     revision=e0ad61941d6e4a02ea9cd2bf6d62d5beb37d435d
     digest=ecd41150ca0aac0962d6cd4709763544d06f411901fc0bcfe60d9c157e6777a6

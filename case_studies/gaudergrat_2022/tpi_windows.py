@@ -13,7 +13,7 @@ from valley_reduce import targets
 
 def reduce(path, dx, duration, mode):
     m = json.loads((path / "segment.json").read_text())
-    assert m["status"] == "complete" and not m["validation_warnings"] and m["wind_iterations"] == 6
+    assert m["status"] == "complete" and not m["validation_warnings"] and m["wind_iterations"] in ((6, 10) if dx == 100 else (6,))
     assert m["hicar_commit"] == "e0ad61941d6e4a02ea9cd2bf6d62d5beb37d435d"
     assert m["output_times"] == 1+duration*12 and m["forcing_records"] == duration+1
     assert Path(m["restart"]).stat().st_size and m["restart_time"] == m["end"]
@@ -55,7 +55,7 @@ def pair(root, dx, duration, on, off, out):
     runs = root / f"32km_{dx}m"
     a, first, u, ctrl = reduce(runs/f"run-{on}", dx, duration, "on")
     b, second, v, test = reduce(runs/f"run-{off}", dx, duration, "off")
-    for k in ["static","executable","start","end","hicar_commit","output_times","forcing_records"]:
+    for k in ["static","executable","start","end","hicar_commit","output_times","forcing_records","wind_iterations"]:
         assert a[k] == b[k], k
     assert first == second
     np.testing.assert_array_equal(u[:,0], v[:,0])
