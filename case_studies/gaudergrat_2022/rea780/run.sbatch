@@ -45,6 +45,12 @@ case "$part" in
     mv lhn.log lhn.first ;;
   *) exit 2 ;;
 esac
+if [[ $part == resume || $part == testresume ]]; then
+  radar="obs/radardata_${cycle}.grib"
+  test -L "$radar" && test -s obs/continuation.grib || exit 1
+  mv "$radar" obs/full.grib
+  mv obs/continuation.grib "$radar"
+fi
 ulimit -s unlimited
 source ./icon.env
 export OMP_NUM_THREADS=1
@@ -52,6 +58,13 @@ export OMP_NUM_THREADS=1
 # The archived wrapper binds local ranks 0..3 to GPUs and rank 4 to CPU.
 srun --ntasks="$SLURM_NTASKS" --ntasks-per-node=5 --distribution=cyclic:block --cpu-bind=none \
     --kill-on-bad-exit=1 bash ./icon.sh ./icon >icon.log 2>&1
+if grep -qE 'LHN turned off due|CFL number exceeded|average \|dPS/dt\| = *\*|Maximum vertical CFL number .*\*' icon.log; then
+  echo "Missing radar or unstable step, withhold FINISHED" >&2
+  exit 1
+fi
+if [[ $part == resume || $part == testresume ]]; then
+  grep -q 'points with downscaling' lhn.log
+fi
 if [[ $part == testresume ]]; then
   test -s out/fine_00020000.nc
   test -s out/lffm00020000
@@ -66,10 +79,6 @@ if [[ $part == resume ]]; then
 fi
 grep -q 'READ 1149 records.*lff' icon.log
 grep -q 'READ 2 records.*snow_ana_inc' icon.log
-if grep -qE 'average \|dPS/dt\| = *\*|CFL number exceeded|Maximum vertical CFL number .*\*' icon.log; then
-  echo "Unstable step, withhold FINISHED" >&2
-  exit 1
-fi
 test -s lhn.log
 test -s out/lffm00001000
 if [[ $part == first ]]; then
