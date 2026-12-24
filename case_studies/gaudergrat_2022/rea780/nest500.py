@@ -49,7 +49,7 @@ def validate(grid, ext, sea):
                 require(v.shape == (2, len(p)) and np.ma.count_masked(v) == v.size, field)
 
 
-def namelist(dest, fixed_sst=False, standalone=False):
+def namelist(dest, fixed_sst=False, standalone=False, single_block=False):
     data = (CONTROL / "icon.namelist").read_text().replace(str(CONTROL), str(dest))
 
     def change(key, value=None):
@@ -63,7 +63,9 @@ def namelist(dest, fixed_sst=False, standalone=False):
 
     # The REA-L build rejects adaptive nblocks_c for multiple domains.
     change("nblocks_c", "0")
-    change("nproma_sub", "12288\n nproma = 12288")
+    # With 24 workers, pad each domain to one block for the shared SST buffers.
+    nproma = 50688 if single_block else 12288
+    change("nproma_sub", f"12288\n nproma = {nproma}")
     if fixed_sst:
         change("sstice_mode", "1")
     if standalone:
@@ -101,7 +103,7 @@ def namelist(dest, fixed_sst=False, standalone=False):
 """
 
 
-def stage(dest, grid, ext, sea, fixed_sst=False, standalone=False):
+def stage(dest, grid, ext, sea, fixed_sst=False, standalone=False, single_block=False):
     require(dest.parent == CASE and not dest.exists(), dest)
     require((CONTROL / "FINISHED").is_dir(), "control missing")
     validate(grid, ext, sea)
@@ -126,8 +128,9 @@ def stage(dest, grid, ext, sea, fixed_sst=False, standalone=False):
     (work / "icon_master.namelist").write_text(master.replace("2022-05-03T00:00:00Z",
                                                              "2022-05-02T02:00:00Z"))
     (work / "icon.env").write_bytes((CONTROL / "icon.env").read_bytes())
-    (work / "icon.namelist").write_text(namelist(dest, fixed_sst, standalone))
+    (work / "icon.namelist").write_text(namelist(dest, fixed_sst, standalone, single_block))
     (work / "cycle").write_text("2022050200 120\n")
+    (work / "workers").write_text("24\n" if single_block else "12\n")
     work.rename(dest)
     (dest / "PREPARED").touch(exist_ok=False)
     print(dest)
@@ -139,4 +142,5 @@ if __name__ == "__main__":
         parser.add_argument(name, type=lambda x: Path(x).resolve())
     parser.add_argument("--fixed-sst", action="store_true", help="hold initial SST constant (mode 1)")
     parser.add_argument("--standalone", action="store_true", help="same blocking, D01 only")
+    parser.add_argument("--single-block", action="store_true", help="pad both domains for 24 workers")
     stage(**vars(parser.parse_args()))
