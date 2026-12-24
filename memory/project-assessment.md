@@ -128,9 +128,16 @@ for Gaudergrat on 2–3 May 2022 completed on Balfrin. With regenerated
 boundaries and sea fields, the two 24 h ICON replays matched all 152
 checked FDB fields, including event winds and accumulated precipitation.
 The next first guesses matched every byte except the GRIB creation times.
-Use the 2 May control for a two-hour, one-way [500 m nest](../case_studies/gaudergrat_2022/icon_nesting.md)
-test and verify that D01 remains unchanged. Each parent day took about
-26 min on 12 GPUs and produced about 292 GiB of raw output.
+Each parent day took about 26 min on 12 GPUs and produced about 292 GiB.
+
+The [509 m one-way pilot](../case_studies/gaudergrat_2022/rea780/nest500.md)
+completed 00–02 UTC on 2 May with D02 starting at 00:30. Keep the original
+12 GPU workers, one cell block per domain per worker, mode-6 sea forcing,
+parent-only radar and matching child lightning and reflectivity maxima.
+All 14,049 D01 GRIB messages matched the verified replay outside creation
+timestamps. The 3,600 wind extrema and 39,108 radar log lines matched production.
+Test 255 m activation at 01:00 next. The short pilot cannot establish wind
+skill or sufficient spin-up for the lidar windows.
 
 Fourteen Swiss cells above 3,709 m account for 217 cell-hours above 60 m/s.
 The maximum at 46.09474 N, 7.86293 E on 11 February 02 UTC reached
