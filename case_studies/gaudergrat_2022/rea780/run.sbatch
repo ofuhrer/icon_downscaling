@@ -29,6 +29,10 @@ srun --ntasks="$SLURM_NTASKS" --ntasks-per-node=5 --distribution=cyclic:block --
     --kill-on-bad-exit=1 bash ./icon.sh ./icon >icon.log 2>&1
 grep -q 'READ 1149 records.*lff' icon.log
 grep -q 'READ 2 records.*snow_ana_inc' icon.log
+if grep -qE 'average \|dPS/dt\| = *\*|CFL number exceeded|Maximum vertical CFL number .*\*' icon.log; then
+  echo "Unstable step, withhold FINISHED" >&2
+  exit 1
+fi
 test -s lhn.log
 test -s out/lffm00001000
 if [[ "$minutes" == 120 ]]; then
