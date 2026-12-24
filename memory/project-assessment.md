@@ -143,17 +143,22 @@ identical D01 GRIBs outside creation times and 665,555,220 identical D02
 values after adding D03. The model ridge is above both flanks
 on the central transect but its peak is still 44 m low.
 
-[Both 255 m lidar windows](../case_studies/gaudergrat_2022/rea780/lidar.md)
-passed field checks. On 2 May, refinement from 509 to 255 m strengthened
-the mean crest-to-lee slowdown from 0.036 to 0.144 m/s (observed 0.575),
-but increased lower-beam MAE from 0.836 to 1.129 m/s. On 3 May the
-255 m run matched three of five crest signs and only one upper reference.
-Its apparently accurate slowdown depends strongly on sampling height.
-The 24-worker parent drifts from the 12-worker replay over the day.
-D04 reduces the peak height error to 3.3 m. The 127 m pilot failed with
-inherited relaxation and passed with 0.02 across all domains. Compare
-127 m to 255 m at 0.02 before attributing a change to refinement.
-New 1 km and 500 m HICAR runs and MLWind inference cover both map windows.
+[Both windows through 127 m](../case_studies/gaudergrat_2022/rea780/lidar.md)
+passed field checks. D04 reduced the ridge peak error to 3.3 m, but
+required a weaker nudging coefficient (0.02 on all grids). One restart per
+day preserved parent radar after aligning its input to the checkpoint.
+Restarting changed the trajectory, left zero parent T_2M on four external
+boundary rows and changed precipitation metadata. Use only the interior
+wind diagnostics. Compare matched R255 and R127 for refinement.
+
+On 2 May, R127 improved the mean signed crest-to-lee difference from 0.237
+to 0.504 m/s (observed 0.575), while lower beam MAE rose from 1.008 to
+1.115 m/s. On 3 May R127 matched the mean difference to 0.003 m/s but
+missed four of five crest directions and all upper references. No tested
+nest reproduced either lidar reversal candidate. Changing the setup at
+255 m affected 3 May more than matched refinement. Diagnose the incoming
+flow and timing before refining again. The viewer pairs all four ICON
+grids with HICAR and MLWind at 1 km, 500, 250 and 100 m, with 50 m detail.
 
 Fourteen Swiss cells above 3,709 m account for 217 cell-hours above 60 m/s.
 The maximum at 46.09474 N, 7.86293 E on 11 February 02 UTC reached

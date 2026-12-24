@@ -1,6 +1,6 @@
 # Nested ICON at Gaudergrat, 2–3 May 2022
 
-**Feasibility assessment, 24 December 2026.** The [255 m runs](rea780/lidar.md) cover both lidar windows. The 127 m activation pilot required weaker lateral nudging. ICON supports the full hierarchy online. Both [24 h parent replays](rea780/README.md#agreement-with-production) matched production in every checked field. A [two-hour one-way 509 m run](rea780/nest500.md) completed with original time-varying sea forcing and D01-only radar. No Zonda request has been submitted.
+**Feasibility assessment, 24 December 2026.** The [runs through 127 m](rea780/lidar.md) cover both lidar windows. The finest nest required weaker lateral nudging. Mean signed drops improved but neither reversal candidate was reproduced. ICON supports the full hierarchy online. Both [24 h parent replays](rea780/README.md#agreement-with-production) matched production in every checked field. A [two-hour one-way 509 m run](rea780/nest500.md) completed with original time-varying sea forcing and D01-only radar. No Zonda request has been submitted.
 
 ## What would this resolve?
 
