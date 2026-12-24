@@ -7,11 +7,12 @@ import numpy as np
 
 def extract(run, ch1, target):
     from netCDF4 import Dataset
-    from nest500 import CHILD, GRID_NAME, INNER, require
+    from nest500 import CHILD, GRID_NAME, INNER, FINE, require
 
     require((run / "FINISHED").is_dir(), "integration unfinished")
     data = {}
-    for j, name in enumerate((GRID_NAME, CHILD, INNER), 1):
+    names = [GRID_NAME, CHILD, INNER] + ([FINE] if (run / FINE).exists() else [])
+    for j, name in enumerate(names, 1):
         with Dataset(run / name) as grid:
             lon, lat = (np.degrees(grid[k][:].data) for k in ("clon", "clat"))
             uuid = grid.uuidOfHGrid.lower()
@@ -19,7 +20,7 @@ def extract(run, ch1, target):
             z = np.load(ch1)
             require(uuid == "17643da2-5749-59b6-44d2-54a3cd6e2bc0", "CH1")
         else:
-            file = "child_00011000.nc" if j == 2 else "inner_00011000.nc"
+            file = {2: "child_00011000.nc", 3: "inner_00011000.nc", 4: "fine_00014000.nc"}[j]
             with Dataset(run / "out" / file) as nc:
                 require(nc.uuidOfHGrid.lower() == uuid, file)
                 z = nc["HSURF"][:].data
@@ -44,7 +45,7 @@ def plot(source, dem, target):
     assert tile.shape == (1500, 1500)
     profiles = {"swissALTI3D   2 m": tile[((1194000-n)/2).astype(int), ((e-2778000)/2).astype(int)]}
     with np.load(source) as d:
-        for j, spacing in enumerate(["1,018", "509", "255"], 1):
+        for j, spacing in enumerate(["1,018", "509", "255", "127"][:len(d.files)], 1):
             lon, lat, z = d[f"d{j}"]
             x, y = transform.transform(lon, lat)
             h = LinearNDInterpolator(np.column_stack((x, y)), z)(e, n)
@@ -61,7 +62,7 @@ def plot(source, dem, target):
     ax.axvline(0, color="#7d9198", lw=.9, ls=":")
     ax.axhline(2306, color="#465768", lw=1.2, ls="--")
     ax.text(-745, 2311, "Horizontal lidar beam   2,306 m", fontsize=9, color="#465768")
-    for (key, h), color in zip(profiles.items(), [ink, "#84819b", "#077d83", "#cb5826"]):
+    for (key, h), color in zip(profiles.items(), [ink, "#84819b", "#077d83", "#cb5826", "#2a5baf"]):
         ax.plot(s, h, color=color, lw=2.25, label=key)
         window = abs(s) <= 270
         print(key, "height at -270, 0, +270", h[np.isin(s, [-270, 0, 270])],
@@ -72,7 +73,7 @@ def plot(source, dem, target):
     ax.grid(axis="y", alpha=.2)
     ax.spines[["top", "right"]].set_visible(False)
     ax.tick_params(colors=ink)
-    ax.legend(loc="upper center", bbox_to_anchor=(.5, -.21), ncol=4, frameon=False, fontsize=9.5)
+    ax.legend(loc="upper center", bbox_to_anchor=(.5, -.21), ncol=len(profiles), frameon=False, fontsize=9.5)
     fig.text(.09, .035, "ICON heights interpolated between cell centres. Shading marks ±270 m.   |   2019 swissALTI3D © swisstopo",
              fontsize=9, color=ink)
     fig.savefig(target, dpi=160)

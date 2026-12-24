@@ -13,7 +13,7 @@ FIELDS = ("u_10m v_10m PS T_2M T_G H_SNOW W_SNOW HSURF HHL U V W T QV TKE "
           "tot_prec ttend_lhn qvtend_lhn lpi lpi_max dbz_cmax").split()
 
 
-def verify(run, reference=None, inner=False, fine=False):
+def verify(run, reference=None, inner=False, fine=False, extract=None):
     dom = 4 if fine else 3 if inner else 2
     first, gridfile, label = {2: (40, CHILD, "child"), 3: (70, INNER, "inner"),
                               4: (100, FINE, "fine")}[dom]
@@ -45,6 +45,16 @@ def verify(run, reference=None, inner=False, fine=False):
         dist = 111.2 * np.hypot((lon - 9.797038053) * np.cos(np.radians(lat)), lat - 46.856781515)
         near = dist <= 5
         require(near.any(), "centre outside grid")
+        if extract:
+            cells = np.where(dist <= 17)[0]
+            core = np.where(dist[cells] <= 2.5)[0]
+            vertices, tri = np.unique(grid["vertex_of_cell"][:].data.T[cells] - 1, return_inverse=True)
+            require(vertices.min() >= 0, "grid connectivity")
+            sample = dict(lon=lon.data[cells], lat=lat.data[cells], core=core, cells=cells,
+                          tri=tri.reshape(-1, 3), uuid=uuid, cycle=cycle,
+                          vlon=np.degrees(grid["vlon"][:].data[vertices]),
+                          vlat=np.degrees(grid["vlat"][:].data[vertices]))
+            series = {key: [] for key in ("time", "u10", "v10", "U", "V", "W")}
     print("minute max_speed10 max_abs_w min_qv snow_cells_5km max_snow_5km max_speed10_5km")
     for minute in range(start, end + 1, interval):
         name = f"{label}_00{minute // 60:02}{minute % 60:02}00.nc"
@@ -62,7 +72,7 @@ def verify(run, reference=None, inner=False, fine=False):
                     require(not np.any(a), (name, var))
                 if var in ("H_SNOW", "W_SNOW", "PS", "TKE", "QV"):
                     require(a.min() >= 0, (name, var, a.min()))
-                if var in ("u_10m", "v_10m", "W", "QV", "H_SNOW", "HHL", "HSURF"):
+                if var in ("U", "V", "u_10m", "v_10m", "W", "QV", "H_SNOW", "HHL", "HSURF"):
                     data[var] = a.data
             h = data["HHL"]
             require(h.shape[0] == 81 and np.all(h[:-1] > h[1:]), "layer thickness")
@@ -70,6 +80,18 @@ def verify(run, reference=None, inner=False, fine=False):
             if minute == start:
                 print("min dz, nearest distance km, height m", (h[:-1]-h[1:]).min(),
                       dist.min(), h[-1, dist.argmin()])
+            if extract:
+                if "HHL" not in sample:
+                    sample["HHL"] = h[:-26:-1, cells[core]]
+                    sample["surface"] = h[-1, cells]
+                np.testing.assert_array_equal(sample["HHL"], h[:-26:-1, cells[core]])
+                np.testing.assert_array_equal(sample["surface"], h[-1, cells])
+                series["time"].append(int((midnight - datetime(2022, 5, 2)).total_seconds()) + minute * 60)
+                for k in ("u", "v"):
+                    series[k+"10"].append(data[k+"_10m"][cells])
+                for k in ("U", "V", "W"):
+                    levels = 25 if k == "W" else 24
+                    series[k].append(data[k][:-levels-1:-1, cells[core]].copy())
             speed = np.hypot(data["u_10m"], data["v_10m"])
             snow = data["H_SNOW"][near]
             print(minute, speed.max(), np.abs(data["W"]).max(), data["QV"].min(),
@@ -85,11 +107,22 @@ def verify(run, reference=None, inner=False, fine=False):
                     print("10 m vector difference", minute, "mean", diff.mean(), "max", diff.max(),
                           "max within 5 km", diff[near].max(), flush=True)
 
+    if extract:
+        require(extract.suffix == ".npz" and not extract.exists(), extract)
+        tmp = extract.with_suffix(".tmp.npz")
+        np.savez_compressed(tmp, **sample, **series)
+        with np.load(tmp) as check:
+            for key, value in {**sample, **series}.items():
+                np.testing.assert_array_equal(value, check[key])
+        tmp.rename(extract)
+        extract.with_suffix(".ready").touch()
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("run", type=Path)
     parser.add_argument("reference", type=Path, nargs="?")
+    parser.add_argument("--extract", type=Path, help="publish ridge winds and 17 km surface disk")
     domains = parser.add_mutually_exclusive_group()
     domains.add_argument("--fine", action="store_true", help="verify D04")
     domains.add_argument("--inner", action="store_true", help="verify D03 instead of D02")
