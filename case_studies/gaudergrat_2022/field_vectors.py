@@ -90,7 +90,11 @@ def direction(root, out):
             ]:
                 for day, s in [(0, slice(None)), (2, slice(0, 9)), (3, slice(9, None))]:
                     f = fast[s][:, mask]
-                    ang = angle(u[s], v[s])[:, mask][f]
+                    angles = angle(u[s], v[s])[:, mask]
+                    ang = angles[f]
+                    shared = np.logical_and.reduce(
+                        [norm(field[s])[:, mask] >= threshold for field in vectors.values()]
+                    )
                     scores.append(
                         dict(
                             run1=a,
@@ -101,6 +105,9 @@ def direction(root, out):
                             fraction=f.mean(),
                             n=len(ang),
                             median=np.median(ang),
+                            common_fraction=shared.mean(),
+                            common_median=np.median(angles[shared]),
+                            common_within45=np.mean(angles[shared] <= 45),
                             within45=np.mean(ang <= 45),
                             opposed=np.mean(ang > 90),
                             vector_error=norm(u[s] - v[s])[:, mask].mean(),
