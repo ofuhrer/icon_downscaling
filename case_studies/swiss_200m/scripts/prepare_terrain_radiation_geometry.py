@@ -775,7 +775,7 @@ def merge_static(base_static: Path, geometry: Path, output: Path) -> dict:
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--expected-dx", type=int, choices=(50, 100, 200, 250), default=200)
+    parser.add_argument("--expected-dx", type=int, choices=(50, 100, 200, 250, 500, 1000), default=200)
     parser.add_argument("--base-static", required=True, type=Path)
     parser.add_argument("--driving-topography", required=True, type=Path)
     parser.add_argument("--extended-dem", required=True, type=Path)

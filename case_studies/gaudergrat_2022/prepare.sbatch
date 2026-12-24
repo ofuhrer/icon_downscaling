@@ -26,7 +26,7 @@ export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 extent=${EXTENT_KM:-32}
 case "$extent" in 32|48|64) ;; *) exit 2;; esac
 export HICAR_TARGET_DX=${DX_M:-200}
-case "$HICAR_TARGET_DX" in 50|100|200|250) ;; *) exit 2;; esac
+case "$HICAR_TARGET_DX" in 50|100|200|250|500|1000) ;; *) exit 2;; esac
 export SLEVE_RADIUS_CELLS=$((1000/HICAR_TARGET_DX))
 work=$s/gaudergrat_2022_v1/${extent}km_${HICAR_TARGET_DX}m
 export STATIC_DIR=$work/static

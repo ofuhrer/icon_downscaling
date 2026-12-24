@@ -13,7 +13,7 @@ module use "${USER_ENV_ROOT:-/mch-environment/v8}/modules"
 ulimit -c 0
 s=$SCRATCH/icon_hicar
 export HICAR_TARGET_DX=${DX_M:-200}
-case "$HICAR_TARGET_DX" in 50|100|200|250) ;; *) exit 2;; esac
+case "$HICAR_TARGET_DX" in 50|100|200|250|500|1000) ;; *) exit 2;; esac
 export SLEVE_RADIUS_CELLS=$((1000/HICAR_TARGET_DX))
 work=$s/gaudergrat_2022_v1/${EXTENT_KM:-32}km_${HICAR_TARGET_DX}m
 day=${START_DAY:-02}

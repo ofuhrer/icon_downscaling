@@ -148,13 +148,15 @@ def run(folder, dx, pilot, phase, domain=False, windows=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("model", type=Path)
-    parser.add_argument("dx", type=int, choices=[250, 200, 100, 50])
+    parser.add_argument("dx", type=int, choices=[1000, 500, 250, 200, 100, 50])
     parser.add_argument("--pilot", action="store_true")
     parser.add_argument("--phase", type=int, choices=[-25, 0, 25], default=0)
     parser.add_argument("--domain", action="store_true")
     parser.add_argument("--windows", action="store_true", help="both complete lidar windows, implies --domain")
     args = parser.parse_args()
     args.domain |= args.windows
+    if args.dx > 250 and not args.windows:
+        parser.error("Coarse predictions require the buffered --windows inputs")
     if args.domain and (args.pilot or args.phase):
         parser.error("Use native placement for domain maps")
     if args.phase and args.dx == 250:
