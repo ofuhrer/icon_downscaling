@@ -74,7 +74,7 @@ def domain_targets(dx):
     return x.ravel(), y.ravel()
 
 
-def run(folder, dx, pilot, phase, domain=False):
+def run(folder, dx, pilot, phase, domain=False, windows=False):
     start = time.monotonic()
     torch.set_num_threads(4)
     torch.manual_seed(123)
@@ -95,7 +95,7 @@ def run(folder, dx, pilot, phase, domain=False):
     h = np.array([14, 17, 36]) if pilot else np.arange(48)
     x, y, near = targets(dx, c, phase)
     if domain:
-        h = np.array([15, 17, 20, 37])
+        h = np.r_[13:22, 33:42] if windows else np.array([15, 17, 20, 37])
         x, y = domain_targets(dx)
     xt, delivered = predictors(names, g, r, x, y, dx, h)
     xt = scaler.transform(xt)
@@ -135,7 +135,7 @@ def run(folder, dx, pilot, phase, domain=False):
     out["total_seconds"] = time.monotonic() - start
     suffix = f"-phase{phase:+d}" if phase else ""
     if domain:
-        suffix = "-domain"
+        suffix = "-windows" if windows else "-domain"
     path = Path(f"mlwind-{dx}{suffix}" + ("-pilot" if pilot else "") + ".npz")
     tmp = path.with_suffix(".partial.npz")
     np.savez(tmp, **out)
@@ -152,9 +152,11 @@ if __name__ == "__main__":
     parser.add_argument("--pilot", action="store_true")
     parser.add_argument("--phase", type=int, choices=[-25, 0, 25], default=0)
     parser.add_argument("--domain", action="store_true")
+    parser.add_argument("--windows", action="store_true", help="both complete lidar windows, implies --domain")
     args = parser.parse_args()
+    args.domain |= args.windows
     if args.domain and (args.pilot or args.phase):
         parser.error("Use native placement for domain maps")
     if args.phase and args.dx == 250:
         parser.error("Keep the delivered 250 m reference grid fixed")
-    run(args.model, args.dx, args.pilot, args.phase, args.domain)
+    run(args.model, args.dx, args.pilot, args.phase, args.domain, args.windows)

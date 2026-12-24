@@ -10,7 +10,7 @@ import numpy as np
 from extract import publish
 from ml_inputs import grid, terrain
 
-HOURS = np.array([15, 17, 20, 37])
+HOURS = np.r_[13:22, 33:42] if os.environ.get("KIND") == "windows" else np.array([15, 17, 20, 37])
 RUNS = {250: 6011061, 200: 6011059, 100: 6011065, 50: 6011202}
 
 
