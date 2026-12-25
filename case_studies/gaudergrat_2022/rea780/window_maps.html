@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Gaudergrat · Wind across scales</title>
+<meta name="robots" content="noindex,nofollow"><link rel="icon" href="data:,">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f4f6f3;color:#142e3a;font:14px/1.42 system-ui,sans-serif;font-variant-numeric:tabular-nums}
 button,input,select{font:inherit;accent-color:#006960}button,select{background:#fff;color:inherit;cursor:pointer;border:1px solid #b7ccc6;border-radius:6px;padding:6px 9px}
@@ -9,6 +10,8 @@ main{margin:0 auto;padding:16px 22px 22px;max-width:min(1580px,max(1120px,calc(1
 header,.line,.cap,.zoom,.play{display:flex;align-items:center;justify-content:space-between;gap:7px}
 header{margin-bottom:15px}h1{font-size:clamp(23px,2vw,31px);letter-spacing:-1px;margin:0;line-height:1.18}
 small{font-size:11px;letter-spacing:1.45px;color:#006860;font-weight:760}
+small a{margin-right:14px;letter-spacing:.5px;text-underline-offset:3px}
+@media(max-width:520px){small a{display:block;margin-bottom:5px}}
 header .clock{color:#006860;font-size:18px;font-weight:690;text-align:right}#summary{font-size:12px;color:#50656f;text-align:right}
 section{display:grid;grid-template-columns:clamp(242px,21vw,280px) minmax(0,1fr);gap:22px}
 aside{font-size:13px;min-width:0}h2{font-size:11px;text-transform:uppercase;letter-spacing:1.1px;color:#47636b;margin:0 0 8px}
@@ -51,7 +54,7 @@ details.chart{max-width:1120px;margin-top:10px}
 #note a{color:#006860}
 </style></head>
 <body><main>
-<header><div><small>GAUDERGRAT &nbsp; / &nbsp; 2–3 MAY 2022</small><h1>Hourly wind speed at 10 m</h1></div><div><div class="clock" id="clock">Loading maps…</div><div id="summary">North up &nbsp; · &nbsp; ▲ Gaudergrat &nbsp; · &nbsp; Native cells</div></div></header>
+<header><div><small><!--ATLAS-->GAUDERGRAT &nbsp; / &nbsp; 2–3 MAY 2022</small><h1>Hourly wind speed at 10 m</h1></div><div><div class="clock" id="clock">Loading maps…</div><div id="summary">North up &nbsp; · &nbsp; ▲ Gaudergrat &nbsp; · &nbsp; Native cells</div></div></header>
 <section><aside>
 <div class="time"><h2>Study windows · UTC</h2>
 <div id="day2" class="case on"><div class="line"><button aria-pressed="true">2 May</button><output for="t2"></output></div><input aria-label="2 May hour" id="t2" type="range" min="0" max="8" value="4" step="1"><div class="ticks"></div></div>
@@ -138,11 +141,31 @@ function controls(){
    }
  }
 }
+let bundle;
+async function download(url){
+ const response=await fetch(url);
+ if(!response.ok)throw Error("Download failed ("+response.status+")");
+ return new Uint8Array(await response.arrayBuffer())
+}
 async function inflate(data,Type){
- const str=atob(data), raw=new Uint8Array(str.length);
- for(let i=0;i<str.length;i++)raw[i]=str.charCodeAt(i);
+ let raw;
+ if(typeof data==="string"){
+   const str=atob(data);raw=new Uint8Array(str.length);
+   for(let i=0;i<str.length;i++)raw[i]=str.charCodeAt(i)
+ }else raw=data.url?await download(data.url):bundle.subarray(...data.span);
  const stream=new Blob([raw]).stream().pipeThrough(new DecompressionStream("deflate"));
  return new Type(await new Response(stream).arrayBuffer())
+}
+function ensureLayer(g,i){
+ const source=g.data[i];
+ if(source instanceof Uint16Array)return true;
+ if(!source.loading){
+   source.loading=inflate(source,Uint16Array).then(values=>{
+     if(values.length!==18*g.size)throw Error("Unexpected field length");
+     g.data[i]=values;
+   }).catch(()=>{source.failed=true}).finally(draw)
+ }
+ return false
 }
 function triangles(v,t,dx){
  const start=-16200,spacing=dx*1.55,n=Math.ceil(32400/spacing);
@@ -224,7 +247,14 @@ function render(m,lookup,page){
     m.node.querySelector(".cap div").firstChild.nodeValue=name+" ";
     c.setAttribute("aria-label",name+" "+m.dx+" m")
  }
- m.data=diff?g.delta:g.data[k==="M"?+el("network").value:mode];m.offset=g.size*page;
+ const layer=k==="M"?+el("network").value:diff?2:mode;
+ if(!ensureLayer(g,layer)){
+   m.data=null;m.empty.hidden=false;
+   m.empty.textContent=g.data[layer].failed?"Download failed. Reload to try again.":"Loading "+m.dx+" m…";
+   return
+ }
+ if(diff&&!g.delta)g.delta=Int32Array.from(g.data[2],(v,i)=>v-g.data[1][i]);
+ m.data=diff?g.delta:g.data[layer];m.offset=g.size*page;
  const N=Math.min(1120,Math.ceil(c.clientWidth*(devicePixelRatio||1)));
  if(!N)return;
  c.width=c.height=N;
@@ -289,23 +319,27 @@ function draw(){
 }
 async function init(){
  controls();
- for(const [key,g] of Object.entries(D.grids)){
+ if(D.bundle)bundle=await download(D.bundle);
+ await Promise.all(Object.entries(D.grids).map(async ([key,g])=>{
     const dx=+key.slice(1);
-    for(let i=0;i<g.data.length;i++)g.data[i]=await inflate(g.data[i],Uint16Array);
-    if(key[0]==="H"&&g.data.length===3)g.delta=Int32Array.from(g.data[2],(v,i)=>v-g.data[1][i]);
+    for(let i=0;i<g.data.length;i++){
+      if(g.data[i].url&&(dx===50||i!==(key[0]==="H"?1:0)))continue;
+      g.data[i]=await inflate(g.data[i],Uint16Array)
+    }
     if(g.triangles){
       const v=await inflate(g.vertices,Float32Array),t=await inflate(g.triangles,Uint32Array);
       delete g.vertices;delete g.triangles;g.index=triangles(v,t,dx)
     }else{
       const [bx,by]=g.base;
-      g.size=g.data[0].length/18;
+      if(!g.size)g.size=g.data[0].length/18;
       g.index=(x,y)=>{
         if(key[0]==="M")[x,y]=uv(x,y);
         return Math.floor((y-by)/dx)*g.nx+Math.floor((x-bx)/dx)
       }
     }
-    if(g.data.some(d=>d.length!==g.size*(key[0]==="R"?9*D.relaxed.length:18)))throw Error("Unexpected field length")
- }
+    if(g.data.some(d=>!d.url&&d.length!==g.size*(key[0]==="R"?9*D.relaxed.length:18)))throw Error("Unexpected field length")
+ }));
+ bundle=null;
  ready=true;draw()
 }
 init().catch(e=>{el("clock").textContent="Map error · "+e.message;console.error(e)});

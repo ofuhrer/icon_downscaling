@@ -2,6 +2,7 @@
 from pathlib import Path
 import argparse
 import base64
+import hashlib
 import json
 import os
 import zlib
@@ -113,7 +114,7 @@ def icon(dom, crs, relaxed, cores):
                        data=[pack(np.concatenate(wind))])
 
 
-def comparison_figures(folder, paired=False):
+def comparison_figures(folder, paired=False, web=False):
     if folder is None:
         return ""
     parts = []
@@ -125,6 +126,8 @@ def comparison_figures(folder, paired=False):
     if paired:
         charts = [("terrain", "Wind patterns · Valley and ridge speeds on common ground"),
                   ("response", "TPI experiment · Valley response and station errors")]
+    if web:
+        charts = [(key, label) for key, label in charts if key == "terrain"]
     for name, title in charts:
         data = (folder / f"gaudergrat-{name}.png").read_bytes()
         src = "data:image/png;base64," + base64.b64encode(data).decode()
@@ -134,7 +137,45 @@ def comparison_figures(folder, paired=False):
     return "".join(parts)
 
 
-def build(out, cores, relaxed, partial, figures=None, tpi=None):
+def web_assets(folder, grids):
+    """Keep meshes and small fields together. Load fine variants individually."""
+    folder.mkdir(exist_ok=True, parents=True)
+    shared = bytearray()
+    offsets = {}
+
+    def save(raw):
+        name = "gg-" + hashlib.sha256(raw).hexdigest()[:16] + ".bin"
+        path = folder / name
+        tmp = path.with_suffix(".part")
+        tmp.write_bytes(raw)
+        assert tmp.read_bytes() == raw
+        os.replace(tmp, path)
+        return name
+
+    def ref(encoded, separate=False):
+        raw = base64.b64decode(encoded, validate=True)
+        if separate:
+            return dict(url=save(raw))
+        key = hashlib.sha256(raw).digest()
+        if key not in offsets:
+            start = len(shared)
+            shared.extend(raw)
+            offsets[key] = [start, len(shared)]
+        return dict(span=offsets[key])
+
+    for key, grid in grids.items():
+        for field in ("vertices", "triangles"):
+            if field in grid:
+                grid[field] = ref(grid[field])
+        if key[0] in "HM":
+            size, rem = divmod(len(zlib.decompress(base64.b64decode(grid["data"][0]))), 18 * 2)
+            assert not rem and size % grid["nx"] == 0
+            grid["size"] = size
+        grid["data"] = [ref(v, key in ("H100", "M100", "H50", "M50")) for v in grid["data"]]
+    return save(shared)
+
+
+def build(out, cores, relaxed, partial, figures=None, tpi=None, web=False):
     assert relaxed in ([], [2], [2, 3])
     grids = {}
     for dx in [250, 100, 50, 500, 1000]:
@@ -170,7 +211,11 @@ def build(out, cores, relaxed, partial, figures=None, tpi=None):
     payload = dict(grids=grids, marks=marks, coef=coef, colors=colors, relaxed=relaxed, paired=bool(tpi))
     template = Path(__file__).with_name("window_maps.html").read_text()
     assert template.count("__DATA__") == 1
-    template = template.replace("<!--FIGURES-->", comparison_figures(tpi, True) + comparison_figures(figures))
+    if web:
+        assert not partial and relaxed == [2, 3] and tpi
+        payload["bundle"] = web_assets(out.parent, grids)
+        template = template.replace("<!--ATLAS-->", '<a href="index.html">← Swiss wind atlas · 2020</a>')
+    template = template.replace("<!--FIGURES-->", comparison_figures(tpi, True, web) + comparison_figures(figures, web=web))
     html = template.replace("__DATA__", json.dumps(payload, separators=(",", ":"), allow_nan=False))
     out.parent.mkdir(exist_ok=True, parents=True)
     tmp = out.with_suffix(".tmp.html")
@@ -188,4 +233,5 @@ if __name__ == "__main__":
     p.add_argument("--figures", type=Path, help="embed the paired comparison figures")
     p.add_argument("--tpi", type=Path, help="paired HICAR runs and terrain figures")
     p.add_argument("--partial", action="store_true", help="allow missing MLWind while computing")
+    p.add_argument("--web", action="store_true", help="publish model maps with external assets and atlas link")
     build(**vars(p.parse_args()))

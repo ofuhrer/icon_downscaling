@@ -2,6 +2,8 @@
 
 The [2020 viewer](https://ginko.ch/wind/index.html) is static. To build both variants with Python and NumPy, use the archived grid and annual analysis files.
 
+The web header links to the [Gaudergrat explorer](https://ginko.ch/wind/gaudergrat.html). Its [separate build](../../../case_studies/gaudergrat_2022/fields.md#web-edition) shares the same directory. Preserve the other page and its assets when updating either viewer.
+
 ```sh
 python3 analysis/wind2020/viewer/build.py tmp/sek2020 tmp/sek2020/wind_v2
 ```

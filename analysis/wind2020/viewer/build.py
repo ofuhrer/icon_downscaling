@@ -73,6 +73,9 @@ def build(inputs, output):
         page = html.replace("DATA_BYTES", json.dumps(items)).replace(
             "OFFLINE_MODE", json.dumps(offline)
         )
+        if not offline:
+            page = page.replace("<!--GAUDERGRAT-->", '<br /><a href="gaudergrat.html" '
+                                'style="color:#006860;font-weight:600">Gaudergrat wind explorer · May 2022 →</a>')
         path.write_text(page)
 
 

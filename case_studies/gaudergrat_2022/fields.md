@@ -119,3 +119,13 @@ PYTHONPATH="$GG" python3 -m rea780.window_maps trial/Explore.html --relaxed 2 3 
 ```
 
 CSV names use R for matched ICON, I for original ICON, H for original HICAR, C and O for paired TPI on and off, M and W for full and withheld MLWind. Suffixes give metres. O200 is the previous diagnostic. Day 0 denotes both days. Hour labels in tables are UTC interval ends. In pairs.csv, diff is the second minus the first and mad is the mean absolute difference. In variance.csv, fixed, common_time and interaction split the total space-time variance into the time-mean pattern, the spatial mean series and the remaining variability.
+
+### Web edition
+
+For the [public explorer](https://ginko.ch/wind/gaudergrat.html), run the following from the same windows directory.
+
+```bash
+PYTHONPATH="$GG" python3 -m rea780.window_maps web/gaudergrat.html --web --relaxed 2 3 --tpi ../fields
+```
+
+The web build keeps all map choices and the model-only terrain figure. It excludes station and lidar charts and loads fine variants on demand. Serve over HTTP for testing. Follow the [annual atlas publication procedure](../../analysis/wind2020/viewer/README.md) for the shared wind directory. Verify the hashed gg-*.bin assets before replacing gaudergrat.html. Keep the annual data intact.
