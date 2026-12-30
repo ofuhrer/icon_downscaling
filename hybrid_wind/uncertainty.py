@@ -50,6 +50,20 @@ def check(root, model, year, pilot):
                 rates.min(),
                 rates.max(),
             )
+        rates = (covered & valid).sum(0) / valid.sum(0)
+        for i in np.argsort(rates)[:5]:
+            sel = valid[:, i]
+            print(
+                "lowest",
+                v["ids"][i],
+                "TPI reports coverage low high misses bias",
+                tpi[i],
+                sel.sum(),
+                rates[i],
+                (y[sel, i] < lo[sel, i]).mean(),
+                (y[sel, i] > hi[sel, i]).mean(),
+                (speed[sel, i] - y[sel, i]).mean(),
+            )
         delta = abs(speed - y) - abs(ref - y)
         print(
             "equal-site MAE, change and paired interval",
