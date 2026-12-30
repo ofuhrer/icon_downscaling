@@ -66,7 +66,7 @@ class Domain:
             rho = p * (1 + qv + qc + qi) / (t * (287.05 + 461.5 * qv))
             return Wind(u, v, w, rho)
 
-    def hour(self, left, right, target=None, fraction=0.0, depth=100.0):
+    def hour(self, left, right, target=None, fraction=0.0, depth=100.0, *, increments=False):
         """Two-point quadrature of speed and vector separately, ending UTC.
 
         Distribute a single hourly scalar target proportionally to endpoint
@@ -81,7 +81,7 @@ class Domain:
             raise ValueError("need collocated hourly speed")
         for w, s in zip((left, right), speeds):
             adjusted = target * s / np.maximum(mean, 1e-6) if fraction else None
-            result, flux = self.mesh.balance(w, adjusted, fraction, depth)
+            result, flux = self.mesh.balance(w, adjusted, fraction, depth, increments=increments)
             errors.append(float(np.abs(flux.residual()).max()))
             velocities.append(grid_to_earth_wind(*self.mesh.at10(result), *self.rotation))
         uv = np.array(velocities)

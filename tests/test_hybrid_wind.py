@@ -57,3 +57,18 @@ def test_opposing_winds_do_not_cancel_scalar_speed():
         d.hour(left, right, np.full((1, 9), 1.0), 0.75)
     with pytest.raises(ValueError):
         d.hour(left, right, np.full((7, 9), np.nan), 0.75)
+
+
+def test_incremental_reconstruction_preserves_face_solution():
+    k, j, i = np.indices((5, 9, 7))
+    z = k * 20.0
+    mesh = Terrain(z, z[:-1] + 10, 250)
+    a = np.ones_like(mesh.dz)
+    # Use a smooth speed fluctuation, then compare its two reconstructions.
+    w = Wind((i[:-1] - 3) ** 2 * a / 10, a * 0, a * 0, a)
+    out, flux = mesh.balance(w, increments=True)
+    np.testing.assert_allclose(flux.residual(), 0, atol=1e-12)
+    base, other = mesh.balance(w)
+    for name in "xyz":
+        np.testing.assert_array_equal(getattr(flux, name), getattr(other, name))
+    np.testing.assert_allclose(base.u[:, :, 1:-1] - out.u[:, :, 1:-1], 0.05, atol=1e-12)

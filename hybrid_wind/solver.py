@@ -115,7 +115,7 @@ class Terrain:
         # Hold first value below the lowest mass centre (nominally 10 m).
         return tuple(a[0] + self.mix * (a[1] - a[0]) for a in (wind.u, wind.v))
 
-    def balance(self, wind, speed_target=None, fraction=0.0, depth=100.0):
+    def balance(self, wind, speed_target=None, fraction=0.0, depth=100.0, *, increments=False):
         u, v, w, rho = (np.asarray(a, dtype=float) for a in (wind.u, wind.v, wind.w, wind.rho))
         if (
             any(a.shape != self.dz.shape or not np.isfinite(a).all() for a in (u, v, w, rho))
@@ -146,7 +146,13 @@ class Terrain:
         fz[0] = 0
         background = Flux(mx * faces(u, 2), my * faces(v, 1), fz)
         result = project(background, self.dz, self.dx)
-        a = centers(result.x / mx, 2)
-        b = centers(result.y / my, 1)
+        if increments:
+            # Reconstruct point velocities by transferring only the pressure
+            # correction. Re-averaging the background damps grid-scale changes.
+            a = u + centers((result.x - background.x) / mx, 2)
+            b = v + centers((result.y - background.y) / my, 1)
+        else:
+            a = centers(result.x / mx, 2)
+            b = centers(result.y / my, 1)
         c = centers(result.z / mz + self.sx * faces(a, 0) + self.sy * faces(b, 0), 0)
         return Wind(a, b, c, rho), result

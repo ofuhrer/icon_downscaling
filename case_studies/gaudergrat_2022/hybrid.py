@@ -32,7 +32,7 @@ def remap(x, y, lon, lat):
     return cell(north, n) * len(east) + cell(east, e)
 
 
-def run(folder, archive, out, pilot):
+def run(folder, archive, out, pilot, increments):
     domain = Domain(folder / "domain.nc")
 
     def load(h):
@@ -71,8 +71,8 @@ def run(folder, archive, out, pilot):
         right = load(h)
         if np.array_equal(left.u, right.u) and np.array_equal(left.v, right.v):
             raise ValueError("unchanged input")
-        diag = domain.hour(left, right)
-        hybrid = domain.hour(left, right, mlspeed, 0.75)
+        diag = domain.hour(left, right, increments=increments)
+        hybrid = domain.hour(left, right, mlspeed, 0.75, increments=increments)
         last, left = h, right
         for name, pt in points.items():
             r = stations[h, name]
@@ -92,7 +92,14 @@ def run(folder, archive, out, pilot):
         path = out / f"hour-{h}.npz"
         tmp = path.with_suffix(".partial.npz")
         values = dict(
-            **hybrid, diagnostic=diag["speed"], ml=mlspeed, end_hour=h, static_sha256=domain.digest
+            **hybrid,
+            diagnostic=diag["speed"],
+            diagnostic_u=diag["u"],
+            diagnostic_v=diag["v"],
+            increments=increments,
+            ml=mlspeed,
+            end_hour=h,
+            static_sha256=domain.digest,
         )
         np.savez_compressed(tmp, **values)
         with np.load(tmp) as check:
@@ -120,6 +127,7 @@ if __name__ == "__main__":
     p.add_argument("forcing", type=Path)
     p.add_argument("archive", type=Path)
     p.add_argument("out", type=Path)
+    p.add_argument("--increments", action="store_true")
     p.add_argument("--pilot", action="store_true")
     args = p.parse_args()
-    run(args.forcing, args.archive, args.out, args.pilot)
+    run(args.forcing, args.archive, args.out, args.pilot, args.increments)
