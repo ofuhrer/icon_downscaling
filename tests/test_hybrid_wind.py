@@ -2048,3 +2048,20 @@ def test_neighbourhood_counts_strict_exceedances_and_matches_mean_hours():
     assert result["pairs"] == 3 and result["unresolved"] == result["strong"] == 1
     assert result["mean_high"] == result["mean_low"] == 1
     assert result["below"] == result["above"] == 1
+
+
+def test_neighbourhood_requires_exact_grid_reference_and_correct_day():
+    from hybrid_wind.neighbourhood_score import match
+
+    meta = dict(ids=["A"], e=[0], n=[0], tpi=[0])
+    t = np.arange("2019-01-01T01", "2019-01-03T01", dtype="datetime64[h]")
+    s = dict(
+        **meta, ending_utc=t, wind=np.ones((48, 1, 25, 3)), products=np.array(["first", "last"])
+    )
+    v = np.ones((24, 1))
+    d = dict(**meta, ending_utc=t[24:], hybrid=v, hybrid_u=v, hybrid_v=v, product_sha="last")
+    assert match(s, d).shape == (24, 1, 25, 3)
+    with pytest.raises(AssertionError):
+        match(s, dict(d, product_sha="first"))
+    with pytest.raises(AssertionError):
+        match(s, dict(d, hybrid_u=v * 0))
