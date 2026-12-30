@@ -1941,3 +1941,44 @@ def test_backward_window_has_ordered_dependencies_and_separate_weather_stage():
         commands(*setup, rows, "weather", [])
     with pytest.raises(ValueError):
         commands(*setup, rows, "run", [], anchor="ignore")
+
+
+def test_verified_year_rejects_partial_grids_and_unbound_samples(tmp_path):
+    from hybrid_wind.year_samples import present
+
+    grid, folder = tmp_path / "day.nc", tmp_path / "stations"
+    folder.mkdir()
+    assert not present(grid, folder)
+    for ext in [".nc", ".nc.ready", ".json", ".edges.json", ".edges.json.ready"]:
+        grid.with_suffix(ext).touch()
+    with pytest.raises(ValueError, match="incomplete publication"):
+        present(grid, folder)
+    for f in ["sample.npz", "sample.npz.ready", "sample.sha256", "sources"]:
+        (folder / f).touch()
+    assert present(grid, folder)
+    grid.with_suffix(".edges.json.ready").unlink()
+    with pytest.raises(ValueError, match="incomplete publication"):
+        present(grid, folder)
+
+
+def test_year_selection_checks_gaps_months_and_checksum(tmp_path):
+    from hybrid_wind.year_samples import select, key, DATES, digest
+    import json
+
+    file = tmp_path / "selection.json"
+    marker = tmp_path / "selection.json.ready"
+    full = {key(d): ["a" * 64, "b" * 64] for d in DATES}
+    file.write_text(json.dumps(full))
+    marker.write_text(digest(file))
+    assert len(select(file, DATES[0], 365)) == 365
+    assert [r[0].month for r in select(file, DATES[89], 2)] == [3, 4]
+    with pytest.raises(ValueError):
+        select(file, DATES[-1], 2)
+    del full[key(DATES[91])]
+    file.write_text(json.dumps(full))
+    with pytest.raises(ValueError, match="damaged selection"):
+        select(file, DATES[0], 1)
+    marker.write_text(digest(file))
+    assert len(select(file, DATES[89], 2)) == 2
+    with pytest.raises(ValueError, match="missing daily"):
+        select(file, DATES[0], 365)

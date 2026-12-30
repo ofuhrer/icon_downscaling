@@ -1,0 +1,209 @@
+"""Rebuild the frozen 2019 verification from closed daily products, independently of scratch."""
+
+import argparse
+from datetime import datetime
+import json
+from pathlib import Path
+import re
+
+import numpy as np
+import pandas as pd
+
+from .annual import check_folders, join
+from .audit import inspect, spans
+from .daily import sealed
+from .edges import compare, product, read
+from .holdout import MODEL, PLAN, SOURCE
+from .holdout_score import assemble, score
+from .point_year import CALENDAR
+from .produce import HOUR, digest
+from .publish import write_text
+from .reconcile import calendar
+from .replay import save
+from .retain_holdout import HICAR, check_binding, readback
+from .vector_reference import POINT
+from .window import common
+
+START = datetime(2019, 1, 1)
+DATES = [START + i * 24 * HOUR for i in range(365)]
+VECTORS = "edf417273dbe318cfc3eac413c977b08747063202870e133580ce386fb211349"
+
+
+def key(day):
+    return day.strftime("%Y/%m/%Y%m%dT%H")
+
+
+def present(grid, sample):
+    """An interrupted publication needs recovery, never a fresh run over the same day."""
+    paths = [
+        grid.with_suffix(k)
+        for k in (".nc", ".nc.ready", ".json", ".edges.json", ".edges.json.ready")
+    ]
+    paths += [sample / k for k in ("sample.npz", "sample.npz.ready", "sample.sha256", "sources")]
+    missing = [p for p in paths if not p.is_file()]
+    if not missing:
+        return True
+    if len(missing) != len(paths):
+        raise ValueError(f"incomplete publication for {grid.name}, missing {missing}")
+    return False
+
+
+def inventory(root, plan):
+    if digest(plan) != CALENDAR:
+        raise ValueError("wrong calendar")
+    rows = {r["begin"]: r for r in calendar(plan)}
+    grids, samples = root / "pilot_27e992e", root / "holdout_27e992e"
+    found = {}
+    previous = None
+    identity = None
+    joins = 0
+    for day in DATES:
+        grid, folder = product(grids, day), samples / key(day)
+        if not present(grid, folder):
+            previous = None
+            continue
+        edge = read(grid, day)
+        record = json.loads(grid.with_suffix(".json").read_text())
+        meta, ident = inspect(grid)
+        fixed = (
+            ident,
+            meta["inputs"][0],
+            *meta["inputs"][-3:],
+            record["terrain_sha256"],
+            record["exposure_sha256"],
+        )
+        if identity is None:
+            identity = fixed
+        row = rows[day.isoformat(timespec="hours")]
+        counts = meta["context_count"]
+        if (
+            fixed != identity
+            or ident[:2] != (SOURCE, HICAR)
+            or record["grid_sha256"] != ident[2]
+            or record["station_sha256"] != row["stations_sha"]
+            or (min(counts), max(counts)) != (row["min_reports"], row["max_reports"])
+        ):
+            raise ValueError(f"wrong grid or calendar for {day}")
+        if previous is not None:
+            compare(previous[0], edge)
+            common(previous[1], (meta, ident), day)
+            joins += 1
+        previous = edge, (meta, ident)
+        path = sealed(folder, "sample")
+        src = (folder / "sources").read_text().splitlines()
+        with np.load(path) as sample:
+            check_binding(day, src, sample, record, meta)
+            readback(grid, sample)
+        found[key(day)] = [digest(path), record["sha256"]]
+    for pattern, expected in [
+        (
+            grids / "2019",
+            {product(grids, d).with_suffix(".nc.ready") for d in DATES if key(d) in found},
+        ),
+        (
+            samples / "2019",
+            {samples / key(d) / "sample.npz.ready" for d in DATES if key(d) in found},
+        ),
+    ]:
+        if (
+            set(pattern.rglob("*.nc.ready" if pattern.parent == grids else "sample.npz.ready"))
+            != expected
+        ):
+            raise ValueError("unexpected publication outside daily layout")
+    if not found:
+        raise ValueError("no verified products")
+    print("days, joins, matched grid values", len(found), joins, 3456 * len(found))
+    missing = np.repeat([key(d) not in found for d in DATES], 24)
+    print("missing UTC intervals", spans(missing, START))
+    out = Path("selection.json")
+    write_text(out, json.dumps(found, sort_keys=True, indent=2) + "\n")
+    write_text(out.with_suffix(".json.ready"), digest(out) + "\n")
+    print(out.name, digest(out))
+
+
+def select(file, start, days):
+    if file.with_suffix(".json.ready").read_text().strip() != digest(file):
+        raise ValueError("damaged selection")
+    found = json.loads(file.read_text())
+    if not found or sorted(found) != [key(d) for d in DATES if key(d) in found]:
+        raise ValueError("unknown dates")
+    for pair in found.values():
+        if (
+            not isinstance(pair, list)
+            or len(pair) != 2
+            or not all(re.fullmatch("[a-f0-9]{64}", k) for k in pair)
+        ):
+            raise ValueError("invalid digests")
+    if start not in DATES or not 1 <= days <= 365:
+        raise ValueError("invalid 2019 window")
+    result = DATES[DATES.index(start) :][:days]
+    if len(result) != days or any(key(d) not in found for d in result):
+        raise ValueError("missing daily verification")
+    return [(d, *found[key(d)]) for d in result]
+
+
+def verify(root, file, samples, start, days):
+    selected = select(file, start, days)
+    h = root / "hybrid"
+    plan = h / "quality-reserved-747e56d/plan-2019.npz"
+    vectors = h / "year-vector-d626002/vector_year.npz"
+    point = sealed(h / "point_year-6033949", "sample")
+    if (digest(plan), digest(vectors), digest(point)) != (PLAN, VECTORS, POINT):
+        raise ValueError("wrong independent controls")
+    data, files = [], []
+    with np.load(plan) as p, np.load(vectors) as ref, np.load(point) as g:
+        np.testing.assert_array_equal(p["ids"], g["ids"])
+        np.testing.assert_array_equal(p["ids"][p["smn"]], ref["ids"])
+        for day, sha, grid in selected:
+            folder = samples / key(day)
+            month = "6033974_1" if day.month == 1 else f"6033992_{day.month}"
+            obs = h / ("vector_month-" + month)
+            if digest(sealed(folder, "sample")) != sha:
+                raise ValueError(f"wrong extract for {day}")
+            d = assemble(root, plan, folder, obs)
+            if (
+                d["product_sha"] != grid
+                or d["observations_sha"] != ref["month_sha"][day.month - 1]
+                or d["source"] != SOURCE
+                or d["model_sha"] != MODEL
+            ):
+                raise ValueError(f"wrong product or observations for {day}")
+            data.append(d)
+            files.append((folder.resolve(), obs.resolve()))
+        offset = (start - START) // HOUR
+        sl = slice(offset, offset + 24 * days)
+        ends = p["ending_utc"][sl]
+        joined = join(data, ends, p["good"][sl])
+        for control in [ref, g]:
+            np.testing.assert_array_equal(ends, control["ending_utc"][sl])
+        np.testing.assert_array_equal(joined["measured"][:, p["smn"]], ref["measured"][sl])
+        for k in ["mlwind", "station_rea"]:
+            np.testing.assert_array_equal(joined[k], g[k][sl])
+        np.testing.assert_array_equal(joined["obs"], np.where(p["good"][sl], g["obs"][sl], np.nan))
+    print("verified calendar, observations and controls", start, days)
+    if days == 365:
+        frame = pd.DataFrame(files, columns=["sample", "vectors"]).astype(str)
+        check_folders(frame, ends)
+        write_text(Path("annual.csv"), frame.to_csv(index=False))
+    else:
+        save(Path("paired.npz"), **joined)
+        score(joined)
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description=__doc__)
+    sub = p.add_subparsers(dest="mode", required=True)
+    a = sub.add_parser("inventory")
+    a.add_argument("root", type=Path)
+    a.add_argument("calendar", type=Path)
+    b = sub.add_parser("verify")
+    b.add_argument("root", type=Path)
+    b.add_argument("selection", type=Path)
+    b.add_argument("samples", type=Path)
+    b.add_argument("--start", type=datetime.fromisoformat, default=START)
+    b.add_argument("--days", type=int, default=365)
+    args = p.parse_args()
+    if args.mode == "inventory":
+        inventory(args.root, args.calendar)
+    else:
+        verify(args.root, args.selection, args.samples, args.start, args.days)
