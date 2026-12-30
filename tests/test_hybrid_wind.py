@@ -533,3 +533,16 @@ def test_day_join_checks_both_adjacent_wind_predictors():
     for k in ("NWP_WSPEED_10M_AV", "NWP_WSPEED_p1h_10M_AV"):
         with pytest.raises(AssertionError):
             verify_halo(a, {**b, k: b[k] + 0.01})
+
+
+def test_match_network_hours_excludes_interval_start_leap_day():
+    from hybrid_wind.network_replay import matching_hours
+
+    t = np.arange(
+        np.datetime64("2005-01-01T01"), np.datetime64("2025-01-01T01"), np.timedelta64(1, "h")
+    )
+    first, second = matching_hours(t)
+    assert t[first[-1]] == np.datetime64("2006-01-01T00")
+    assert t[second[-1]] == np.datetime64("2021-01-01T00")
+    assert t[second[59 * 24 - 1]] == np.datetime64("2020-02-29T00")
+    assert t[second[59 * 24]] == np.datetime64("2020-03-01T01")
