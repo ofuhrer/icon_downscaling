@@ -2218,3 +2218,21 @@ def test_historical_restart_rejects_orphans_and_checks_joins(tmp_path, monkeypat
     (path / ".transfer-incomplete").touch()
     with pytest.raises(ValueError, match="unexpected"):
         r.check_layout(path, set())
+
+
+def test_calendar_blocks_retain_no_data_for_2023_training_margin():
+    from hybrid_wind.reference_scores import calendar_days
+    from hybrid_wind.annual import paired_changes
+
+    y = np.ones((8758, 2))
+    y[-1] = 2
+    full = calendar_days(y, 2023)
+    np.testing.assert_array_equal(full[:-2], y)
+    assert np.isnan(full[-2:]).all()
+    points = np.array([0, 100000])
+    out = paired_changes(full, full + 1, full, points, points, seed=2023, draws=10)
+    np.testing.assert_allclose(out[["change", "low", "high"]], 1)
+    with pytest.raises(ValueError):
+        calendar_days(full, 2023)
+    with pytest.raises(ValueError):
+        calendar_days(y, 2019)

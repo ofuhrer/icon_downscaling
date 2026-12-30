@@ -10,26 +10,34 @@ from .annual import join, paired_changes
 from .daily import sealed
 from .day_sampling import sampling_table
 from .dense_score import speed_metrics
-from .holdout import MODEL, PLAN, SOURCE
+from .holdout import MODEL, SOURCE
 from .holdout_score import assemble, score
 from .interval_transfer import evaluate
-from .point_year import compare, pilot, selection
+from .point_year import PLANS, compare, pilot, selection
 from .produce import digest
 from .replay import save
 
 
-def checked(root, inputs, folder, mode):
-    plan = root / "hybrid/quality-reserved-747e56d/plan-2019.npz"
-    if digest(plan) != PLAN or not inputs.with_suffix(".npz.ready").is_file():
+def checked(root, inputs, folder, mode, epoch=2019):
+    plan = root / f"hybrid/quality-reserved-747e56d/plan-{epoch}.npz"
+    if digest(plan) != PLANS[epoch] or not inputs.with_suffix(".npz.ready").is_file():
         raise ValueError("wrong plan or unsealed inputs")
     src = (folder / "sources").read_text().splitlines()
     if src[2:] != [digest(inputs), mode]:
         raise ValueError("wrong station run")
+    if epoch == 2023 and src[:3] != [
+        "1cd662cd2b8c32c5fd57aab5cf114ee4435aba6a",
+        "0294a983bcd7077d8f5ca605cce19d2755deed83",
+        "5a88b1b52cfc4331de0d669b2ab2b0e520d6161a1a9eb3abb23f802ae9ad4514",
+    ]:
+        raise ValueError("unreviewed replication source")
     with np.load(plan) as p, np.load(inputs) as x, np.load(sealed(folder, "sample")) as sample:
-        rows = np.concatenate(selection(p["ending_utc"], mode))
+        rows = np.concatenate(selection(p["ending_utc"], mode, epoch))
+        if mode == "year":
+            np.testing.assert_array_equal(rows, np.flatnonzero(p["margin"]))
         for a in [x, sample]:
             np.testing.assert_array_equal(a["ids"], p["ids"])
-            if a["plan_sha"] != PLAN:
+            if a["plan_sha"] != PLANS[epoch]:
                 raise ValueError("different evaluation split")
         if sample["inputs"] != src[2] or sample["model_sha"] != MODEL:
             raise ValueError("wrong point model")
@@ -123,9 +131,18 @@ def quarter(root, inputs, folder, manifest):
     pd.DataFrame(daily).to_csv("by_day.csv", mode="x", index=False)
 
 
-def year(root, inputs, folder, short):
-    data, plan, good = checked(root, inputs, folder, "year")
-    pilot_data, _, _ = checked(root, inputs, short, "pilot")
+def calendar_days(values, epoch):
+    """Keep full UTC day blocks in the bootstrap. Excluded hours carry no data."""
+    if epoch == 2019 and len(values) == 8760:
+        return values
+    if epoch != 2023 or len(values) != 8758:
+        raise ValueError("wrong retained hours")
+    return np.pad(values.astype(float), ((0, 2), (0, 0)), constant_values=np.nan)
+
+
+def year(root, inputs, folder, short, epoch=2019):
+    data, plan, good = checked(root, inputs, folder, "year", epoch)
+    pilot_data, _, _ = checked(root, inputs, short, "pilot", epoch)
     if (short / "sources").read_text().splitlines()[:3] != (
         folder / "sources"
     ).read_text().splitlines()[:3]:
@@ -173,7 +190,14 @@ def year(root, inputs, folder, short):
         ("dated_blend", "mlwind_blend"),
     ]:
         rows.append(
-            paired_changes(obs, methods[trial], methods[base], data["e"], data["n"]).assign(
+            paired_changes(
+                calendar_days(obs, epoch),
+                calendar_days(methods[trial], epoch),
+                calendar_days(methods[base], epoch),
+                data["e"],
+                data["n"],
+                seed=epoch,
+            ).assign(
                 trial=trial, base=base
             )
         )
@@ -185,6 +209,8 @@ def year(root, inputs, folder, short):
             dict(group=name, **evaluate(obs[use], data["lower"][use], data["upper"][use]))
         )
     pd.DataFrame(metrics).to_csv("dated_intervals.csv", index=False, mode="x")
+    if epoch != 2019:
+        return
     # Fixed comparison for the sampling check. No hybrid forecasts are imputed.
     mask = groups["monthly90"]
     sampling_table(
@@ -193,4 +219,7 @@ def year(root, inputs, folder, short):
 
 
 if __name__ == "__main__":
-    {"quarter": quarter, "year": year}[sys.argv[1]](*map(Path, sys.argv[2:]))
+    if sys.argv[1] == "replica":
+        year(*map(Path, sys.argv[2:]), epoch=2023)
+    else:
+        {"quarter": quarter, "year": year}[sys.argv[1]](*map(Path, sys.argv[2:]))
