@@ -40,11 +40,21 @@ py=$s/seasonal_8day_alpha1_sxoff_rrtmgp_v1/venv/bin/python
 "$py" -V
 date -u
 if [[ -n ${HELDOUT_SHA:-} ]]; then
-    [[ $AREA == swiss && $INTERVALS == 1 ]]
+    [[ $AREA == swiss && $INTERVALS == 1 && -z ${HISTORICAL_SHA:-} ]]
     file="$REPO_ROOT/$HELDOUT_SHA.npz"
     test -f "$file.ready"
     echo "$HELDOUT_SHA  $file" | sha256sum -c -
     "$py" -m hybrid_wind.holdout_target "$file" "$BEGIN"
+elif [[ -n ${HISTORICAL_SHA:-} ]]; then
+    [[ $HISTORICAL_SHA =~ ^[a-f0-9]{64}$ ]]
+    file="$REPO_ROOT/$HISTORICAL_SHA.npz"
+    test -f "$file.ready"
+    echo "$HISTORICAL_SHA  $file" | sha256sum -c -
+    "$py" -c 'import numpy as np,sys
+with np.load(sys.argv[1]) as a:
+    if str(a["conditioning"]) != "historical_mlwind" or "support" not in a:
+        raise ValueError("expected historical posterior on LV95")' "$file"
+    ln -s "$file" target.npz
 else
     "$py" -u -m hybrid_wind.operational domain.nc /store_new/mch/msclim/mlwind/1_deliverables/output-dataset "$BEGIN" "$INTERVALS" target.npz
 fi

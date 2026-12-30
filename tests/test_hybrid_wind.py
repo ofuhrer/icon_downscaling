@@ -362,3 +362,37 @@ def test_holdout_margin_removes_neighbouring_hours():
     strict, margin = split_masks(np.arange(1, 7), np.array([0, 5]))
     np.testing.assert_array_equal(strict, [1, 1, 1, 1, 0, 1])
     np.testing.assert_array_equal(margin, [0, 1, 1, 0, 0, 0])
+
+
+def test_directional_exposure_uses_parent_wind_and_child_terrain():
+    from hybrid_wind.exposure import select
+    from hybrid_wind.first_day import sector
+
+    u = np.array([[1, -1], [0, 0]])
+    v = np.array([[0, 0], [1, -1]])
+    az = sector(dict(NWP_U_10M=u, NWP_V_10M=v))
+    np.testing.assert_array_equal(az, [[54, 18], [36, 0]])
+    t = np.arange(72 * 8 * 8).reshape(72, 8, 8)
+    expected = 64 * az.repeat(4, 0).repeat(4, 1) + np.arange(64).reshape(8, 8)
+    np.testing.assert_array_equal(select(t, az), expected)
+    with pytest.raises(ValueError):
+        select(t[:, :7], az)
+
+
+def test_reconstructed_speed_lags(tmp_path):
+    from hybrid_wind.hindcast import predictors
+
+    path = tmp_path / "raw.npz"
+    fields = {}
+    for suffix in ("10M", "10M_AV", "ml71", "ml80", "pl700", "pl850"):
+        fields["NWP_U_" + suffix] = np.array([3, 6, 9])[:, None]
+        fields["NWP_V_" + suffix] = np.array([4, 8, 12])[:, None]
+    np.savez(path, **fields)
+    with np.load(path) as raw:
+        for h in (1, 2):
+            f = predictors(raw, h)
+            assert f["NWP_WSPEED_p1h_10M_AV"].item() == 5
+            assert f["NWP_WSPEED_10M_AV"].item() == 5 * h
+            assert f["NWP_WSPEED_m1h_10M_AV"].item() == 5 * (h + 1)
+        with pytest.raises(ValueError):
+            predictors(raw, 3)
