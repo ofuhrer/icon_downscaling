@@ -1257,3 +1257,37 @@ def test_station_replay_uses_dated_context_and_excludes_targets(monkeypatch):
     assert res["different"].item() == 0
     with pytest.raises(ValueError):
         holdout.station_control(GP(), {}, [0], dated=(["C", "C"], *dated[1:]))
+
+
+def test_point_reference_preserves_weight_and_network():
+    from hybrid_wind.reference_scores import point_methods
+
+    a = np.arange(6.0).reshape(2, 3)
+    data = dict(mlwind=a, observed=a + 1, dated=a + 2, buffered=a + 3, station_rea=2 * a)
+    m = point_methods(data)
+    np.testing.assert_array_equal(m["mlwind_blend"], 1.25 * a)
+    np.testing.assert_array_equal(m["dated_blend"], 1.25 * a + 1.5)
+    np.testing.assert_array_equal(m["buffered_blend"], 1.25 * a + 2.25)
+
+
+def test_point_replay_exact_alignment():
+    from hybrid_wind.point_year import compare
+
+    days = dict(ids=["x"], excluded=["x", "y"], e=[1], n=[1], model_sha="frozen", tpi=[100])
+    year = dict(
+        days, ending_utc=np.arange(96), mlwind=np.arange(96)[:, None], dated_count=np.full(96, 119)
+    )
+    d = dict(
+        days,
+        ending_utc=np.arange(48, 72),
+        mlwind=np.arange(48, 72)[:, None],
+        context_count=np.full(24, 119),
+    )
+    np.testing.assert_array_equal(compare(year, d), np.arange(48, 72))
+    for changed in [
+        dict(d, context_count=np.full(24, 118)),
+        dict(d, tpi=[90]),
+        dict(d, ending_utc=d["ending_utc"] + 1),
+    ]:
+        with pytest.raises(AssertionError):
+            compare(year, changed)
