@@ -107,7 +107,10 @@ class Frozen:
         speed = self.a / (self.c + np.exp(-self.b * mu))
         return self.p["noise"] * (self.a / (self.b * speed * (self.a - self.c * speed))) ** 2
 
-    def condition(self, features, y):
+    def condition(self, features, y, policy="replay"):
+        """Match GPyTorch 1.15.1 by default. Other policies are sensitivity controls."""
+        if policy not in {"replay", "observed", "consistent"}:
+            raise ValueError("unknown covariance policy")
         valid = np.isfinite(y)
         if y.shape != (len(features),) or not valid.any() or np.isinf(y).any():
             raise ValueError("no valid station network")
@@ -116,7 +119,22 @@ class Frozen:
         k = self.covariance(z, z)
         k[np.diag_indices_from(k)] += self.noise(m)
         factor = cho_factor(k, lower=True)
-        return z, factor[0], cho_solve(factor, obs - m)
+        solution = cho_solve(factor, obs - m)
+        if policy == "consistent":
+            return z, factor[0], solution
+        # Exact GP inference (fast_pred_var off) uses a zero-mean prior
+        # to evaluate the transformed noise in the covariance solve. Its
+        # "fill" policy masks missing stations only in the mean solve.
+        if policy == "replay" and not valid.all():
+            _, z = self.encode(features)
+            alpha = np.zeros(len(y))
+            alpha[valid] = solution
+            k = self.covariance(z, z)
+        else:
+            alpha = solution
+            k[np.diag_indices_from(k)] = self.variance
+        k[np.diag_indices_from(k)] += self.noise(0.0)
+        return z, cho_factor(k, lower=True)[0], alpha
 
     def predict(self, context, features):
         z, lmat, alpha = context
@@ -149,6 +167,7 @@ def check(folder, path):
             cols.append(np.broadcast_to(a, (len(c["t"]), count + len(c["ids"])))[hours])
         x = np.stack(cols, axis=-1)
         diffs = []
+        sensitivity = []
         obs = c["y"][hours]
         for row, idx, y in zip(x, hours, obs):
             result = gp.predict(gp.condition(row[:count], y), row[count:])
@@ -160,6 +179,13 @@ def check(folder, path):
                 d.max(1),
             )
             diffs.append(d)
+            alt = gp.predict(gp.condition(row[:count], y, "observed"), row[count:])
+            sensitivity.append(np.array(alt) - np.array(result))
+        print(
+            "observed minus replay mean and max abs",
+            np.mean(sensitivity, axis=(0, 2)),
+            np.max(np.abs(sensitivity), axis=(0, 2)),
+        )
         if np.max(diffs) > 0.001:
             raise ValueError("GP disagreement")
 
