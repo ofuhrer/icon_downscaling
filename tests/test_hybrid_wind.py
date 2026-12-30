@@ -672,3 +672,16 @@ def test_archive_recovery_and_interrupted_transfer(tmp_path):
     (dest / "block.nc").write_bytes(src.read_bytes())
     assert not transfer(src, dest, dict(sha256=digest(src)))
     assert (dest / "block.nc.ready").is_file()
+
+
+def test_heldout_values_cannot_change_training_factor():
+    from hybrid_wind.crossday import factor
+
+    valid = np.array([True, False])
+    scale = np.ones((2, 2))
+    e = np.array([[2.0, 5.0], [3.0, 10.0]])
+    assert factor(e, scale, valid) == 3.0
+    e[:, 1] = 1.0e6
+    assert factor(e, scale, valid) == 3.0
+    with pytest.raises(ValueError):
+        factor(e, scale * 0, valid)
