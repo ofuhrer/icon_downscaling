@@ -37,10 +37,31 @@ def digest(path):
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
+def quality(kind, target, hours):
+    lag = np.zeros(len(hours), dtype="i1")
+    counts = np.full(len(hours), 0 if kind == "diagnostic_only" else -1, dtype="i4")
+    if kind == "historical_mlwind":
+        with np.load(target) as a:
+            lag, counts = a["lag_fill"], a["context_count"]
+            if (
+                lag.shape != hours.shape
+                or counts.shape != hours.shape
+                or not np.isin(lag, [0, 1, 2]).all()
+                or not np.issubdtype(counts.dtype, np.integer)
+                or counts.min() < 1
+                or counts.max() > len(np.unique(a["context"]))
+                or (lag[hours == 1] == 0).any()
+            ):
+                raise ValueError("invalid historical station or lag metadata")
+    return dict(lag_fill=lag.tolist(), context_count=counts.tolist())
+
+
 def validate(path, signature, domain, hours, conditioned):
     with nc.Dataset(path) as f:
         if f.signature != signature or f.conditioning != conditioned:
             raise ValueError("wrong product provenance")
+        for k in ["lag_fill", "context_count"]:
+            np.testing.assert_array_equal(f[k][:], json.loads(signature)[k])
         np.testing.assert_array_equal(f["time"][:], hours)
         np.testing.assert_array_equal(f["time_bounds"][:], np.column_stack((hours - 1, hours)))
         np.testing.assert_array_equal(f["lat"][:], domain.lat)
@@ -63,6 +84,15 @@ def write(path, signature, dom, hours, kind, paths, dates, targets, support):
         f.method = "endpoint quadrature, 24 levels, incremental mass projection"
         f.createDimension("time", len(hours))
         f.createDimension("bounds", 2)
+        flags = json.loads(signature)
+        lag = f.createVariable("lag_fill", "i1", "time")
+        lag.long_name = "replacement for missing preceding hour predictor"
+        lag.flag_values = np.array([0, 1, 2], dtype="i1")
+        lag.flag_meanings = "none current_hour following_hour"
+        lag[:] = flags["lag_fill"]
+        count = f.createVariable("context_count", "i4", "time")
+        count.long_name = "reporting stations used in conditioning (-1 if unknown)"
+        count[:] = flags["context_count"]
         t = f.createVariable("time", "i4", "time")
         t.units = "hours since 2005-01-01 00:00:00 UTC"
         t.calendar = "proleptic_gregorian"
@@ -137,7 +167,7 @@ def run(source, output, start, n, commit, hicar, target=None, *, diagnostic=Fals
         with np.load(target) as a:
             if "conditioning" in a:
                 kind = str(a["conditioning"].item())
-                if kind != "operational_mlwind":
+                if kind not in {"operational_mlwind", "historical_mlwind"}:
                     raise ValueError("unrecognized conditioning")
     files = [static, *paths] + ([] if diagnostic else [target])
     sig = json.dumps(
@@ -148,6 +178,7 @@ def run(source, output, start, n, commit, hicar, target=None, *, diagnostic=Fals
             first_hour=int(hours[0]),
             hours=n,
             kind=kind,
+            **quality(kind, target, hours),
         ),
         sort_keys=True,
     )

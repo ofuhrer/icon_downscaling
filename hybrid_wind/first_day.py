@@ -145,7 +145,9 @@ def infer(folder):
         domain_sha256=features["domain_sha256"],
         ending_utc=np.array(["2005-01-01T01", "2005-01-01T02"], dtype="datetime64[s]"),
         context=features["context"],
-        previous_hour_fill="next" if features["alternative"] else "current",
+        conditioning="historical_mlwind",
+        context_count=np.isfinite(features["y"]).sum(axis=1),
+        lag_fill=np.array([2 if features["alternative"] else 1, 0], dtype="i1"),
     )
 
 

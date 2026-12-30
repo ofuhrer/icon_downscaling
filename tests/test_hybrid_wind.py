@@ -151,3 +151,17 @@ def test_slope_following_increment():
     np.testing.assert_allclose(flux.z, 0, atol=1.0e-12)
     assert np.all(out.u < wind.u)
     np.testing.assert_allclose(flux.residual(), 0, atol=1.0e-12)
+
+
+def test_early_metadata(tmp_path):
+    from hybrid_wind.produce import quality
+
+    path = tmp_path / "early.npz"
+    args = "historical_mlwind", path, np.array([1, 2])
+    for code in [0, 1, 2, 3]:
+        np.savez(path, context=["STA", "STB"], lag_fill=[code, 0], context_count=[1, 2])
+        if code in (1, 2):
+            assert quality(*args) == dict(lag_fill=[code, 0], context_count=[1, 2])
+        else:
+            with pytest.raises(ValueError):
+                quality(*args)
