@@ -996,3 +996,16 @@ def test_daily_overlap_compares_each_predictor_and_timestamp():
         initial(dict(a, NWP_W=np.array([3, 6])), b, t)
     with pytest.raises(AssertionError):
         initial(dict(a, ending_utc=t[1:3]), b, t)
+
+
+def test_january_archive_spinup_and_scored_day_are_separate():
+    from datetime import datetime
+    from hybrid_wind.dense import hicar_segments
+
+    assert hicar_segments(datetime(2019, 12, 31)) == ("2020-01", 2, True)
+    assert hicar_segments(datetime(2020, 1, 1)) == ("2020-01", 4, False)
+    assert hicar_segments(datetime(2020, 2, 11)) == ("2020-02", 24, False)
+    with pytest.raises(ValueError):
+        hicar_segments(datetime(2019, 1, 1))
+    with pytest.raises(ValueError):
+        hicar_segments(datetime(2019, 12, 31, 1))

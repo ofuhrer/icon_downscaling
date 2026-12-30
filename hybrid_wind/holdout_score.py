@@ -100,6 +100,8 @@ def score(d):
     speed, u, v = np.moveaxis(d["measured"], -1, 0)
     vectors = controls(d["gp"], d["rea_u"], d["rea_v"])
     vectors["hybrid"] = d["hybrid_u"], d["hybrid_v"]
+    if "hicar" in d:
+        vectors["hicar"] = d["hicar_u"], d["hicar_v"]
     common = np.isfinite(u + v)
     directional = common & (np.hypot(u, v) > 1e-6)
     for x, q in vectors.values():
@@ -117,7 +119,10 @@ def score(d):
         ix = subset & np.isfinite(y).any(0)
         if not ix.any():
             continue
-        for name in ["mlwind", "station_rea", "point_blend", "rea", "gp", "blend", "hybrid"]:
+        methods = ["mlwind", "station_rea", "point_blend", "rea", "gp", "blend", "hybrid"]
+        if "hicar" in d:
+            methods.append("hicar")
+        for name in methods:
             rows.append(
                 dict(
                     group=group,

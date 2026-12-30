@@ -104,6 +104,7 @@ def run(root, cycle, block, start, n):
         ("2020-07-15T00", 24),
         ("2019-01-01T00", 2),
         ("2019-01-01T00", 24),
+        ("2019-12-31T00", 24),
     }:
         raise ValueError("unplanned window")
     geo = root / "sek2020_v1/grid.npz"
