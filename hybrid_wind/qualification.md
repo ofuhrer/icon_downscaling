@@ -8,10 +8,12 @@ error from 2.038 to 1.845 m/s against the matched gridded blend.
 It detected only 18 of 186 strong winds. Much of the vector gain
 came from magnitude. High-site interval coverage was 62.4%.
 
-The [nine-day cost estimate](#nine-day-cpu-and-storage-estimate) is
+The [updated cost estimate](#restart-and-verification-across-midnight) is
 within the GPU budget on a CPU-only path. The [annual station
 controls](#independent-2019-point-benchmarks) show that short samples
-can reverse the ranking of site means. Keep the solver fixed for
+can reverse the ranking of site means. [Annual vector controls](#annual-vector-controls-at-19-withheld-swissmetnet-sites)
+also show higher mean error in light winds when rescaling REA-L
+vectors with the dated point blend. Keep the solver fixed for
 the full 2019 comparison. Production remains unqualified.
 
 ## Surface skill and mass closure
@@ -1926,7 +1928,10 @@ of a preceding hour removes 12 ten-minute component requests,
 leaving 2,403,859 distinct keys. In 2006 and 2007 there were
 2,403,871 per year. The leap year 2008 passed with 8,784 hours,
 2,410,456 keys and 3.415 TB. The 2009 check found the same counts
-as 2006 and 3.412 TB. At d4cd13d, job 6033961 reproduced the 2008
+as 2006 and 3.412 TB. Monthly checks through 2013 passed with
+the same key counts for ordinary and leap years. The 2010–2013
+listed volumes were 3.411, 3.416, 3.398 and 3.393 TB respectively.
+At d4cd13d, job 6033961 reproduced the 2008
 report byte for byte. The full check 6033964 depends on successful
 completion of the array and uses 6033729 and 6033737–6033747 for
 2019. Require a complete, checksum-verified totals.json in the
@@ -2133,3 +2138,163 @@ the observed full-year sign for this pair of point methods.
 This measures date sensitivity within 2019. It cannot predict the
 hybrid's ranking or the effect of sampling a different year. Retain
 all 365 days for the primary annual comparison.
+
+## Annual vector controls at 19 withheld SwissMetNet sites
+
+These 2019 controls combine station REA-L direction with alternative
+point speeds. All methods use the same direction. The year contains
+no 3D hybrid or HICAR predictions in this comparison. The frozen
+network and dates are unchanged.
+
+At 7cf635a, task 6033972_1 obtained the January reports before the
+station decoder failed to load BLOSC. At 62ca265 with HICAR pin
+0294a983, task 6033974_1 reused the closed January CSV and 6033992
+tasks 2–12 supplied the remaining months. The reader checked sensor
+IDs, unique timestamps and quality flags of at least 4. Require six
+speed and direction pairs per hour. Convert meteorological direction
+to east and north components before averaging. Compare the arithmetic
+mean of the six speeds separately with the corrected hourly report.
+The closing midnight belongs to the preceding interval.
+
+At d626002 all monthly station REA-L speeds matched the point replay
+6033949. The 2,279 measured vectors overlapping daily extracts 6033680,
+6033786, 6033787, 6033788 and 6033718 agreed within 3.56 × 10⁻¹⁵ m/s.
+Of 166,440 potential station-hours, 166,086 passed the original mask.
+100 of these had incomplete ten-minute data. Ten further differences
+exceeded 0.051 m/s, all at Grenchen, nine at 00 UTC. The maximum was
+0.25 m/s. Job 6034010 confirmed 3.95 vs 3.7 m/s at 21 UTC on 3 February
+and 1.0 vs 1.2 at 00 UTC on 24 April. The cause is unresolved.
+
+The corrected archive agreed with all 166,086 eligible hourly speeds.
+Keep those scalar observations. Omit only the ten reviewed conflicts
+from complete vector pairs and stop if the conflict set changes.
+Reinstating the ten changed every overall mean vector error by less
+than 0.00007 m/s. The private vector_year.npz digest is
+`edf417273dbe318cfc3eac413c977b08747063202870e133580ce386fb211349`.
+
+| Point speed with REA-L direction | Mean vector error | Vector RMSE |
+|---|---:|---:|
+| REA-L | 1.884 | 2.596 |
+| MLWind | 1.995 | 2.473 |
+| MLWind blend | 1.908 | 2.400 |
+| Dated GP | 2.040 | 2.507 |
+| Dated GP blend | 1.944 | 2.429 |
+| Buffered GP blend | 1.949 | 2.432 |
+
+The table pools distances in m/s over 165,976 vectors with
+8,667–8,760 per site. Relative to REA-L, the dated blend lowered
+mean error at 5 of 19 sites. The equal-site change was +0.060 m/s
+with a 95% interval of [−0.083, +0.185] using 5,000 crossed draws
+of 15 spatial tiles and common seven-day blocks. Pooled error fell
+from 3.682 to 3.435 at three high sites and rose from 1.734 to 1.807
+in five valleys. Direction MAE was 38.49° for 119,772 reports ≥1 m/s,
+25.45° for 59,060 ≥2.5 m/s and 13.92° for 9,538 >8 m/s.
+
+| Observed mean speed in m/s | Pairs | REA-L vector error | Dated blend vector error |
+|---|---:|---:|---:|
+| Below 1 | 46,204 | 0.990 | 1.524 |
+| 1 to below 2.5 | 60,712 | 1.501 | 1.539 |
+| 2.5 through 8 | 49,522 | 2.572 | 2.245 |
+| Above 8 | 9,538 | 5.077 | 4.996 |
+
+These are diagnostic strata based on observed wind. They cannot
+serve as a production switch. The lower RMSE and higher mean error
+show why the choice of vector metric matters.
+
+### Which changes contribute to the four-day vector gain?
+
+At e60eec8 split vector length into hourly scalar speed and the ratio
+of vector length to that speed. This ratio measures how much of the
+flow remains after opposing components cancel. It is one by construction
+for the gridded blend. Average the marginal error changes over all six
+orders of substituting hybrid speed, ratio and direction. Their sum
+reproduced the change in vector error for each paired hour.
+
+On the four independent days the mean observed gap between scalar
+speed and vector length was 0.191 m/s. It was 0.141 for the hybrid.
+Of the −0.192 m/s hybrid change against the gridded blend, −0.088
+came from scalar speed, −0.075 from cancellation and −0.029 from
+direction. This is a numerical attribution. It does not identify
+a causal effect of mass adjustment. For 482 hours below 1 m/s, raw
+gridded REA-L still scored 0.918 vs 1.202 hybrid and 1.531 blend.
+On 31 December separately the three contributions were −0.194,
+−0.053 and −0.010 m/s. Test a control using subhourly REA-L turning
+on development dates before attributing gains to the 3D solver.
+Keep the original comparison and the reserved years frozen.
+
+### Control using ten-minute REA-L turning
+
+At a3380bc jobs 6034114 and 6034118 used retained February and
+July GRIB inputs from 6033494 and 6033541, with HICAR pin 0294a983.
+Interpolation at the 48 sites and six-sample averages matched all
+4,608 hourly component values in controls 6033553 and 6033554
+exactly at stored precision. Multiply the blend vector by the
+length of the six-sample mean REA-L vector divided by the mean
+of the six vector lengths. This leaves scalar speed and direction
+unchanged. There are no fitted parameters or additional data
+requests. These development cases were chosen before scoring this
+control. They are separate from the independent evaluation.
+
+| 2020 UTC day | Vectors | Gridded blend | With turning | Hybrid | HICAR |
+|---|---:|---:|---:|---:|---:|
+| 11 February | 451 | 3.328 | 3.319 | 3.048 | 3.433 |
+| 15 July | 456 | 1.662 | 1.595 | 1.442 | 1.268 |
+
+Mean vector errors are in m/s. The adjustment helped 12 of 19
+sites in February and 16 in July. For the 151 July reports below
+1 m/s, error fell from 1.630 to 1.486. On the 131 February reports
+above 8 m/s, it rose from 4.228 to 4.241. Retain this inexpensive
+control for development. It explains part of the July improvement
+over the blend and little of the storm improvement. No conclusion
+about annual skill or the isolated contribution of mass projection
+follows from these two days.
+
+## Restart and verification across midnight
+
+At 844c915 jobs 6034020 and 6034024 verified and preserved five
+private 2019 holdout extracts. The second job repeated the first
+day and checked the other four, including the July preparation
+receipt. Nearest-cell readback of all 17,280 hourly values of
+speed, eastward and northward components agreed exactly. Retain
+the samples under hybrid_wind/holdout_27e992e in the durable root.
+
+On 2 January 2019 the 27e992e cycle 6034004 used 119 reports at
+every hour, taking 412 s on four CPUs. The corresponding serial
+solver 6034069 took 909 s on one CPU node including validation
+and restart. Maximum flux residual was 1.401 × 10⁻¹³ kg m⁻² s⁻¹.
+The 4e72e2b sample 6034071 took 52 s on four CPUs. At f20e2ae,
+6034078 verified the inputs and 6034081 checked the join, published
+via 34d20d2, retried without another copy and verified all 3,456
+extracted values in 46 s on four CPUs. HICAR remained at 0294a983.
+
+At e3dfd87 the driver checks 565 code files against manifest
+`97c4837675d530e8766cd83e2fd08e32e8ad7a3a57e91105c64fdd227f1602d2`.
+Job 6034098 retained and rechecked the opening day's 343-byte
+predictor receipt. Both its comparison and the original array
+comparison passed. Jobs 6034101 and 6034112 added the remaining
+five receipts. The two adjacent receipts agreed without using the
+previous day's scratch. Jobs 6034102 and 6034108 repeated the
+preflight and completed-block checks. The raw shared wind hash
+agreed and mean absolute national speed change across midnight was
+0.337 m/s in both implementations. The 3 January trial uses the
+earlier f20e2ae driver (6034085, 6034086, 6034088) with a separate
+e3dfd87 join and receipt check 6034119. Require terminal success
+before extending this sequence.
+
+At e60eec8, 1–2 January joined exactly to the annual point replay
+and measured vectors. These two days overlap the original quarterly
+sample. Keep their results separate. On 2,084 speed pairs the
+equal-site hourly MAEs were 1.785 hybrid, 1.797 gridded blend
+and 1.695 MLWind. On 912 vectors the corresponding hybrid and
+gridded blend errors were 2.206 and 2.399 m/s. The hybrid detected
+26 of 187 winds above 8 m/s with 105 false alarms. Its nominal
+90% interval covered 79.5% of the speed pairs.
+
+At d4cd13d job 6034115 reconciled 241 distinct pilot hours and
+eight calendar-compatible days. The two earlier station packages
+and final partial day remain outside the release. Ten complete
+days total 4,148,952,105 bytes, equivalent to 3.03 TB over 7,305
+days. Including 2 January gives approximately 1,818 exclusive CPU
+node-hours and 3,228 shared CPU-hours for weather and GP. Keep the
+nine-day baseline above for publication costs. The new finish stage
+includes additional checks and cannot be timed as publication alone.

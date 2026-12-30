@@ -796,3 +796,104 @@ to publish.sbatch to require the receipt and bind it to the product.
 At d4cd13d append each required preparation.json SHA-256 to the
 reconcile command. It checks the preserved receipt against both
 the expected digest and the actual forcing hashes in the NetCDF.
+
+### Monthly direction controls for 2019
+
+Use the 62ca265 snapshot of vector_month.sbatch with the frozen
+2019 plan. Export SAMPLE_SITES as the comma-separated SwissMetNet
+IDs in plan order, inherited through the environment. Run month
+1 first. Check sample.sha256, sample.npz.ready and sources before
+continuing with months 2–12. If the observation CSV already closed
+in a failed task, OBS_JOB selects its array ID. The restart checks
+the sites, month and ready marker, then records the CSV checksum.
+Keep raw reports private.
+
+Run the following at d626002 or later in an empty private folder
+with the annual point replay folder as YEAR. Supply twelve monthly
+folders and the five original daily observation folders in order.
+Use the first day of each quarter and then 31 December. At e60eec8
+the second command accepts the resulting annual station archive and
+the independent four-day and December comparisons.
+
+```sh
+python3 -m hybrid_wind.vector_reference PLAN2019 YEAR \
+    JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC \
+    JAN1_OBS APR1_OBS JUL1_OBS OCT1_OBS DEC31_OBS
+python3 -m hybrid_wind.vector_factors vector_year.npz QUARTER.npz DEC31_PAIRED.npz
+```
+
+The annual reader also accepts 365 distinct sample folders with
+the same monthly vectors folder repeated by UTC interval **start**
+month. The last hour belongs to the preceding day. Use the monthly
+path for the reviewed ten vector exclusions in 2019. The checks
+fail if the set of mismatches changes. Scalar verification still
+uses the original corrected observations.
+
+### Consecutive verification pilots
+
+Use window_plan at e3dfd87 or later, with the current pushed
+coordinator on main. Its build checks the HICAR pin, packages
+the driver and hashes code in all four snapshots. The other three
+snapshots are 27e992e for predictors and the solver, 4e72e2b for
+station extraction and 34d20d2 for private NetCDF publication.
+Deploy the driver directory under `$SCRATCH/icon_hicar/hybrid-REV`
+alongside the other snapshots. REV is the seven-character coordinator
+prefix. The previous day must have a verified private grid and
+predictor receipt. Stage monthly station files by checksum as for
+the original cycle. Use separate empty paths for each build.
+
+```sh
+python3 -m hybrid_wind.window_plan build DRIVER
+python3 -m hybrid_wind.window_plan emit ROOT/hybrid DRIVER YYYY-MM-DD 1 run > pilot.sh
+bash -n pilot.sh
+```
+
+Inspect pilot.sh before submission via `ssh balfrin 'bash -s' < pilot.sh`.
+The script checks pp-short live before each submission and prints the
+job IDs. Use only for bounded tests of one to seven consecutive 2019
+days after the opening control. Each day waits for the preceding
+finish. Check Slurm terminal status and the stage logs. After any
+failure, inspect completed work and resume one day at a time. Replace
+`run` in the command above with the appropriate mode and job IDs.
+
+| Mode and arguments | Work |
+|---|---|
+| preflight CYCLE | Verify weather, posterior, station counts and the preceding predictor overlap |
+| solve CYCLE | Resume from a closed cycle, solve and finish |
+| check CYCLE BLOCK | Also verify grid, target and shared midnight winds, without copying |
+| finish CYCLE BLOCK | Extract stations, publish and verify both private products |
+| retain CYCLE BLOCK HOLDOUT | Reuse a closed station sample, retry publication and retention |
+
+For an existing verified grid without a predictor receipt, use
+`python3 -m hybrid_wind.edges ARCHIVE CYCLE_DIR YYYY-MM-DDT00`
+on a validated CPU allocation with the original closed cycle.
+ARCHIVE is the private pilot_27e992e root. The two hashes include
+the station order, UTC boundary and both overlapping hourly fields.
+They let the next day check its inputs without reading the previous
+scratch file. Fail on absent or conflicting receipts. A receipt
+does not replace the daily NetCDF and its integrity checks.
+
+To retain an existing station extract on the same allocation, run
+`python3 -m hybrid_wind.retain_holdout DURABLE_HYBRID_ROOT HOLDOUT_DIR`.
+This verifies all 3,456 station values against the NetCDF and writes
+a checked copy in holdout_27e992e by year, month and UTC start.
+Keep the previous scratch inputs until the receipts, samples and
+archive reconciliation have passed. Follow the normal job and
+retention audit before any cleanup.
+
+### Ten-minute turning control on development days
+
+At a3380bc use the retained 2020 cycles and daily extracts on
+Balfrin. From a new private folder on pp-short, use the REA-L
+FDB view with the source snapshot on PYTHONPATH. DAY is 20200211
+or 20200715. The command reads the existing average GRIB messages.
+Transfer the verified sample with sources, ready marker and digest.
+Use the paired 2020 score file for the same day.
+
+```sh
+uenv run --view=rea-l-ch1 fdb/5.21:v2 -- python -m hybrid_wind.turning extract "$SCRATCH/icon_hicar" DAY
+test -f sample.npz.ready
+sha256sum sample.npz > sample.partial.sha256
+sha256sum -c sample.partial.sha256 && mv sample.partial.sha256 sample.sha256
+python3 -m hybrid_wind.turning score SAMPLE_DIR PAIRED.npz
+```
