@@ -32,6 +32,12 @@ def increment(pair, target, mix, agl):
     return pair * (1 + scale * at10)[:, None]
 
 
+def average(pair, sine, cosine):
+    # Rotate each endpoint separately. The leading index denotes time.
+    u, v = np.stack([grid_to_earth_wind(*endpoint, sine, cosine) for endpoint in pair], axis=1)
+    return np.stack([np.hypot(u, v).mean(0), u.mean(0), v.mean(0)], axis=-1)
+
+
 def columns(dom, j, i):
     rows = np.ravel_multi_index((j, i), dom.op.target_shape)
     op = replace(
@@ -61,8 +67,7 @@ def columns(dom, j, i):
         return np.array(earth_to_grid_wind(*earth, sine, cosine))
 
     def hourly(pair):
-        u, v = grid_to_earth_wind(*np.moveaxis(pair, 1, 0), sine, cosine)
-        return np.stack([np.hypot(u, v).mean(0), u.mean(0), v.mean(0)], axis=-1)
+        return average(pair, sine, cosine)
 
     return read, hourly
 

@@ -2099,3 +2099,12 @@ def test_stage_changes_distinguish_events_and_false_alarms():
     assert crossings(obs, before, after) == dict(
         hits_lost=1, hits_added=1, false_removed=1, false_added=1
     )
+
+
+def test_stage_rotation_keeps_time_and_sites_separate():
+    from hybrid_wind.stages import average
+
+    pair = np.array([[[1, 0, 0], [0, 3, 2]], [[-1, 0, 0], [0, 3, -2]]])
+    sine = np.array([0, 1, 0])
+    result = average(pair, sine, np.array([1, 0, 1]))
+    np.testing.assert_allclose(result, [[1, 0, 0], [3, 3, 0], [2, 0, 0]])
