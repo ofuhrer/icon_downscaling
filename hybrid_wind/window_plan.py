@@ -1,0 +1,174 @@
+"""Prepare bounded 2019 verification windows locally. Emit Slurm commands for inspection."""
+
+import argparse
+from datetime import datetime
+import hashlib
+import io
+from pathlib import Path
+import re
+import subprocess
+import tarfile
+
+import numpy as np
+
+from .holdout import PLAN, SOURCE
+from .point_year import CALENDAR
+from .produce import HOUR, digest
+from .reconcile import calendar
+from .retain_holdout import HICAR
+
+PINNED = (
+    SOURCE,
+    "4e72e2b26567701a54febc82cfcd4c2c709abbef",
+    "34d20d29cae2fa1ff5940ae0dea9a42ff3de0909",
+)
+PATHS = ["hybrid_wind", "preprocessing", "analysis/wind2020", "scripts/check_slurm_partition.sh"]
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args])
+
+
+def build(dest):
+    head = git("rev-parse", "HEAD").decode().strip()
+    if head != git("rev-parse", "origin/main").decode().strip():
+        raise ValueError("publish the coordinator first")
+    dest.mkdir(mode=0o700)
+    checks = []
+    for rev in (*PINNED, head):
+        if git("rev-parse", rev + ":HICAR").decode().strip() != HICAR:
+            raise ValueError("wrong HICAR revision")
+        with tarfile.open(fileobj=io.BytesIO(git("archive", rev, *PATHS))) as f:
+            for item in f:
+                if item.isfile() and item.name.endswith((".py", ".sbatch", ".sh")):
+                    sha = hashlib.sha256(f.extractfile(item).read()).hexdigest()
+                    checks.append(f"{sha}  hybrid-{rev[:7]}/{item.name}\n")
+            if rev == head:
+                f.extractall(dest, filter="data")
+    manifest = dest / "window.sha256"
+    manifest.write_text("".join(sorted(checks)))
+    print(head, digest(manifest), len(checks))
+
+
+def request(root, start, n):
+    if not 1 <= n <= 7 or not datetime(2019, 1, 2) <= start <= datetime(2020, 1, 1) - 24 * n * HOUR:
+        raise ValueError("expected a pilot of one to seven days after the opening 2019 control")
+    months = root / "calendar-0494f83/months"
+    plan = root / "quality-reserved-747e56d/plan-2019.npz"
+    schedule = months / "days.jsonl"
+    if digest(plan) != PLAN or digest(schedule) != CALENDAR:
+        raise ValueError("unexpected plan")
+    days = {r["begin"]: r for r in calendar(schedule)}
+    with np.load(plan) as p:
+        ids = p["ids"]
+        context = p["context"]
+    result = []
+    for i in range(n):
+        day = start + 24 * i * HOUR
+        name = day.isoformat(timespec="hours")
+        row = days[name]
+        path = months / row["stations"]
+        sha = row["stations_sha"]
+        if digest(path) != sha or not path.with_suffix(".npz.ready").is_file():
+            raise ValueError("unverified station data")
+        with np.load(path) as a:
+            np.testing.assert_array_equal(context, a["ids"])
+            if set(ids) & set(context) or not set(ids) <= set(a["excluded"]):
+                raise ValueError("invalid exclusion")
+            ends = np.datetime64(day, "h") + np.arange(1, 25)
+            ix = np.searchsorted(a["ending_utc"], ends)
+            np.testing.assert_array_equal(a["ending_utc"][ix], ends)
+            counts = np.isfinite(a["y"][ix]).sum(1)
+            if (min(counts), max(counts)) != (row["min_reports"], row["max_reports"]):
+                raise ValueError("wrong calendar support")
+        result.append((name, sha, ",".join(map(str, counts))))
+    return ",".join(ids), result
+
+
+def commands(rev, sha, sites, rows, mode, jobs):
+    required = {"run": 0, "preflight": 1, "solve": 1, "check": 2, "finish": 2, "retain": 3}
+    if mode not in required or len(jobs) != required[mode] or any(j <= 0 for j in jobs):
+        raise ValueError("wrong predecessor jobs for stage")
+    if not 1 <= len(rows) <= (7 if mode == "run" else 1):
+        raise ValueError("resume one day at a time")
+    if (
+        not re.fullmatch("[a-f0-9]{40}", rev)
+        or not re.fullmatch("[a-f0-9]{64}", sha)
+        or not re.fullmatch("[A-Z0-9,]+", sites)
+    ):
+        raise ValueError("invalid runtime selection")
+    lines = [
+        "set -eo pipefail",
+        "[ ! -f /etc/profile.d/modules.sh ] || . /etc/profile.d/modules.sh",
+        'module use "${USER_ENV_ROOT:-/mch-environment/v8}/modules"',
+        f'export REPO_ROOT="$SCRATCH/icon_hicar/hybrid-{rev[:7]}" WINDOW_SHA={sha}',
+        f"export TEST_SITES={sites}",
+        'cd "$REPO_ROOT"',
+        "unset CYCLE_JOB BLOCK_JOB HOLDOUT_JOB",
+        "submit_wind_stage() {",
+        "    export STAGE=$1; shift",
+        "    bash scripts/check_slurm_partition.sh pp-short >/dev/null",
+        '    id=$(sbatch -p pp-short --parsable --kill-on-invalid-dep=yes --job-name="w-$STAGE" -o "$REPO_ROOT/window-%j.log" "$@" hybrid_wind/window.sbatch)',
+        "    [[ $id =~ ^[0-9]+$ ]]",
+        '    echo "$BEGIN $STAGE $id"',
+        "}",
+    ]
+    for key, job in zip(("CYCLE_JOB", "BLOCK_JOB", "HOLDOUT_JOB"), jobs):
+        lines.append(f"export {key}={job}")
+    for day, stations, _ in rows:
+        stamp = datetime.fromisoformat(day).strftime("%Y/%m/%Y%m%dT%H-24h.nc")
+        lines.append(f'test -f "$SCRATCH/icon_hicar/hybrid-27e992e/{stations}.npz.ready"')
+        if mode in ("run", "solve"):
+            lines.append(
+                "test ! -e /store_new/mch/msopr/olifu/icon_downscaling/hybrid_wind/pilot_27e992e/"
+                + stamp
+            )
+    for index, (day, stations, counts) in enumerate(rows):
+        lines.append(f"export BEGIN={day} STATIONS_SHA={stations} EXPECTED_COUNTS={counts}")
+        if mode == "run":
+            lines.append("unset CYCLE_JOB BLOCK_JOB HOLDOUT_JOB")
+            lines.append(
+                "submit_wind_stage weather" + (" --dependency=afterok:$id" if index else "")
+            )
+            lines.append("export CYCLE_JOB=$id")
+        if mode in ("run", "solve"):
+            lines.append(
+                "submit_wind_stage solve --exclusive --mem=0 --cpus-per-task=8"
+                + (" --dependency=afterok:$CYCLE_JOB" if mode == "run" else "")
+            )
+            lines.append("export BLOCK_JOB=$id")
+        if mode in ("preflight", "check"):
+            lines.append("submit_wind_stage " + mode)
+        else:
+            lines.append(
+                "submit_wind_stage finish"
+                + (" --dependency=afterok:$BLOCK_JOB" if mode in ("run", "solve") else "")
+            )
+    return "\n".join(lines)
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description=__doc__)
+    sub = p.add_subparsers(dest="op", required=True)
+    sub.add_parser("build").add_argument("dest", type=Path)
+    emit = sub.add_parser("emit")
+    emit.add_argument("root", type=Path)
+    emit.add_argument("driver", type=Path)
+    emit.add_argument("start", type=lambda s: datetime.strptime(s, "%Y-%m-%d"))
+    emit.add_argument("days", type=int)
+    emit.add_argument("mode")
+    emit.add_argument("jobs", nargs="*", type=int)
+    a = p.parse_args()
+    if a.op == "build":
+        build(a.dest)
+    else:
+        manifest = a.driver / "window.sha256"
+        hashes = {
+            name: sha for sha, name in (line.split() for line in manifest.read_text().splitlines())
+        }
+        rev = git("rev-parse", "HEAD").decode().strip()
+        if hashes.get("hybrid-" + rev[:7] + "/hybrid_wind/window.sbatch") != digest(
+            a.driver / "hybrid_wind/window.sbatch"
+        ):
+            raise ValueError("wrong driver revision")
+        print(commands(rev, digest(manifest), *request(a.root, a.start, a.days), a.mode, a.jobs))

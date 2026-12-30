@@ -1628,3 +1628,45 @@ def test_readback_rechecks_each_hour_and_both_components(tmp_path):
     sample["hybrid_v"][-1, -1] += 1
     with pytest.raises(AssertionError):
         readback(path, sample)
+
+
+def test_window_requires_shared_wind_and_adjacent_days():
+    from datetime import datetime
+    from hybrid_wind.window import common, SOURCE, HICAR, START, HOUR
+
+    day = datetime(2019, 1, 2)
+    i = (day - START) // HOUR + 1
+    identity = (SOURCE, HICAR, "grid", "method")
+    inputs = ["grid", *(str(i) for i in range(25)), "target", "a", "b", "c"]
+    a = dict(first_hour=i - 24, hours=24, inputs=inputs, kind="historical_mlwind", forcing="direct")
+    b = dict(a, first_hour=i, inputs=inputs.copy())
+    b["inputs"][1] = a["inputs"][25]
+    common((a, identity), (b, identity), day)
+    for bad in (dict(b, first_hour=i + 1), dict(b, inputs=inputs), dict(b, kind="diagnostic_only")):
+        with pytest.raises(ValueError, match="incompatible"):
+            common((a, identity), (bad, identity), day)
+
+
+def test_window_emits_bounded_dependencies_and_recovery(tmp_path):
+    from hybrid_wind.window_plan import commands
+    import subprocess
+
+    setup = ("a" * 40, "b" * 64, "A,B")
+    row = ("2019-01-02T00", "c" * 64, "1,1")
+    lines = commands(*setup, [row, ("2019-01-03T00", *row[1:])], "run", [])
+    subprocess.run(["bash", "-n"], input=lines, text=True, check=True)
+    assert lines.count("--dependency=afterok:") == 5
+    assert lines.count("--exclusive") == 2
+    assert lines.count("submit_wind_stage weather") == 2
+    assert lines.count("submit_wind_stage finish") == 2
+    assert "check_slurm_partition.sh pp-short" in lines
+    assert "sbatch -p pp-short" in lines
+    for mode, jobs in [("solve", [4]), ("finish", [4, 5]), ("retain", [4, 5, 6])]:
+        code = commands(*setup, [row], mode, jobs)
+        assert "submit_wind_stage weather" not in code
+        assert ("submit_wind_stage solve" in code) == (mode == "solve")
+        assert "export CYCLE_JOB=4" in code
+    with pytest.raises(ValueError):
+        commands(*setup, [row] * 8, "run", [])
+    with pytest.raises(ValueError):
+        commands(*setup, [row], "finish", [])
