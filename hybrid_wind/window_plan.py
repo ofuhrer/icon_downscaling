@@ -148,9 +148,9 @@ def commands(rev, sha, sites, rows, mode, jobs, *, anchor="previous", shared=Fal
         stamp = datetime.fromisoformat(day).strftime("%Y/%m/%Y%m%dT%H-24h.nc")
         lines.append(f'test -f "$SCRATCH/icon_hicar/hybrid-27e992e/{stations}.npz.ready"')
         if mode in ("run", "solve", "weather"):
-            lines.append(
-                f"test ! -e /store_new/mch/msopr/olifu/icon_downscaling/hybrid_wind/{dest}/" + stamp
-            )
+            target = Path("/store_new/mch/msopr/olifu/icon_downscaling/hybrid_wind") / dest / stamp
+            for ext in (".nc", ".nc.ready", ".json", ".edges.json", ".edges.json.ready"):
+                lines.append("test ! -e " + str(target.with_suffix(ext)))
     for index, (day, stations, counts) in enumerate(rows):
         lines.append(f"export BEGIN={day} STATIONS_SHA={stations} EXPECTED_COUNTS={counts}")
         if mode in ("run", "weather"):

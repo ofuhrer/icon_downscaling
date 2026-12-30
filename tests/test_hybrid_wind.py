@@ -2034,6 +2034,10 @@ def test_historical_windows_keep_a_separate_destination_and_calendar(tmp_path):
     assert "WIND_STREAM=historical" in script and "TEST_SITES=NONE" in script
     assert "/calendar_pilot_27e992e/2005/01/20050101T00-24h.nc" in script
     assert "/pilot_27e992e/" not in script
+    assert "20050101T00-24h.edges.json.ready" in script
+    assert "20050101T00-24h.nc.ready" in script
+    assert "20050101T00-24h.json" in script
+    assert "test ! -e" not in commands(*setup, "finish", [1, 2])
     with pytest.raises(ValueError):
         commands(*setup, "retain", [1, 2, 3])
     with pytest.raises(ValueError):
@@ -2171,3 +2175,36 @@ def test_rescaling_matches_direct_two_endpoint_update_including_calm_and_turning
         np.testing.assert_allclose(rescale(initial, adjusted, f), expected, rtol=0, atol=1e-12)
     with pytest.raises(ValueError):
         rescale(initial, adjusted, 1.001)
+
+
+def test_historical_restart_rejects_orphans_and_checks_joins(tmp_path, monkeypatch):
+    from hybrid_wind import restart_check as r
+
+    a = r.START
+    b, d = a + 24 * r.HOUR, a + 72 * r.HOUR
+    assert r.check_layout(tmp_path, set()) == 0
+    predictors = {
+        a: {"opening": "x", "closing": "h"},
+        b: {"opening": "h", "closing": "y"},
+        d: {"opening": "z", "closing": "w"},
+    }
+    monkeypatch.setattr(r, "read", lambda path, day: predictors[day])
+    for day in (a, b, d):
+        p = r.product(tmp_path, day)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        for ext in [".nc", ".nc.ready", ".json", ".edges.json", ".edges.json.ready", ".lock"]:
+            p.with_suffix(ext).touch()
+    assert r.check_layout(tmp_path, {a, b, d}) == 1
+    predictors[b]["opening"] = "wrong"
+    with pytest.raises(ValueError, match="midnight"):
+        r.check_layout(tmp_path, {a, b, d})
+    with pytest.raises(ValueError, match="unexpected"):
+        r.check_layout(tmp_path, {a, b})
+    p.with_suffix(".edges.json.ready").unlink()
+    with pytest.raises(ValueError, match="partial"):
+        r.check_layout(tmp_path, {a, b, d})
+    path = tmp_path / "interrupted"
+    path.mkdir()
+    (path / ".transfer-incomplete").touch()
+    with pytest.raises(ValueError, match="unexpected"):
+        r.check_layout(path, set())
