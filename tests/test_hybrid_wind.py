@@ -2019,3 +2019,32 @@ def test_historical_windows_keep_a_separate_destination_and_calendar(tmp_path):
     ]:
         with pytest.raises(ValueError):
             request(tmp_path, day, count, historical=True)
+
+
+def test_station_operators_interpolate_linear_fields_and_only_search_inner_grid():
+    from hybrid_wind.neighbourhood import cells, weights, CENTRE
+
+    grid = np.arange(8) * 250
+    e, n = np.array([805, 770]), np.array([643, 780])
+    j, i = cells(grid, grid, e, n)
+    x, y = grid[i], grid[j]
+    tpi = np.full_like(x, 50)
+    tpi[:, 0] = 100
+    tpi[:, 6] = 99
+    w = weights(x, y, e, n, tpi, np.array([100, 50]))
+    np.testing.assert_array_equal(w["nearest"].argmax(1), [CENTRE, CENTRE])
+    np.testing.assert_array_equal(w["terrain"].argmax(1), [6, CENTRE])
+    np.testing.assert_allclose(np.sum((x + 2 * y) * w["bilinear"], axis=1), e + 2 * n)
+    with pytest.raises(ValueError):
+        cells(grid, grid, e * 0, n)
+
+
+def test_neighbourhood_counts_strict_exceedances_and_matches_mean_hours():
+    from hybrid_wind.neighbourhood import bounds
+
+    y = np.array([[10, np.nan], [6, 8]])
+    wind = np.array([[[8, 7], [8, 100]], [[6, 7], [9, 10]]])
+    result = bounds(y, wind)
+    assert result["pairs"] == 3 and result["unresolved"] == result["strong"] == 1
+    assert result["mean_high"] == result["mean_low"] == 1
+    assert result["below"] == result["above"] == 1
