@@ -82,12 +82,23 @@ verification. In a matched 2020 storm replay the mean absolute GP speed
 difference from using rebuilt predictors was 0.00016 m/s. It reached
 0.446 m/s locally where the terrain exposure sector changed.
 
-At f259134 expanding the 76-site network at the 2010 boundary to all
-archived context sites shifted station-week means by −0.230 to +0.343 m/s
-in four seasonal samples. Test a consistent conditioning policy over
-full years before interpreting trends. Thinning the 2020 network to 25
-sites changed five annual means by over 0.2 m/s. Test daylight predictors,
-lag handling across cycles and restart on consecutive historical blocks.
+At 62dbb3a the historical GP ran on Balfrin CPUs using reporting sites
+only in both posterior solves. Compared with the original implementation
+on identical finite observations the first two national maps agreed within
+0.000012 m/s. The 24-hour 2020 station predictor test covered daylight
+and midnight. Job 6033414 rebuilt four national GP maps across midnight
+on 1–2 January 2005 in 110 s on four threads. Jobs 6033420 and 6033421
+each took 149 s on one exclusive CPU node. Both verified restart and
+the joint audit at c1d3ad2 confirmed the shared endpoint. Test independent
+daily predictor windows, interrupted recovery and sustained throughput.
+
+In the four seasonal 2010 samples expanding the 76-site network changed
+station-week means by −0.294 to +0.332 m/s with reporting-only covariance.
+Test consistent conditioning over full years before interpreting trends.
+The nominal GP 90% interval covered 89.75% averaged across 48 sites in
+2020 but 85.17% at 12 high sites. Shifting it to the hybrid speed covered
+only 5 of 12 high sites in the February storm at 723d3d3. Calibrate hybrid
+residuals separately before publishing uncertainty.
 
 At 19851ae a separate 10 km context exclusion around all 48 target sites
 increased annual GP hourly MAE by 0.024 m/s. Reserve 2019 for independent

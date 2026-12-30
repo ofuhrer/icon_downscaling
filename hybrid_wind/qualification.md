@@ -718,3 +718,131 @@ path only. There was no matched HICAR run on this date.
 | GP with historical inputs | 1.546 | +1.433 |
 | 75% GP + 25% REA-L | 1.467 | +1.336 |
 | Hybrid | 1.334 | +1.169 |
+
+## Historical cycles and CPU inference
+
+### Daylight and cycle changes
+
+At a98c05c, pp-short jobs 6033393 and 6033402 retrieved two and 24
+intervals respectively, both ending at 00 UTC on 12 February 2020.
+The shorter job ran for 25 s and the full day for 73 s on four CPU threads.
+The weather inputs use the original cycle through its final ten-minute
+wind average. At midnight, instantaneous fields and quantities accumulated
+since initialization use the new 00 UTC cycle. Daily windows include
+adjacent hourly averages for the two shifted predictors. The weather
+regime is held from the latest three-hour record. The first 2005 interval
+retains the flagged lag replacement.
+
+The 24-hour comparison at 62dbb3a spans 504 station-hours of weather
+predictors. Absolute differences from the archived hourly 10 m wind-speed
+predictor averaged 0.000298 m/s and peaked at 0.00164 m/s. Previous and
+next hour speed differences stayed below 0.00165 m/s. Time predictors,
+seven regime variables and directional exposure agreed exactly. Maximum
+solar flux and sunshine duration differences were 0.00591 W/m² and 1.806 s.
+Replacing only the 21 conditioning sites' weather inputs changed expected
+GP speeds at the 83 test locations by at most 0.000443 m/s across the day.
+This test holds the target predictors fixed and does not compare every
+daylight grid cell.
+
+### Missing observations in the posterior
+
+The frozen GPyTorch 1.15.1 exact prediction path masks missing observations
+in its mean solve. Its variance solve uses all supplied station locations
+and evaluates the transformed training noise at a zero latent mean.
+At 313f064 an initial single covariance solve per hour reproduced latent
+means but missed expected speed by up to 0.198 m/s over six 2020 test hours.
+At be2fa5e separately reproducing both solves with NumPy and SciPy reduced
+the maximum difference to 0.000048 m/s over 498 test predictions. The CPU
+implementation retains the original 40-point integration and model weights.
+
+The **observed** option removes missing sites from both solves, keeping the
+same noise convention. It equals running the original implementation on
+only the reporting sites. This matters for a common archive of 77 candidates
+when few have data. In the national opening comparison at 340011d against
+the original GP restricted to the same 20 and 21 reports, maximum speed
+differences were below 0.000012 m/s. Removing one non-reporting location
+in hour one changed individual cell expectations by up to 0.1435 m/s.
+Hour two had all 21 reports and no policy effect.
+
+Repeating the four 2010 weeks with the observed option at 340011d gave
+a network sensitivity of 0.0955 m/s mean absolute change and 3.475 m/s
+maximum, with station-week mean changes between −0.294 and +0.332 m/s.
+The earlier 0.0892 m/s result uses the original missing-value handling.
+This strengthens the case for testing a consistent conditioning policy.
+
+### Predictive coverage
+
+At 340011d and c1d3ad2, the GP speed intervals use the 5th and 95th
+percentiles of the noisy transformed Gaussian, inverted to wind speed.
+They apply to a station measurement. They do not include uncertainty
+from remapping, the 3D projection, annual averaging or network changes.
+The 24-hour pilot matched the corresponding annual subset. All 403,919
+available reports came from the 48 Swiss 2020 development stations.
+Intervals on equal-site coverage use 2,000 seven-day circular time-block
+resamples with sites kept together and fixed.
+
+| Observed option | Reports | Pooled coverage | Mean width in m/s | Equal-site coverage | 95% temporal interval |
+|---|---:|---:|---:|---:|---:|
+| All 48 | 403,919 | 90.25% | 5.21 | 89.75% | 89.15–90.29% |
+| TPI above 50 m, 12 sites | 101,685 | 85.23% | 5.66 | 85.17% | 83.71–86.61% |
+| TPI below −50 m, 13 sites | 111,365 | 88.88% | 5.16 | 88.62% | 87.97–89.23% |
+
+At SLFKE2 only 48.6% of 8,509 reports fell within the nominal 90% interval.
+All misses were below the lower bound. At COV coverage was 67.2% and
+32.8% of reports exceeded the upper bound. A uniform adjustment across
+sites would miss the opposing local biases. Equal-site hourly MAE was
+1.2044 m/s, worse by 0.00119 m/s (paired temporal interval +0.00112 to
++0.00127) relative to the original replay. The MAE of annual means on
+matched hours was 0.7447 m/s. The pooled CSI above 8 m/s was 0.2294.
+
+At 723d3d3 the native 250 m GP predictions matched the existing 2020
+development maps within 0.001 m/s at all sampled cells. Transfer the
+distance from expected speed to each GP interval bound to the hybrid
+speed, clipping the lower endpoint at zero. A second trial multiplies
+each distance by 0.75. The interval score is width plus 20 times the
+distance of an observation outside the bounds, in m/s. Lower is better.
+
+| Hour | GP coverage | Shifted coverage | Scaled coverage | Score GP / shifted / scaled |
+|---|---:|---:|---:|---:|
+| January 313 | 42/48 | 43/48 | 37/48 | 7.05 / 7.23 / 8.08 |
+| February 986 | 36/48 | 36/48 | 30/48 | 21.54 / 20.49 / 24.25 |
+| July 4718 | 42/48 | 41/48 | 40/48 | 6.68 / 6.25 / 6.72 |
+
+Both transfers covered only five of 12 high sites during the storm.
+Do not publish these as calibrated hybrid intervals. The three hours
+cannot establish long-term calibration. A next test should estimate
+conditional residuals on development data and reserve whole locations
+and time blocks for assessing transfer.
+
+### Adjacent national blocks with reconstructed GP maps
+
+At 62dbb3a with HICAR pin 0294a983 the private 48-hour input package
+started at 00 UTC on 1 January 2005. No test IDs entered conditioning.
+The participating network used the dated screen at 9c923dd. Pilot job
+6033408 retrieved the weather, rebuilt 43 predictors before directional
+exposure and static terrain, and inferred the first two national GP maps
+in 77 s total on four CPU threads. The inference loops took 7.94 and
+8.25 s. Job 6033411 passed the two-hour CHA block test in 61 s.
+
+Job 6033414 ran the same historical input path from 22 UTC to 02 UTC
+across 1–2 January 2005. Each hour had 21 positive station reports.
+The four-thread job took 110 s, including GP loops of 7.75, 7.74, 7.76
+and 29.13 s. The cause of the slow final loop is unknown. Jobs 6033420
+and 6033421 each used one exclusive pp-short CPU node and eight requested
+threads for two intervals, reusing geometry 6033247. Each allocation lasted
+149 s. The publication drivers took 96.65 and 98.67 s and repeated
+verification took 1.10 and 1.20 s respectively. The two solver blocks cost
+0.0828 CPU node-hours in total, plus the four-thread preparation allocation.
+No GPU was used. These short runs include cold starts. They do not establish
+the cost of sustained daily input generation or archive transfers.
+
+After transfer, chain.py at c1d3ad2 verified all four intervals, including
+the identical midnight U/V/W endpoint digest and bitwise agreement of
+the targets with their GP slices. Both selected station counts and LV95
+coordinates agreed. There were no overlaps, missing or lag-filled hours.
+The mean absolute speed changes between successive fields were 0.266,
+0.290 and 0.279 m/s. The middle pair spans the block join. Speeds ranged
+from 0.032 to 19.248 m/s, satisfied the hourly vector constraint and had
+a maximum mass residual below 8.0 × 10⁻¹⁴ kg m⁻² s⁻¹. The two blocks
+share one GP generation job. A separate test must recover from an interrupted
+predictor build and verify independent daily GP windows including halos.

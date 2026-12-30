@@ -321,3 +321,58 @@ the 2020 grid.npz from hour 986, both lv95.npz files from jobs 6033245 and
 For the seasonal extension at f259134 set SEASONAL=1 in transition.sbatch.
 Run the same command with the new WEEK file and 672 in a fresh directory.
 Check that the first 168 predictions at every site reproduce the pilot.
+
+### Historical reconstruction on Balfrin
+
+Use the frozen GP environment for the export and original implementation
+checks. The cluster inference code needs NumPy and SciPy, with the existing
+Balfrin netCDF4 and Blosc readers for the static inputs. Keep model weights,
+station packages and output under the private project roots. Use absolute
+paths for the local ROOT, MASK and MODEL.
+
+1. At be2fa5e run `python3 -m hybrid_wind.portable ROOT/sek2020` in an
+   empty directory with the approved model artifacts and obsweatherscale
+   on PYTHONPATH. The export writes frozen.npz (MODEL) and compares the
+   mean, standard deviation and expected speed with the original posterior.
+2. At 62dbb3a run
+   `python3 -m hybrid_wind.history pack ROOT MASK 2005-01-01T00 48`
+   with the screened early-mask.npz. This creates stations.npz containing
+   only the specified UTC hours. The package can span up to 744 intervals
+   inside the pre-2010 inventory. Copy this and MODEL to the pushed snapshot
+   on Balfrin. Validate both checksums, atomically rename each to SHA.npz,
+   then place the corresponding SHA.npz.ready marker. Set STATIONS_SHA and
+   FROZEN_SHA to the respective lowercase hexadecimal checksums.
+3. Submit cycle.sbatch with the two digests, BEGIN and INTERVALS (1–24).
+   The tested pairs were 2005-01-01T00 with 2 and 2005-01-01T22 with 4.
+   Set AREA=swiss, check pp-short live and use the standard provenance
+   variables for all submissions. This step uses four CPU threads and
+   publishes data/cycle-JOB/posterior.npz and posterior.sha256. It uses
+   the previously validated static grid from 6033154. The selected
+   covariance policy uses reporting stations only.
+4. Submit block.sbatch with HISTORY_JOB set to this cycle job number.
+   Leave HELDOUT_SHA and HISTORICAL_SHA unset. Use the CHA static grid
+   and short test first. For the Swiss domain use STATIC_JOB=6033247,
+   AREA=swiss, --exclusive --mem=0 --cpus-per-task=8. Each solver block
+   must be a contiguous subset of the posterior hours. For the four-hour
+   example use 2005-01-01T22 and 2005-01-02T00 with INTERVALS=2 each.
+   Verify both jobs and their checksum markers before reading the pair.
+5. For the opening-hour GPyTorch check use history_check at 340011d with
+   ROOT and the transferred posterior directory. For adjacent blocks copy
+   each private target.npz and result/*.nc{,.ready} into a separate
+   BLOCKS/JOB directory, preserving the result subdirectory. Run at c1d3ad2
+   `python3 -m hybrid_wind.chain POSTERIOR BLOCKS 2005-01-01T22 4` with
+   the posterior.npz and adjacent posterior.sha256. The check requires
+   a common endpoint and exact matching target slices.
+
+For an independent weather-input replay, leave both SHA variables unset
+in cycle.sbatch. This uses the 21-site weights from 6033298. Run at 62dbb3a
+`python3 -m hybrid_wind.cycle_check ROOT/sek2020 SAMPLE MODEL` with its
+sample.npz. Jobs 6033393 and 6033402 at a98c05c predated automatic sampling.
+The sample for the latter was extracted with `hybrid_wind.history sample`.
+
+In a private local directory run `python3 -m hybrid_wind.variance ROOT MODEL MODE`
+at 340011d for pilot, seasonal and year in that order. The seasonal branch
+uses the 2010 network replays. The other two use 2020. At c1d3ad2 run
+`python3 -m hybrid_wind.uncertainty ROOT/sek2020 MODEL year.npz pilot.npz`.
+At 723d3d3 run `python3 -m hybrid_wind.interval_transfer ROOT MODEL` on the
+three 2020 native cases. The resulting intervals are research diagnostics.
