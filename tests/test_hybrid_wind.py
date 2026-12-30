@@ -560,3 +560,25 @@ def test_missing_direction_preserves_only_complete_scalar():
     np.testing.assert_allclose(sample(samples, t[-1]), [0.1, np.nan, np.nan])
     with pytest.raises(ValueError):
         sample(samples.iloc[:-1], t[-1])
+
+
+def test_national_sampling_uses_cell_and_parent():
+    from hybrid_wind.daily_product import indices
+
+    p = dict(
+        x=np.arange(2474125, 2844000, 250), y=np.arange(1059125, 1324000, 250), context=["train"]
+    )
+    c = dict(
+        excluded=["test"],
+        ids=["test"],
+        e=np.array([[2474999], [2475001]]),
+        n=np.array([[1059999], [1060001]]),
+    )
+    j, i = indices(p, c)
+    for axis in (j, i):
+        np.testing.assert_array_equal(axis, [[3], [4]])
+        np.testing.assert_array_equal(axis // 4, [[0], [1]])
+    with pytest.raises(ValueError, match="split"):
+        indices(dict(p, context=["test"]), c)
+    with pytest.raises(ValueError, match="off grid"):
+        indices(p, dict(c, e=c["e"] - 10000))
