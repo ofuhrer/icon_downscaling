@@ -13,6 +13,19 @@ from .replay import save
 END = pd.date_range("2005-01-01 01:00", periods=48, freq="h")
 
 
+def sample(rows, end):
+    if not rows.dkl010z0.isna().any():
+        return observed(rows, end)
+    if not (
+        rows.time.tolist() == pd.date_range(end=end, periods=6, freq="10min").tolist()
+        and rows.meas_site.nunique() == 1
+        and rows.dq.ge(4).all()
+        and rows.fkl010z0.between(0, 100).all()
+    ):
+        raise ValueError("missing speed or duplicate time")
+    return np.array([rows.fkl010z0.mean(), np.nan, np.nan])
+
+
 def observations(root, short, full):
     m = pd.read_csv(root / "hybrid/installations.csv")
     y = pd.read_csv(next((root / "hybrid").glob("smn_corrected*010h0*.csv")), nrows=49).iloc[1:]
@@ -42,7 +55,9 @@ def observations(root, short, full):
         (path,) = folder.glob("*.csv")
         if (folder / "samples.sha256").read_text().split() != [digest(path), path.name]:
             raise ValueError("bad sample digest")
-        a = pd.read_csv(path, sep=";").rename(columns={"station": "meas_site"})
+        a = pd.read_csv(path, sep=";", dtype={"dkl010z0": float, "dq.1": float}).rename(
+            columns={"station": "meas_site"}
+        )
         a["time"] = pd.to_datetime(a.termin.astype(str), format="%Y%m%d%H%M%S")
         pair.append(a.sort_values(["nat_abbr", "time"]).reset_index(drop=True))
     pilot, data = pair
@@ -63,7 +78,7 @@ def observations(root, short, full):
     for j, key in enumerate(ids):
         station = data[data.nat_abbr == key]
         for h, end in enumerate(END):
-            ar[h, j] = observed(station[station.time.dt.ceil("h") == end], end)
+            ar[h, j] = sample(station[station.time.dt.ceil("h") == end], end)
         d = ar[:, j, 0] - hourly[:, j]
         print(
             key,
@@ -122,18 +137,24 @@ def scores(observations, path):
                         "bias",
                         np.round(errs.mean((1, 2)), 4),
                     )
+                common = np.hypot(u, v) > 1e-6
+                for label in ["rea", "hybrid"]:
+                    if label in a:
+                        common &= np.hypot(a[label + "_u"][:, k], a[label + "_v"][:, k]) > 1e-6
                 for label in ["rea", "hybrid"]:
                     if label not in a:
                         continue
                     x, y = (a[label + "_" + c][:, k] for c in "uv")
-                    print(name, label, "mean vector error", np.hypot(x - u, y - v)[:, mask].mean())
+                    distance = np.hypot(x - u, y - v)[:, mask]
+                    print(
+                        name,
+                        label,
+                        "mean vector error",
+                        np.isfinite(distance).sum(),
+                        np.nanmean(distance),
+                    )
                     for threshold in (1, 2.5):
-                        use = (
-                            mask[None, :]
-                            & (speed >= threshold)
-                            & (np.hypot(u, v) > 1e-6)
-                            & (np.hypot(x, y) > 1e-6)
-                        )
+                        use = mask[None, :] & (speed >= threshold) & common
                         if use.any():
                             print(
                                 "angle",

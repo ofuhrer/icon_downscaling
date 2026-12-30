@@ -546,3 +546,17 @@ def test_match_network_hours_excludes_interval_start_leap_day():
     assert t[second[-1]] == np.datetime64("2021-01-01T00")
     assert t[second[59 * 24 - 1]] == np.datetime64("2020-02-29T00")
     assert t[second[59 * 24]] == np.datetime64("2020-03-01T01")
+
+
+def test_missing_direction_preserves_only_complete_scalar():
+    import pandas as pd
+    from hybrid_wind.opening import sample
+
+    t = pd.date_range("2005-01-01 00:10", periods=6, freq="10min")
+    samples = pd.DataFrame(
+        dict(time=t, meas_site=1, dq=4, fkl010z0=0.1, dkl010z0=[np.nan] + [100] * 5)
+    )
+    samples["dq.1"] = 4
+    np.testing.assert_allclose(sample(samples, t[-1]), [0.1, np.nan, np.nan])
+    with pytest.raises(ValueError):
+        sample(samples.iloc[:-1], t[-1])
