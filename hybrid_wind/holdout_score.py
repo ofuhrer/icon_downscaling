@@ -14,7 +14,7 @@ from .produce import digest
 from .replay import save
 from .score_directions import angle_error
 from .vector_control import controls
-from .vector_reference import month_data
+from .vector_reference import conflicts, month_data
 
 
 def match(plan, sample):
@@ -56,6 +56,10 @@ def assemble(root, plan, folder, vectors):
             np.testing.assert_array_equal(wind["ending_utc"][hours], s["ending_utc"])
             measurements = wind["measured"][hours]
             np.testing.assert_array_equal(wind["speed"][hours], s["station_rea"][:, smn])
+            bad = conflicts(
+                s["ids"][smn], s["ending_utc"], good[:, smn], measurements, s["obs"][:, smn]
+            )
+            measurements[bad] = np.nan
         else:
             measurements = reported(vectors, s["ids"][smn], ends)
             obs_sha = digest(vectors / ends[-1].strftime("%Y%m%dT%H.csv"))

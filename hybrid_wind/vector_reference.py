@@ -21,6 +21,35 @@ HICAR = "0294a983bcd7077d8f5ca605cce19d2755deed83"
 POINT = "f8ef4244be5a5c1f11072c655e071361bde944b4c27ca693a4582343253cd869"
 
 
+def conflicts(ids, ends, eligible, measured, corrected):
+    """Keep the hourly speed, quarantine only reviewed disagreements in the vector sample."""
+    if np.any(eligible & ~np.isfinite(corrected)):
+        raise ValueError("missing eligible speed")
+    bad = eligible & (abs(measured[:, :, 0] - corrected) > 0.051)
+    # Closing times in UTC. Recheck the mask if either observation archive changes.
+    expected = np.zeros_like(bad)
+    reviewed = {
+        "GRE": [
+            "02-03T21",
+            "03-25T00",
+            "03-27T00",
+            "04-18T00",
+            "04-23T00",
+            "04-24T00",
+            "05-04T00",
+            "05-10T00",
+            "06-05T00",
+            "06-14T00",
+        ]
+    }
+    for site, stamps in reviewed.items():
+        times = np.array(["2019-" + s for s in stamps], dtype="datetime64[h]")
+        expected |= np.isin(ends, times)[:, None] & (ids == site)
+    if not np.array_equal(bad, expected):
+        raise ValueError("unreviewed change to vector discrepancies")
+    return bad
+
+
 def month_data(folder, month, ids):
     src = (folder / "sources").read_text().splitlines()
     if src[:4] != [COORD, HICAR, str(month), ",".join(ids)]:
@@ -104,8 +133,10 @@ def read_year(plan, points, months, pilots):
         np.nanmax(diff),
         (diff > 0.051).sum(),
     )
-    if np.any(ok & ~np.isfinite(data["obs"])) or np.nanmax(diff) > 0.051:
-        raise ValueError("corrected hourly values disagree with the wind measurements")
+    bad = conflicts(ids, ends, ok, measured, data["obs"])
+    data["conflict"] = bad
+    data["excluded_vectors"] = measured[bad]
+    measured[bad] = np.nan
     return data
 
 
@@ -135,6 +166,9 @@ def evaluate(d):
             raise ValueError("invalid point speed")
         a, b = u * (m / speed), v * (m / speed)
         loss = np.hypot(a - x, b - y)
+        extra = d["excluded_vectors"]
+        bad = d["conflict"]
+        restored = np.hypot(a[bad] - extra[:, 1], b[bad] - extra[:, 2])
         losses[k] = loss
         for name, sites in groups.items():
             use = common & sites
@@ -148,6 +182,10 @@ def evaluate(d):
                 vector_mae=loss[use].mean(),
                 vector_rmse=np.sqrt((loss[use] ** 2).mean()),
                 equal_site=np.nanmean(loss[:, sites], 0).mean(),
+            )
+            changed = np.broadcast_to(sites, bad.shape)[bad]
+            r["with_conflicts"] = (loss[use].sum() + restored[changed].sum()) / (
+                use.sum() + changed.sum()
             )
             for limit in (1, 2.5, 8):
                 windy = use & (np.hypot(x, y) > 1e-6) & ((s >= limit) if limit < 8 else (s > limit))
@@ -166,6 +204,7 @@ def evaluate(d):
             site=d["ids"],
             eligible=d["good"].sum(0),
             complete=(d["counts"] == 6).sum(0),
+            conflict=d["conflict"].sum(0),
             paired=common.sum(0),
             ground=d["ground"],
             tpi=d["tpi"],

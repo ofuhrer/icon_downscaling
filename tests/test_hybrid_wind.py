@@ -1563,3 +1563,25 @@ def test_annual_manifest_allows_one_vector_archive_per_month(tmp_path):
     f.loc[31, "sample"] = f.loc[30, "sample"]
     with pytest.raises(ValueError, match="distinct daily"):
         check_folders(f, t)
+
+
+def test_vector_review_keeps_scalar_and_rejects_new_discrepancies():
+    from hybrid_wind.vector_reference import conflicts
+
+    ids = np.array(["AAA", "GRE"])
+    ends = np.array(["2019-02-03T21", "2019-02-03T22"], dtype="datetime64[h]")
+    obs = np.array([[1.0, 3.7], [2.1, 0.4]])
+    m = np.zeros((2, 2, 3))
+    m[:, :, 0] = obs
+    m[0, 1, 0] = 3.95
+    m[1, 0, 0] = np.nan
+    eligible = np.ones(obs.shape, dtype=bool)
+    bad = conflicts(ids, ends, eligible, m, obs)
+    np.testing.assert_array_equal(bad, [[False, True], [False, False]])
+    assert obs[0, 1] == 3.7
+    m[1, 1, 0] += 0.1
+    with pytest.raises(ValueError, match="unreviewed"):
+        conflicts(ids, ends, eligible, m, obs)
+    m[:, :, 0] = obs
+    with pytest.raises(ValueError, match="unreviewed"):
+        conflicts(ids, ends, eligible, m, obs)
