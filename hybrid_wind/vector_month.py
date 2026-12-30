@@ -1,16 +1,16 @@
-"""Prepare independent hourly vector references and station REA-L winds for 2019."""
+"""Prepare independent hourly vector references and station REA-L winds."""
 
-from calendar import monthrange
 import csv
-from datetime import datetime, timedelta
+from datetime import timedelta
 import os
 from pathlib import Path
 import sys
 
 import numpy as np
 
-from .directions import retrieve
-from .holdout import PLAN, station_values
+from .directions import retrieve, span
+from .holdout import station_values
+from .point_year import PLANS
 from .produce import digest
 from .replay import save
 from .splits import axis
@@ -87,9 +87,8 @@ def predictors(ids, ends):
     return dict(u=u, v=v, speed=speed)
 
 
-def run(month):
-    start = datetime(2019, month, 1)
-    hours = monthrange(2019, month)[1] * 24
+def run(month, year=2019):
+    start, hours = span(year, month)
     end = start + timedelta(hours=hours)
     ends = np.datetime64(start, "h") + np.arange(1, hours + 1) * np.timedelta64(1, "h")
     sites = os.environ["SAMPLE_SITES"]
@@ -105,7 +104,7 @@ def run(month):
         Path("sample.npz"),
         ids=ids,
         ending_utc=ends,
-        plan_sha=PLAN,
+        plan_sha=PLANS[year],
         csv_sha=digest(path),
         **sample,
         **forecast,
@@ -120,4 +119,4 @@ def run(month):
 
 
 if __name__ == "__main__":
-    run(int(sys.argv[1]))
+    run(int(sys.argv[1]), int(sys.argv[2]) if len(sys.argv) > 2 else 2019)

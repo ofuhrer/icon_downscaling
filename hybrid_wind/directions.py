@@ -1,5 +1,6 @@
 """Retrieve six ten-minute SMN samples and paired HICAR fields for each case."""
 
+from calendar import monthrange
 from datetime import datetime, timedelta
 import csv
 import json
@@ -44,6 +45,14 @@ def hicar(grid, end):
     return dict(east=east[0], north=north[0], speed=speed, sites=grid["sites"], end=end.isoformat())
 
 
+def span(year, month):
+    if year not in (2019, 2023):
+        raise ValueError("unexpected verification month")
+    start = datetime(year, month, 1)
+    hours = monthrange(year, month)[1] * 24 - (2 if (year, month) == (2023, 12) else 0)
+    return start, hours
+
+
 def retrieve(end, hours=1, sites="", *, month=False):
     selection = ["--groups", "SMN", "--coordinates", "45.7,47.9,5.8,10.7"]
     if sites:
@@ -52,16 +61,8 @@ def retrieve(end, hours=1, sites="", *, month=False):
         selection = ["--locations", "nat_abbr," + sites]
     if month:
         start = end - timedelta(hours=hours)
-        if (
-            start.year != 2019
-            or start.day != 1
-            or start.hour
-            or end.day != 1
-            or end.hour
-            or not 28 * 24 <= hours <= 31 * 24
-            or len(set(sites.split(","))) != 19
-        ):
-            raise ValueError("expected one 2019 month at the verification sites")
+        if (start, hours) != span(start.year, start.month) or len(set(sites.split(","))) != 19:
+            raise ValueError("expected one eligible verification month")
     elif not 1 <= hours <= 48:
         raise ValueError("expected 1 to 48 complete hours")
     if end.minute or end.second or end.microsecond:

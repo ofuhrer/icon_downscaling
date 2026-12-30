@@ -31,7 +31,11 @@ py=$s/seasonal_8day_alpha1_sxoff_rrtmgp_v1/venv/bin/python
 "$py" -V
 month=${SLURM_ARRAY_TASK_ID:?}
 (( month >= 1 && month <= 12 ))
-printf '%s\n' "$month" "${SAMPLE_SITES:?}" >> sources
+year=${EVALUATION_YEAR:-2019}
+[[ $year == 2019 || $year == 2023 ]]
+tag=$month
+if [[ $year == 2023 ]]; then tag=$year-$month; fi
+printf '%s\n' "$tag" "${SAMPLE_SITES:?}" >> sources
 if [[ -n ${OBS_JOB:-} ]]; then
     [[ $OBS_JOB =~ ^[0-9]+$ ]]
     prior=$s/hybrid/vector_month-${OBS_JOB}_$month
@@ -41,7 +45,7 @@ if [[ -n ${OBS_JOB:-} ]]; then
 else
     unset ANALYSIS_OBS_SOURCE
 fi
-"$py" -u -m hybrid_wind.vector_month "$month"
+"$py" -u -m hybrid_wind.vector_month "$month" "$year"
 test -f sample.npz.ready
 sha256sum sample.npz > sample.partial.sha256
 mv sample.partial.sha256 sample.sha256

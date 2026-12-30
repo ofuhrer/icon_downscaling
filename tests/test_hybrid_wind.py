@@ -1508,8 +1508,9 @@ def test_station_month_request_requires_exact_interval():
         (datetime(2019, 2, 2), 744, ids),
         (datetime(2019, 2, 1), 743, ids),
         (datetime(2019, 2, 1), 744, ""),
+        (datetime(2024, 1, 1), 744, ids),
     ]:
-        with pytest.raises(ValueError, match="2019 month"):
+        with pytest.raises(ValueError, match="verification month"):
             retrieve(end, hours, sites, month=True)
 
 
@@ -2298,3 +2299,18 @@ def test_reserved_comparison_preserves_hour_gaps_and_monthly_rule():
         common(first, dict(second, ids=["b", "a"]), left, right)
     with pytest.raises(AssertionError):
         common(first, dict(second, ending_utc=second["ending_utc"] + 1), left, right)
+
+
+def test_vector_months_match_only_eligible_ending_hours():
+    from hybrid_wind.vector_month import span
+    from hybrid_wind.point_year import selection
+
+    for year in [2019, 2023]:
+        ends = np.datetime64(f"{year}-01-01T01") + np.arange(8760)
+        for month, ix in enumerate(selection(ends, "year", year), 1):
+            start, n = span(year, month)
+            np.testing.assert_array_equal(
+                np.datetime64(start, "h") + np.arange(1, n+1), ends[ix]
+            )
+    with pytest.raises(ValueError):
+        span(2020, 12)
