@@ -2,13 +2,17 @@
 
 **Development decision.** Retain the [native Swiss grid](#native-swiss-grid)
 with the 24-level solver and incremental reconstruction as the research
-control. It removes a second nearest-cell lookup. The [February test](#strong-wind-test)
-exposed large positive ridge errors in the unconditioned background. The [surface shear sensitivity](#surface-shear-sensitivity)
-reduced those background errors but worsened hybrid speed MAE in two of
-three cases. The frozen hybrid improved vector errors over the gridded
-blend on [1 January](#first-independent-day) and [31 December 2019](#second-independent-day-and-spin-up-comparison).
-It detected 5 of 103 strong-wind reports. Keep 2019 reserved for full-year
-assessment. Production remains unqualified.
+control. On [four independent days](#four-independent-days), the
+hybrid reduced hourly speed MAE from 1.240 to 1.195 m/s and vector
+error from 2.038 to 1.845 m/s against the matched gridded blend.
+It detected only 18 of 186 strong winds. Much of the vector gain
+came from magnitude. High-site interval coverage was 62.4%.
+
+The [nine-day cost estimate](#nine-day-cpu-and-storage-estimate) is
+within the GPU budget on a CPU-only path. The [annual station
+controls](#independent-2019-point-benchmarks) show that short samples
+can reverse the ranking of site means. Keep the solver fixed for
+the full 2019 comparison. Production remains unqualified.
 
 ## Surface skill and mass closure
 
@@ -1899,9 +1903,34 @@ listed 2,460,237 entries, or 2,403,871 distinct keys after removing
 the six overlapping wind levels per hour and eleven month joins.
 Their listed sizes total 3.392 TB including repeated entries. This
 is neither the NetCDF footprint nor the amount of actual disk I/O.
-No catalogue gaps were found in this year. A listed record can still
-fail decoding or numerical checks. The other 19 years lack this
-complete inventory. No full-year skill estimate follows from it.
+A listed record can still fail decoding or numerical checks. In
+particular, the July test below encountered an out-of-range wind
+in a record present in this inventory.
+
+### Extending the inventory
+
+The 5dd2f10 array wrapper retained the same requests and HICAR
+pin. Its runtime manifest SHA-256 was
+`d39bf3ee6c1d15c7bd28fd9f5427063aab61c573827e249023962f7b5ed17669`.
+Tasks 0 and 239 of 6033780 verified the first and last archive
+months with 208,933 and 208,945 listed records. Array 6033796
+covers indices 1–167 and 180–238, with at most two one-CPU tasks
+at a time. These tasks only list metadata. The complete archive
+check at bc23ca2 requires all 240 month reports in calendar order
+and removes shared records at both month and year boundaries.
+
+The 2005, 2006 and 2007 inventories each passed the monthly
+checks for 8,760 hours. The respective listed volumes including
+duplicates were 3.401, 3.418 and 3.411 TB. In 2005 the absence
+of a preceding hour removes 12 ten-minute component requests,
+leaving 2,403,859 distinct keys. In 2006 and 2007 there were
+2,403,871 per year. The leap year 2008 passed with 8,784 hours,
+2,410,456 keys and 3.415 TB. The 2009 check found the same counts
+as 2006 and 3.412 TB. At d4cd13d, job 6033961 reproduced the 2008
+report byte for byte. The full check 6033964 depends on successful
+completion of the array and uses 6033729 and 6033737–6033747 for
+2019. Require a complete, checksum-verified totals.json in the
+private inventory folder before claiming archive coverage.
 
 ## Seasonal pilot design
 
@@ -1914,3 +1943,193 @@ and concatenate their matched hours for an equal-site comparison.
 These four days sample specific weather conditions. They cannot
 estimate seasonal or annual errors. Use the same three additional
 days to check any annual point baseline before enlarging it.
+
+### July vertical wind check
+
+The strict 1 July solver attempt 6033790 stopped after 95 s while
+reading the 10 UTC endpoint. In the original REA-L W records checked
+on pp-short (6033860), 12 donor values exceeded 100 m/s in magnitude,
+all on half levels 12–16. The peak was +104.699 m/s at about 11,891 m
+above sea level. The lowest 28 levels stayed within 16.72 m/s. At
+09 UTC the maximum absolute value anywhere was 43.81 m/s or less.
+These checks establish where the extreme inputs occur. They do not
+establish whether those values are realistic.
+
+At 4677fc2 the 09–10 UTC pilot 6033866 took 156 s on one exclusive
+CPU node. The level beneath the flagged levels cleared the highest
+target interface by at least 5,156.99 m in every column. Replacing
+the flagged samples with zero in a comparison copy left every one
+of the 43,926,400 remapped interface values unchanged, including
+the effect of column extrema. The retained W values were unaltered.
+The original 27e992e solver passed restart and audit using the
+same GP as the initial attempt. Retain the strict default. A failing
+on-stencil value still requires investigation.
+
+Job 6033879 then passed the full day with only that one endpoint
+requiring review. At d4cd13d job 6033945 matched the original
+00–09 UTC endpoint hashes from 6033790, both hashes from the short
+pilot and all three surface fields in the overlapping hour exactly.
+The preparation receipt SHA-256 was
+`ee7a0d523fc6352488112b1c95e29d7c8d92df8a0eabc6b6fbcc60cba2d9f531`.
+Job 6033947 at 34d20d2 preserved this receipt with the private copy.
+
+### Four independent days
+
+The three added days used the January configuration, HICAR pin
+0294a983 and Swiss static 6033247. The 27e992e cycles used 116–120
+simultaneous measurements. The table gives job numbers. Direction
+observations used 4130d74, extraction 4e72e2b and publication
+baf4821 except for the July input handling above.
+
+| UTC day in 2019 | Cycle | Solver | Directions | Holdout | Publication |
+|---|---:|---:|---:|---:|---:|
+| 1 April | 6033785 | 6033789 | 6033786 | 6033793 | 6033907 |
+| 1 July | 6033783 | 6033879 | 6033787 | 6033880 | 6033947 |
+| 1 October | 6033784 | 6033791 | 6033788 | 6033795 | 6033908 |
+
+Scoring at a7e3f15 used 4,383 matched station-hours at all 48
+withheld sites. For vectors, 19 SwissMetNet stations provided
+1,823 complete sets of six ten-minute observations. Their scalar
+means agreed with the hourly archive within 0.051 m/s. One July
+vector was missing. Scalar metrics give stations equal weight.
+Vector errors average distances on paired hours. Units are m/s.
+
+| Method | Speed MAE | Bias | Mean vector error | Hits above 8 m/s | False alarms |
+|---|---:|---:|---:|---:|---:|
+| Point MLWind | 1.206 | +0.035 | — | 27 | 11 |
+| Point blend | 1.177 | +0.030 | — | 20 | 24 |
+| Point blend with dated network | 1.199 | +0.041 | — | 15 | 24 |
+| Gridded REA-L | 1.471 | +0.027 | 1.888 | 24 | 117 |
+| Native GP with REA-L direction | 1.289 | −0.075 | 2.151 | 9 | 0 |
+| Gridded blend | 1.240 | −0.049 | 2.038 | 8 | 14 |
+| Hybrid | 1.195 | −0.090 | 1.845 | 18 | 18 |
+
+The hybrid reduced speed MAE against the gridded blend on each
+day and at 31 of 48 sites over the four days. In calendar order the
+daily MAEs were 1.406, 1.048, 1.090 and 1.234, compared with 1.428,
+1.114, 1.100 and 1.316. Resampling 18 spatial tiles of 50 km with
+5,000 draws at seed 2020 gave a paired change of −0.045 [−0.071,
+−0.017] m/s. The corresponding difference against the full-network
+point blend was +0.018 [−0.043, +0.089]. These intervals condition
+on four days of weather. They omit temporal sampling uncertainty.
+
+The hybrid improved vector error over the gridded blend at 18 of
+19 sites. Averaging both orders of replacing vector length and
+direction gave contributions of −0.163 and −0.029 m/s to the
+−0.192 m/s change. Only 11 sites improved from the direction change
+and its 95% spatial interval was [−0.083, +0.020]. Direction MAE
+fell from 45.09° to 43.95° on 1,341 reports ≥1 m/s and from 34.08°
+to 32.11° on 650 reports ≥2.5 m/s. At the higher threshold, errors
+fell from 30.89° to 25.48° at three high sites but rose from 46.19°
+to 49.69° at five valley sites. For the 12 ground-mounted 10 m
+vector sites, raw REA-L led with 1.582 m/s versus 1.625 hybrid.
+
+Speed MAE was 1.999 vs 2.071 m/s for the gridded blend at 12 high
+sites, 1.064 vs 1.080 in 13 valleys and 0.957 vs 1.010 at 17
+ground-mounted 10 m sites. Of 186 observed hours above 8 m/s, 169
+came from high sites. The hybrid missed 168 events overall and
+all 14 valley events. Its average on observed exceedances was
+5.34 m/s vs 9.96 measured. Its experimental 90% interval covered
+82.9% overall at 3.69 m/s mean width, 62.4% at high sites and
+85.5% in valleys. Native GP coverage was 89.0% at 5.21 m/s.
+The four days support further vector testing. They also reveal
+a large strong-wind deficit and inadequate high-site calibration.
+
+### Nine-day CPU and storage estimate
+
+At d4cd13d job 6033950 checked the private pilot, including the
+required preparation digest. It found 217 distinct hours in ten
+files, 3,781,216,615 NetCDF bytes, one grid and solver, no overlaps
+and no conflicting inputs. Seven complete days match the calendar.
+The two opening days have an earlier station package and the final
+hour is a partial day. This leaves 7,298 calendar days outstanding
+even if the seven compatible products can be reused.
+
+Slurm elapsed times for nine completed days, including the two
+opening pilots, averaged 396.1 s on four CPUs for weather and GP,
+894.6 s on one exclusive CPU node for the serial solver with input
+retrieval, validation and restart, and 28.3 s on two CPUs for copy,
+readback and retry. The three new solver allocations lasted 893,
+923 and 893 s in April, July and October. Maximum absolute flux
+residual across these days was below 1.18 × 10⁻¹³ kg m⁻² s⁻¹.
+The nine daily files totalled 3,739,420,735 bytes.
+
+| Linear estimate | Exclusive CPU node-hours | Shared CPU-hours for GP and weather | Shared CPU-hours for publication | GPU node-hours | NetCDF |
+|---|---:|---:|---:|---:|---:|
+| 365 days | 91 | 161 | 6 | 0 | 152 GB |
+| 7,305 days | 1,815 | 3,215 | 115 | 0 | 3.04 TB |
+
+This updates the earlier four-day estimate for the serial pathway.
+The July time includes the additional input checks on the successful
+day. The rates exclude the failed attempt, diagnostic probes, static
+preparation, verification at stations, uncertainty fields and other
+exceptional retries. They do not measure sustained throughput.
+
+## Independent 2019 point benchmarks
+
+The point replay used the frozen model, the 747e56d plan and
+archived station predictors. The input package built at db4cad5
+has SHA-256
+`e593e7233b54cc45227d67c4baee4f15956868a7d5178821750d6bd8ed2db003`.
+At c176bce with HICAR pin 0294a983, job 6033852 reproduced all
+120 hours of the quarterly and December station controls. Job
+6033949 covered all 8,760 hours in 334 s on four CPUs and matched
+that pilot exactly. Every retained simultaneous observation in
+the dated packages matched the archived value. Scoring at a7e3f15
+used 396,835 paired station-hours at 48 sites, with 5,368–8,760
+reports per site. Annual means use each station's matched hours.
+These benchmarks contain no 3D projection or HICAR estimates.
+
+| Point predictor | Hourly MAE | Bias | MAE of annual means | CSI above 8 m/s |
+|---|---:|---:|---:|---:|
+| REA-L at station | 1.553 | +0.333 | 0.886 | 0.258 |
+| MLWind replay | 1.261 | +0.089 | 0.740 | 0.216 |
+| Full network, observed-only covariance | 1.262 | +0.092 | 0.741 | 0.216 |
+| Dated GP | 1.300 | +0.131 | 0.766 | 0.210 |
+| Dated GP with 10 km buffer | 1.316 | +0.125 | 0.769 | 0.204 |
+| MLWind blend | 1.236 | +0.150 | 0.748 | 0.242 |
+| Dated GP blend | 1.266 | +0.181 | 0.765 | 0.240 |
+| Buffered GP blend | 1.276 | +0.177 | 0.767 | 0.233 |
+
+Speed errors are in m/s with equal site weights. The critical
+success index pools 19,053 observed exceedances and all false
+alarms. The full network had 437–513 simultaneous reports. With
+observed-only covariance, restricting it to 112–120 dated reports
+increased hourly MAE by 0.038 [0.020, 0.058] m/s. Excluding reports
+within 10 km left 90–98 and added 0.016 [0.007, 0.027]. Intervals
+use 5,000 crossed resamples of 18 spatial tiles and seven-day time
+blocks as specified above. The dated GP's nominal 90% interval
+covered 89.0% overall, 82.9% at high sites and 87.9% in valleys.
+
+Relative to the dated GP, adding 25% REA-L changed hourly MAE by
+−0.034 [−0.080, +0.005] m/s and annual mean MAE by −0.001
+[−0.051, +0.047]. At 12 high sites, mean speed bias remained
+−0.620 m/s in the blend. At 13 valley sites it was +0.328.
+At 17 ground-mounted 10 m sites REA-L had annual mean MAE 0.561,
+compared with 0.746 for the dated blend and 0.796 for MLWind.
+
+### Can a few days establish the ranking of site means?
+
+For the 31 sites with ≥90% reporting every month, the dated point
+blend reduced hourly MAE by 0.0355 m/s over the year versus the
+dated GP. The four quarterly pilot days also favoured the blend
+by 0.0251 m/s. For MAE of site means, however, the four-day change
+was −0.0127 m/s and the annual change was +0.0197 m/s. The change in annual mean MAE
+was +0.0118 for the 37 sites with ≥90% annual reporting.
+
+Holding these 31 sites fixed, draw common whole days without
+replacement within each quarter or month and weight each sampled
+day by the stratum length divided by the number selected. Recompute
+site means and errors for every draw. All 5,000 draws per design
+included every station. The table gives the fraction reversing
+the observed full-year sign for this pair of point methods.
+
+| Dates sampled | Hourly MAE | MAE of site means |
+|---|---:|---:|
+| One day per quarter | 13.0% | 54.3% |
+| One day per month | 3.0% | 34.8% |
+| Four days per month | 0.0% | 9.2% |
+
+This measures date sensitivity within 2019. It cannot predict the
+hybrid's ranking or the effect of sampling a different year. Retain
+all 365 days for the primary annual comparison.

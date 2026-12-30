@@ -615,8 +615,9 @@ and a live pp-short authorization check.
    SAMPLE_END to the final ending UTC hour and SAMPLE_HOURS to the
    interval count. Export comma-separated lists by variable name.
    Verify the checksums and markers after the jobs finish. The
-   holdout job accepts only the two development days and the two
-   specified opening windows. Inputs must come from 27e992e.
+   initial holdout job accepts two development days and the two
+   specified opening windows. At 4e72e2b the reader also accepts
+   any complete 2019 UTC day. Inputs must come from 27e992e.
 3. In a new scoring folder run the first command for the February
    development day and require agreement with the previous station
    extract. Use the second for the independent pilot. PLAN files
@@ -660,7 +661,45 @@ folders in UTC order. The command checks the frozen split, sources,
 reporting masks and times. It writes equal-site scores, matched site
 means, two coverage sensitivities and paired uncertainty for the
 hybrid minus gridded blend. The annual command schedules no jobs.
-The pilot extraction still limits which dates can be requested.
+
+### Station controls and seasonal comparisons
+
+Keep the point controls separate from the terrain-resolved runs.
+At db4cad5 use `python3 -m hybrid_wind.point_year prepare ROOT/hybrid`
+in a new private folder, with ROOT the local data root used for
+the annual reader. This produces INPUTS (inputs.npz) and a marker.
+Stage the checked file under hybrid-db4cad5 on Balfrin with its
+SHA-256 as the stem and mark it ready after readback. At c176bce
+use point_year.sbatch with INPUT_SHA and SAMPLE_MODE=pilot. Return
+the marked sample, checksum and sources as PILOT. Use the same
+station plan and packages as the national pilot.
+
+In a new private folder at a7e3f15 run the following commands with
+the coordinator snapshot on PYTHONPATH. FIVE.csv has the same columns
+as the annual manifest. Use the first day of each quarter in 2019
+and then 31 December. This fifth day checks the point replay only.
+Require agreement on all 120 hours before running the station year.
+
+```sh
+python3 -m hybrid_wind.reference_scores quarter ROOT INPUTS PILOT FIVE.csv
+python3 -m hybrid_wind.vector_effect quarter.npz
+```
+
+Repeat point_year.sbatch with SAMPLE_MODE=year. In a separate
+private folder run the following command with YEAR the folder
+holding that sample and its checksums.
+
+```sh
+python3 -m hybrid_wind.reference_scores year ROOT INPUTS YEAR PILOT
+```
+
+Check the time and site masks, number of differing simultaneous
+observations and the overlap with PILOT. The replay, observed-only
+covariance, dated network and 10 km exclusion all use the same
+point predictors. The changes table gives paired block intervals.
+The sampling table measures how the choice of days changes the
+point blend comparison within this year. It does not estimate
+the annual performance of the projected fields.
 
 ### Parallel execution checks
 
@@ -710,3 +749,50 @@ the exact count for each family on each date and matching checksums.
 The distinct count removes wind levels requested by both branches
 and the shared records at each of the eleven joins. Byte totals still
 include repeated requests.
+
+### Monthly inventory arrays
+
+At 5dd2f10 submit catalogue.sbatch with one task per zero-based
+calendar month. January 2005 is 0 and December 2024 is 239.
+Keep BEGIN and DAYS unset. Before deploying, generate runtime.sha256
+with relative paths for every file of the pushed snapshot of
+hybrid_wind, preprocessing, analysis/wind2020 and the partition
+checker. Pass its SHA-256 in RUNTIME_SHA. Each CPU task verifies
+the manifest and contents, derives its actual calendar length
+and writes to catalogue-ARRAYJOB_TASK. Check terminal status and
+each report. Use separate attempts for any failed dates.
+
+Keep the twelve previously qualified 2019 inventories at e764794.
+The array wrapper changed after that year. The request code and
+data specification stayed identical. At bc23ca2 run
+`python3 -m hybrid_wind.catalogue_check archive MONTH_DIR ...`
+with all 240 directories in date order. The archive check also
+subtracts the 19 shared year boundaries and accounts for the
+unavailable lag before 2005. It requires all 175,320 target hours.
+
+### Checking vertical input support
+
+The default direct reader checks every required donor. For an
+out-of-range vertical wind, first inspect the original GRIB levels
+and their heights using the matching HHL and donor set. For a
+potentially irrelevant upper-level excursion, run a short test before
+repeating the day. At 4677fc2 set SCOPED_FROZEN=1 in block.sbatch
+with the 27e992e GP and the standard single-worker Swiss resources.
+This isolates the input preparation revision from the frozen solver.
+Give the preparation revision and its REPO_ROOT to the batch wrapper.
+It uses the original solver checkout for binding, remapping, solving,
+restart and audit. No HICAR forcing reader settings change.
+
+The special reader stages any affected endpoints without ready
+markers. vertical_support.py requires the level below every flagged
+level to be above the full target geometry everywhere. Its additional
+numerical check repeats interpolation with the flagged samples zeroed
+in a test copy. Every target value must agree exactly. The accepted
+endpoint retains all original values. Nonfinite or missing values,
+violations on the interpolation stencil and failed output checks
+remain fatal. Save preparation.json and its marker with any such
+block. At 34d20d2 pass the full preparation hash as PREPARATION_COMMIT
+to publish.sbatch to require the receipt and bind it to the product.
+At d4cd13d append each required preparation.json SHA-256 to the
+reconcile command. It checks the preserved receipt against both
+the expected digest and the actual forcing hashes in the NetCDF.
