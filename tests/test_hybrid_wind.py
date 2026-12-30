@@ -1377,6 +1377,7 @@ def test_vertical_scope_rejects_influence_and_never_alters_input():
 
 def test_scoped_receipt_must_bind_the_correct_endpoint(tmp_path):
     from hybrid_wind.publish import preparation
+    from hybrid_wind.reconcile import scoped_receipt
     from hybrid_wind.produce import START, HOUR, digest
     import json
 
@@ -1404,11 +1405,20 @@ def test_scoped_receipt_must_bind_the_correct_endpoint(tmp_path):
     file = tmp_path / "preparation.json"
 
     def bind():
-        file.write_text(json.dumps(r))
+        file.write_text(json.dumps(r, sort_keys=True) + "\n")
         file.with_suffix(".json.ready").write_text(digest(file))
         return preparation(tmp_path, START, meta, "c" * 40)
 
-    assert bind()["preparation"] == r
+    receipt = bind()
+    assert receipt["preparation"] == r
+    assert scoped_receipt({}, START, meta) is None
+    assert scoped_receipt(receipt, START, meta) == digest(file)
+    with pytest.raises(ValueError, match="exception"):
+        scoped_receipt(receipt, START, dict(meta, inputs=["grid", "right", "left"]))
+    with pytest.raises(ValueError, match="damaged"):
+        scoped_receipt(dict(receipt, preparation_sha256="x"), START, meta)
+    with pytest.raises(ValueError, match="damaged"):
+        scoped_receipt({"preparation": r}, START, meta)
     row["sha256"] = "left"
     with pytest.raises(ValueError, match="exception"):
         bind()

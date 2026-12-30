@@ -81,6 +81,12 @@ def preparation(block, start, meta, expected=None):
     if not file.is_file() or not marker.is_file() or digest(file) != marker.read_text().strip():
         raise ValueError("invalid preparation receipt")
     r = json.loads(file.read_text())
+    verify_preparation(r, start, meta, expected)
+    return dict(preparation=r, preparation_sha256=digest(file))
+
+
+def verify_preparation(r, start, meta, expected=None):
+    """Check the raw endpoint evidence against the sealed NetCDF signature."""
     n = meta["hours"]
     if (
         r["solver"] != meta["coordinator"]
@@ -103,7 +109,6 @@ def preparation(block, start, meta, expected=None):
             or row["interfaces"] <= 0
         ):
             raise ValueError("unverified W exception")
-    return dict(preparation=r, preparation_sha256=digest(file))
 
 
 def source(block, cycle):

@@ -1,11 +1,26 @@
 """Reconcile a private archive against immutable daily station packages, without scheduling."""
 
+import hashlib
 import json
 from pathlib import Path
 import re
 import sys
 from .audit import audit
 from .produce import START, STOP, HOUR, digest
+from .publish import verify_preparation
+
+
+def scoped_receipt(record, begin, meta):
+    """Validate the preserved copy of the original sorted JSON and its endpoint hashes."""
+    if "preparation" not in record and "preparation_sha256" not in record:
+        return None
+    r = record.get("preparation")
+    encoded = (json.dumps(r, sort_keys=True) + "\n").encode()
+    sha = hashlib.sha256(encoded).hexdigest()
+    if not isinstance(r, dict) or record.get("preparation_sha256") != sha:
+        raise ValueError("damaged preparation receipt")
+    verify_preparation(r, begin, meta)
+    return sha
 
 
 def calendar(path):
@@ -29,12 +44,13 @@ def calendar(path):
     return rows
 
 
-def status(folder, plan, model, coord, hicar):
+def status(folder, plan, model, coord, hicar, *required_receipts):
     rows = calendar(plan)
     accepted = set()
     exceptions = []
     sizes = 0
     grids = set()
+    receipts = set()
 
     def check(path, m, identity):
         nonlocal sizes
@@ -62,6 +78,16 @@ def status(folder, plan, model, coord, hicar):
             or m["lag_fill"] != [int(m["first_hour"] + k == 1) for k in range(n)]
         ):
             raise ValueError(f"receipt conflict {path.name}")
+        sha = scoped_receipt(record, begin, m)
+        if sha is not None:
+            receipts.add(sha)
+            print(
+                path.name,
+                "checked preparation",
+                sha,
+                "exceptions",
+                len(record["preparation"]["exceptions"]),
+            )
         grids.add(
             (
                 record["grid_sha256"],
@@ -82,6 +108,8 @@ def status(folder, plan, model, coord, hicar):
             accepted.add(i)
 
     report = audit(folder, visit=check)
+    if set(required_receipts) - receipts:
+        raise ValueError("missing required preparation receipt")
     if (
         report["overlaps"]
         or report["source_conflicts"]
