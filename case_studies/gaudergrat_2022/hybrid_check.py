@@ -41,10 +41,11 @@ def check(folder, archive, output):
             [domain.x[col], domain.y[row]], [core["sx_cell"][site], core["sy_cell"][site]], atol=1
         )
         u, v = grid_to_earth_wind(
-            core["mast_u"][:, site],
-            core["mast_v"][:, site],
-            *(term.flat[idx] for term in domain.rotation),
+            core["mast_u"][:, site, None, None],
+            core["mast_v"][:, site, None, None],
+            *(term[row : row + 1, col : col + 1] for term in domain.rotation),
         )
+        u, v = u.ravel(), v.ravel()
         baseline = hour(np.column_stack([u, v]), 12)[h - 1]
         np.testing.assert_allclose(hour(np.hypot(u, v), 12)[h - 1], a.hicar, atol=1e-4)
     for name, pred in [
