@@ -71,7 +71,7 @@ def run(root):
         raise ValueError("wrong split")
     ctx = np.load(root / "gg22/context.npz")
     pos = pd.DataFrame(dict(x=ctx["x"], y=ctx["y"]), index=ctx["ids"])
-    ids = np.intersect1d(c["context"], raw.columns)
+    ids = np.intersect1d(c["context"], raw.columns.to_numpy(dtype=str))
     active = masks(hours, raw.loc[hours, ids], pd.read_csv(src / "installations.csv"), pos.loc[ids])
     keep = active.any(0)
     ids, active = ids[keep], active[:, keep]
@@ -117,6 +117,7 @@ def run(root):
         context=ids,
         active=active[:-1],
         known=known,
+        transition=active[-1],
     )
 
 
