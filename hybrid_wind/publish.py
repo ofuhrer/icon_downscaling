@@ -4,6 +4,7 @@ from datetime import datetime
 import fcntl
 import json
 import os
+import re
 from pathlib import Path
 import sys
 import tempfile
@@ -72,6 +73,39 @@ def transfer(src, dest, receipt):
     return new
 
 
+def preparation(block, start, meta, expected=None):
+    file = block / "preparation.json"
+    marker = block / "preparation.json.ready"
+    if not (file.exists() or marker.exists() or expected):
+        return {}
+    if not file.is_file() or not marker.is_file() or digest(file) != marker.read_text().strip():
+        raise ValueError("invalid preparation receipt")
+    r = json.loads(file.read_text())
+    n = meta["hours"]
+    if (
+        r["solver"] != meta["coordinator"]
+        or r["hicar"] != meta["hicar"]
+        or r["start"] != start.isoformat()
+        or r["hours"] != n
+        or not re.fullmatch("[a-f0-9]{40}", r["preprocessor"])
+        or (expected and expected != r["preprocessor"])
+    ):
+        raise ValueError("incompatible preparation")
+    endpoints = {(start + i * HOUR).isoformat(): meta["inputs"][1 + i] for i in range(n + 1)}
+    for row in r["exceptions"]:
+        if (
+            endpoints.pop(row["valid"], None) != row["sha256"]
+            or row["count"] < 1
+            or not row["levels"]
+            or not np.isfinite([row["peak"], row["clearance_m"]]).all()
+            or row["peak"] <= 100
+            or row["clearance_m"] <= 0
+            or row["interfaces"] <= 0
+        ):
+            raise ValueError("unverified W exception")
+    return dict(preparation=r, preparation_sha256=digest(file))
+
+
 def source(block, cycle):
     src, m, identity = published(block)
     start = START + (m["first_hour"] - 1) * HOUR
@@ -131,6 +165,7 @@ def source(block, cycle):
             posterior_sha256=str(t["posterior_sha256"]),
             target_sha256=m["inputs"][n + 2],
         )
+    record.update(preparation(block, start, m, os.getenv("PREPARATION_COMMIT")))
     return src, record
 
 

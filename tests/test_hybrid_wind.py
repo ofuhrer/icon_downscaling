@@ -1373,3 +1373,45 @@ def test_vertical_scope_rejects_influence_and_never_alters_input():
     raw[0] = np.nan
     with pytest.raises(ValueError, match="invalid vertical"):
         check(z, target, raw, column)
+
+
+def test_scoped_receipt_must_bind_the_correct_endpoint(tmp_path):
+    from hybrid_wind.publish import preparation
+    from hybrid_wind.produce import START, HOUR, digest
+    import json
+
+    meta = dict(coordinator="a" * 40, hicar="b" * 40, hours=1, inputs=["grid", "left", "right"])
+    assert preparation(tmp_path, START, meta) == {}
+    with pytest.raises(ValueError, match="receipt"):
+        preparation(tmp_path, START, meta, "c" * 40)
+    row = dict(
+        sha256="right",
+        count=1,
+        levels=[14],
+        interfaces=100,
+        clearance_m=1200.0,
+        peak=105.0,
+        valid=(START + HOUR).isoformat(),
+    )
+    r = dict(
+        solver="a" * 40,
+        hicar="b" * 40,
+        preprocessor="c" * 40,
+        hours=1,
+        start=START.isoformat(),
+        exceptions=[row],
+    )
+    file = tmp_path / "preparation.json"
+
+    def bind():
+        file.write_text(json.dumps(r))
+        file.with_suffix(".json.ready").write_text(digest(file))
+        return preparation(tmp_path, START, meta, "c" * 40)
+
+    assert bind()["preparation"] == r
+    row["sha256"] = "left"
+    with pytest.raises(ValueError, match="exception"):
+        bind()
+    row.update(sha256="right", clearance_m=0)
+    with pytest.raises(ValueError, match="exception"):
+        bind()
