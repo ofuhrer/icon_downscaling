@@ -1814,3 +1814,21 @@ def test_spread_selected_hours_reopen_and_reject_drift(tmp_path):
         out.with_suffix(".nc.ready").write_text("damaged")
         with pytest.raises(ValueError, match="damaged"):
             store(out, f, h, "source", widths, scale)
+
+
+def test_terrain_width_pooling_falls_back_and_respects_the_original_quantile():
+    from hybrid_wind.network_spread import factors, terrain
+
+    scores = np.arange(1, 31, dtype=float)
+    groups = terrain(np.r_[np.zeros(20), np.full(10, 51.0)])
+    pooled, flat, high, valley = factors(scores, groups)
+    assert pooled == np.quantile(scores, 0.90, method="higher")
+    assert flat <= pooled < high and valley == pooled
+    groups[-1] = 2
+    assert factors(scores, groups)[-1] == pooled
+    np.testing.assert_array_equal(factors(scores, np.zeros(30)), np.full(4, pooled))
+    np.testing.assert_array_equal(factors(scores[::-1], groups[::-1]), factors(scores, groups))
+    with pytest.raises(ValueError):
+        factors(scores[:9], groups[:9])
+    with pytest.raises(ValueError):
+        factors(scores * float("nan"), groups)
