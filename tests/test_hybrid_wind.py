@@ -472,3 +472,16 @@ def test_portable_missing_station_isolation():
     assert np.all(full[2] < obs[2])
     with pytest.raises(ValueError):
         gp.condition(x, y * np.nan)
+
+
+def test_interval_score_penalises_misses_in_both_tails():
+    from hybrid_wind.interval_transfer import evaluate
+
+    x = np.array([0.0, 1.0, 3.0, 4.0])
+    low = np.ones(4)
+    high = low + 2
+    assert evaluate(x, low, high) == dict(
+        count=4, coverage=0.5, width=2.0, score=12.0, low=1, high=1
+    )
+    with pytest.raises(ValueError):
+        evaluate(x, high, low)
