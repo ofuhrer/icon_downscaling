@@ -1734,3 +1734,18 @@ def test_midnight_receipt_rejects_changed_source_or_damage(tmp_path):
     receipt.write_text("damaged")
     with pytest.raises(ValueError, match="receipt"):
         read(path, day)
+
+
+def test_vector_factors_separate_speed_cancellation_and_direction():
+    from hybrid_wind.vector_factors import effects
+
+    # Three pure changes from the same vector. Only the second loses magnitude
+    # while retaining the original hourly mean speed.
+    a = np.array([1.0, 1.0, -2.0])
+    z = np.zeros(3)
+    parts = effects(z + 1, z, z + 2, z, np.array([1.0, 2.0, 2.0]), a, z)
+    np.testing.assert_allclose(parts["speed"], [-1, 0, 0])
+    np.testing.assert_allclose(parts["cancellation"], [0, -1, 0])
+    np.testing.assert_allclose(parts["direction"], [0, 0, 2])
+    with pytest.raises(ValueError, match="inconsistent"):
+        effects(z + 1, z, z + 2, z, z + 1, a, z)
