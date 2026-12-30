@@ -61,8 +61,12 @@ MLWind/REA-L blend achieved 0.931 and MLWind alone 0.898. The slope-following
 variant at e7edd4f had little effect. Do not use HICAR wind_only timing.
 The 250 m probe gave frozen horizontal winds despite changing inputs.
 
-At 8df4799 the first two 2005 diagnostic hours and two station-conditioned
-2022 hours passed local restart. Replaying 2020 with 25 context sites
+At 3dc2e14 the first two hours of 2005 ran with reconstructed predictors
+and 20–21 stations. The final 2024 interval used operational MLWind.
+Both small-domain samples passed restart and interval checks. The missing
+first lag changed local speeds by up to 0.389 m/s under two replacements.
+The 18-hour WFJ direction comparison at 21ebf05 found no clear advantage.
+Replaying 2020 with 25 context sites
 instead of 685 increased hourly speed MAE at 41 of 48 evaluation sites.
 Five predicted annual means shifted by more than 0.2 m/s. Treat changing
 network density as a climatological risk. Establish homogeneous early-year

@@ -122,3 +122,50 @@ produce a 465 KiB NetCDF and 0.098 s for restart verification. Domain mean
 speed was 2.023 m/s, with face residual 3.41 × 10⁻¹⁴ kg m⁻² s⁻¹. The
 delivered target is for engineering tests only. FDB and cold-start costs
 in this short run cannot be scaled by grid-cell count.
+
+## Boundary hours with station conditioning
+
+The development tests now include both ends of the requested archive. Each
+block passed its own checksum and interval audit at 2dc7c09. The first-day
+experiment uses a reconstructed posterior and the last uses a delivered grid.
+A common historical conditioning policy still needs qualification.
+
+* On 1 January 2005, job 6033129 at 98fb150 retrieved 84 native GRIB messages.
+  This covers the first two hours and six ten-minute averages for each of three
+  hours for U and V. Job 6033131 at 4c44485 interpolated them to the 1 km
+  LV95 parent cells and station locations with barycentric weights in UTM 32N,
+  then repeated the experiment for 2 May 2022. In that replay the maximum grid
+  differences from the archived hourly U and V averages were 0.00044 and
+  0.00054 m/s. Other directly retrieved fields passed the scale checks in
+  first_day.py. Nocturnal CAPE_MU had a 0.0021 J/kg discrepancy. The initial
+  relative check failed and the near-zero CAPE tolerance was set to 0.01 J/kg.
+  This tests the input remap, not full posterior equivalence.
+* At 3dc2e14 the reconstructed GP used the hourly 2005 weather regime, 50 m
+  terrain with sector-dependent exposure, and the frozen production model.
+  Only common context IDs with dated 6–15 m masts within 50 m of the archived
+  coordinates were admitted. Of 21 candidate sites 20 and 21 positive observations
+  entered the respective hours. The local terrain lookup uses existing static
+  values, including station exposure by exact sector recovered from the 2020
+  predictors. No 2020 wind observations enter the conditioning. The nearest
+  installation and terrain representations still require historical review.
+  The mean hybrid speeds were 1.734 and 1.639 m/s. The worst mass residual was
+  5.24 × 10⁻¹⁴ kg m⁻² s⁻¹. The two diagnostic-only means above are controls.
+* Following the frozen feature convention the predictor named p1h represents
+  the previous hour. The missing lag for the first interval was set to the
+  current wind, marked by lag_fill=1. Replacing it by the following hour at
+  314180e gave a mean absolute difference of 0.012 m/s and a maximum of
+  0.389 m/s across the first map. The second map matched exactly. This is
+  a sensitivity test, not an uncertainty bound.
+* Job 6033126 at 35c6032 prepared 31 December 2024 23 UTC and 1 January
+  2025 00 UTC in 431 s. Job 6033136 at 3dc2e14 paired those records with
+  the January 2025 WmeanH grid using operational.py. The single hour ending
+  at archive hour 175,320 had domain mean 1.936 m/s and residual
+  2.54 × 10⁻¹⁴ kg m⁻² s⁻¹. Production and restart verification took
+  0.964 and 0.113 s within the 23 s CPU job.
+
+The independent vector calculation at 21ebf05 used the same 18 observed WFJ
+hours as the surface test. The REA-L hourly mean components gave mean vector
+error 1.741 m/s and direction MAE 36.99 degrees. HICAR gave 1.797 m/s and
+36.60 degrees after rotation of run 6011061 and trapezoidal integration of
+five-minute output from compact job 6011062. The hybrid at 1.749 m/s and
+36.64 degrees has no demonstrated advantage in direction on this sample.

@@ -106,3 +106,31 @@ using the existing HICAR land initialization for date-specific forcing.
    Time forcing, inference, adjustment, validation, retries and data transfer.
    Report separate CPU and GPU allocation costs and storage. Seek a separate
    production decision before committing resources to the complete archive.
+
+### Boundary reproduction
+
+Use predictors.sbatch for the first three hours of ten-minute components
+and the first two hours of surface, model-level and pressure-level fields.
+Generate points.npz with `python3 -m hybrid_wind.replay points TMP` in a
+private snapshot. TMP contains the gg22, sek2020 and hybrid input folders
+described in the qualification notes. replay.sbatch uses the closed raw
+files from job 6033129 as a pilot fixture and retrieves a May 2022 check.
+For a different attempt, bind the new source path explicitly. Copy the two
+validated NPZ subsets to REPLAY. Use separate empty working folders and the
+coordinator root on PYTHONPATH. The inference environment needs the approved
+SEK production artifacts and obsweatherscale checkout, as for predict.py.
+
+```sh
+python3 -m hybrid_wind.first_day features "$TMP" "$REPLAY"
+python3 -m hybrid_wind.first_day infer "$TMP/sek2020/prod"
+python3 -m hybrid_wind.produce "$TMP/hybrid/early" result 2005-01-01T00 2 \
+  --commit "$COORDINATOR_COMMIT" --hicar "$HICAR_COMMIT" --target target.npz
+python3 -m hybrid_wind.audit result --start 2005-01-01 --stop 2005-01-01T02
+```
+
+Use --alternative on the features step in a fresh folder to test the other lag.
+Audit without dates checks the entire archive. It requires unique conditioning
+coverage, consistent grid and code revisions, and matching reused forcing hashes
+under each static file. It reports replacement lags and input modes separately.
+A successful inventory says nothing about forecast accuracy, calibration or
+climatic homogeneity. Ready markers without valid data are errors.
