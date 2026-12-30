@@ -30,7 +30,7 @@ def spatial_difference(e, n, observed, candidate, control):
     )
 
 
-def score(source, withheld, comparison):
+def score(source, withheld, comparison, lv95=None):
     a = np.load(source / "annual-target.npz")
     grid = np.load(source / "grid.npz")
     post = np.load(source / "annual-prod.npz")
@@ -97,6 +97,30 @@ def score(source, withheld, comparison):
         hybrid=p["hybrid_speed"].ravel()[j],
         compensated=p["comp_speed"].ravel()[j],
     )
+    candidates = ["hybrid", "compensated"]
+    if lv95 is not None:
+        with np.load(lv95) as z:
+            if z["hour"] != HOUR or z["target_sha256"] != digest(withheld):
+                raise ValueError("wrong native GP target or date")
+            for key in ["x", "y", "excluded"]:
+                np.testing.assert_array_equal(z[key], ml[key])
+            np.testing.assert_array_equal(z["ml"], ml["speed"])
+            np.testing.assert_array_equal(z["support"][sy, sx], np.ones(len(sx)))
+            for name in ("diagnostic", "hybrid"):
+                speed, u, v = [z[name + "_" + k] for k in ("speed", "u", "v")]
+                if (
+                    not 0 <= z[name + "_max_flux_error"] <= 1e-8
+                    or not all(
+                        np.isfinite(a).all() and a.shape == (len(y), len(x)) for a in (speed, u, v)
+                    )
+                    or (speed + 2e-5 < np.hypot(u, v)).any()
+                ):
+                    raise ValueError("invalid native analysis")
+                methods["lv95_" + name] = speed[sy, sx]
+                sites["lv95_" + name + "_u"] = u[sy, sx]
+                sites["lv95_" + name + "_v"] = v[sy, sx]
+            methods["lv95_blend"] = 0.75 * native + 0.25 * methods["lv95_diagnostic"]
+        candidates.append("lv95_hybrid")
     rows = []
     for name, values in methods.items():
         if not np.isfinite(values).all() or values.min() < 0:
@@ -135,8 +159,13 @@ def score(source, withheld, comparison):
         p["comp_dw_peak"],
     )
     sensitivity = []
-    for name in ["hybrid", "compensated"]:
-        for reference in ["station_gp", "cheap", "cell_cheap", "diagnostic", "hicar"]:
+    for name in candidates:
+        controls = ["station_gp", "cheap", "cell_cheap", "diagnostic", "hicar"]
+        if name == "lv95_hybrid":
+            controls.extend(
+                ["native_gp", "native_cheap", "lv95_diagnostic", "lv95_blend", "hybrid"]
+            )
+        for reference in controls:
             sensitivity.append(
                 dict(
                     method=name,
