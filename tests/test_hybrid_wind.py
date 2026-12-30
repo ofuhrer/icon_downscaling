@@ -212,3 +212,31 @@ def test_spatial_difference_uses_site_weighting():
     a = spatial_difference(e, zero, zero, np.array([1.0, 1.0, 4.0]), zero)
     assert a["blocks"] == 2 and a["mae_change"] == 2
     assert a["low"] == 1 and a["high"] == 4
+
+
+def test_direct_remap_matches_target_column_rules():
+    from hybrid_wind.direct import interpolate
+    from preprocessing.hicarprep.vertical import _interpolate_ordered_height_profile
+
+    hhl = np.broadcast_to(np.arange(7)[:, None, None] * 100.0, (7, 2, 3))
+    terrain = np.array([[-70, 0, 10], [50, 150, 299]])
+    target = terrain + np.array([0, 10, 35, 95, 250])[:, None, None]
+    values = np.random.default_rng(23).normal(size=hhl.shape)
+    for wind in (True, False):
+        v = values[:-1] if wind else values
+        out = interpolate(hhl, v, target, wind)
+        for j, i in np.ndindex(2, 3):
+            z = hhl[:, j, i]
+            if wind:
+                z = (z[1:] + z[:-1]) / 2
+            offset = (
+                np.searchsorted(z, terrain[j, i], side="right") if wind and terrain[j, i] > 1 else 0
+            )
+            bound = 0.02 if wind else 0.0
+            ref = _interpolate_ordered_height_profile(
+                z[offset:],
+                v[offset:, j, i],
+                target[int(wind) :, j, i],
+                lower_gradient_bounds=(-bound, bound),
+            )
+            np.testing.assert_allclose(out[:, j, i], ref, atol=1e-13)
