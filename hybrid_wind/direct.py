@@ -30,7 +30,7 @@ from preprocessing.hicarprep.vertical import (
 DATE = datetime(2020, 1, 14)
 
 
-def extract(weights):
+def extract(weights, start_time=DATE, intervals=1, *, pack=False):
     op = RBFWeights.read(weights)
     donors = np.unique(op.donor_index)
     with nc.Dataset(os.environ["ICON_EXTPAR"]) as f:
@@ -38,18 +38,27 @@ def extract(weights):
         lat, lon = [read_coordinate(f, k) for k in ["clat", "clon"]]
     if grid_fingerprint(lat, lon) != op.source_fingerprint:
         raise ValueError("source grid")
-    ref = DATE.isoformat() + "Z"
+    from .produce import period, digest
+    from .replay import save
+
+    times = period(start_time, intervals)
+    terrain_dates = sorted({t.replace(hour=0) for t in times})
     np.save("donors.npy", donors)
-    for tag, specs, h in [("terrain", [HALF_LEVEL_SPECS[1]], 0)] + [
-        (label + str(t), spec, t)
-        for t in [0, 1]
+    fields = {}
+    for tag, specs, h, valid in [
+        ("terrain" + (str(i) if i else ""), [HALF_LEVEL_SPECS[1]], None, d)
+        for i, d in enumerate(terrain_dates)
+    ] + [
+        (label + str(t), spec, t, valid)
+        for t, valid in enumerate(times)
         for label, spec in [("wind", FULL_LEVEL_SPECS[2:4]), ("vertical", [HALF_LEVEL_SPECS[0]])]
     ]:
         start = monotonic()
+        ref = valid.replace(hour=0).isoformat() + "Z"
         request = Path(tag + ".mars")
         params = "/".join(str(sp.param_id) for sp in specs)
         request.write_text(
-            f"retrieve,class=rd,stream=reanl,expver=r001,model=icon-rea-l-ch1,type=cf,date={DATE:%Y%m%d},time=0000,levtype=ml,levelist=1/to/{specs[0].levels},param={params},step={h}\n"
+            f"retrieve,class=rd,stream=reanl,expver=r001,model=icon-rea-l-ch1,type=cf,date={valid:%Y%m%d},time=0000,levtype=ml,levelist=1/to/{specs[0].levels},param={params},step={valid.hour}\n"
         )
         grib = Path(tag + ".grib")
         with Path(tag + ".log").open("w") as f:
@@ -62,19 +71,44 @@ def extract(weights):
         inv, _ = index_inventory(
             read_grib_fields(grib),
             specs,
-            (DATE + timedelta(hours=h)).isoformat() + "Z",
-            expected_step=h,
+            valid.isoformat() + "Z",
+            expected_step=valid.hour,
             expected_reference_time=ref,
             expected_uuid=uuid,
         )
         for spec in specs:
-            key = spec.name + ("" if tag == "terrain" else str(h))
             x = np.empty((spec.levels, len(donors)))
             for k in range(spec.levels):
                 x[k] = decode_values(
                     inv[spec.name][spec.levels - k], spec, lat.size, range_support_indices=donors
                 )[donors]
-            np.save(key + ".npy", x)
+            if h is None:
+                if tag == "terrain":
+                    np.save("HHL.npy", x)
+                else:
+                    np.testing.assert_array_equal(x, np.load("HHL.npy"))
+            elif pack:
+                fields[spec.name] = x
+            else:
+                np.save(spec.name + str(h) + ".npy", x)
+        if pack and tag == "terrain":
+            provenance = dict(
+                hhl=digest(Path("HHL.npy")),
+                donors=digest(Path("donors.npy")),
+                source=op.source_fingerprint,
+                target=op.target_fingerprint,
+                weights=digest(weights),
+            )
+        if pack and tag.startswith("vertical"):
+            if set(fields) != {"U", "V", "W"}:
+                raise ValueError("missing endpoint components")
+            save(
+                Path(valid.strftime("%Y%m%dT%H%M%S.npz")),
+                valid=valid.isoformat(),
+                **fields,
+                **provenance,
+            )
+            fields.clear()
         print(tag, len(donors), monotonic() - start, flush=True)
 
 
@@ -119,20 +153,23 @@ def interpolate(height, values, target, wind):
     return out
 
 
-def remap_wind(dom, geom, op, hhl, hfl, h, backend):
+def remap_wind(dom, geom, op, hhl, hfl, h, backend, *, fields=None):
     """Remap donor winds using the native HHL and three extra boundary levels."""
     from .solver import Wind
+
+    def values(k):
+        return fields[k] if fields is not None else np.load(f"{k}{h}.npy")
 
     u, v = [
         interpolate(
             geom,
-            op.apply(np.load(f"{key}{h}.npy"), monotone=True, backend=backend),
+            op.apply(values(key), monotone=True, backend=backend),
             np.concatenate((hhl[:1], hfl)),
             True,
         )
         for key in ("U", "V")
     ]
-    w = interpolate(geom, op.apply(np.load(f"W{h}.npy"), backend=backend), hhl, False)
+    w = interpolate(geom, op.apply(values("W"), backend=backend), hhl, False)
     w = adjust_vertical_velocity(
         target_hhl_m=hhl,
         interpolated_w_ms=w,
@@ -209,7 +246,9 @@ def compare(weights, reference, backend="numpy"):
 
 
 if __name__ == "__main__":
-    if sys.argv[1] == "extract":
+    if sys.argv[1] == "block":
+        extract(Path(sys.argv[2]), datetime.fromisoformat(sys.argv[3]), int(sys.argv[4]), pack=True)
+    elif sys.argv[1] == "extract":
         extract(Path(sys.argv[2]))
     else:
         compare(Path(sys.argv[2]), Path(sys.argv[3]), os.environ.get("WIND_BACKEND", "numpy"))

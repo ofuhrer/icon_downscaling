@@ -35,6 +35,12 @@ def build(source, archive, start, n, output):
         e, north = Transformer.from_crs(4326, 2056, always_xy=True).transform(
             dom["lon"][:], dom["lat"][:]
         )
+        aligned = getattr(dom, "epsg", None) == 2056
+        if aligned:
+            east, northing = np.meshgrid(dom["x"][:], dom["y"][:])
+            np.testing.assert_allclose(e, east, atol=0.1, rtol=0)
+            np.testing.assert_allclose(north, northing, atol=0.1, rtol=0)
+            rim = np.asarray(dom["support"][:])
     fields = []
     support = None
     for d in dates:
@@ -46,7 +52,12 @@ def build(source, archive, start, n, output):
             )
             i, dx = locate(np.asarray(f["E"][:], float), e)
             j, dy = locate(np.asarray(f["N"][:], float), north)
-            taper = np.clip(np.minimum(dx, dy) / 5000, 0, 1)
+            if aligned:
+                np.testing.assert_array_equal(np.asarray(f["E"][:])[i], east)
+                np.testing.assert_array_equal(np.asarray(f["N"][:])[j], northing)
+                taper = rim
+            else:
+                taper = np.clip(np.minimum(dx, dy) / 5000, 0, 1)
             if not np.isfinite(taper).all() or taper.max() != 1:
                 raise ValueError("MLWind coverage")
             if support is not None:

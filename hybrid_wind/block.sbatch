@@ -1,0 +1,52 @@
+#!/bin/bash
+#SBATCH --partition=pp-short
+#SBATCH --job-name=wind-block
+#SBATCH --nodes=1
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=4
+#SBATCH --mem=32G
+#SBATCH --time=00:30:00
+#SBATCH --no-requeue
+set -eo pipefail
+[ ! -f /etc/profile.d/modules.sh ] || . /etc/profile.d/modules.sh
+module use "${USER_ENV_ROOT:-/mch-environment/v8}/modules"
+module load python/3.11.7
+set -u
+bash "${REPO_ROOT:?}/scripts/check_slurm_partition.sh" "${SLURM_JOB_PARTITION:?}" >/dev/null
+[[ "$SLURM_JOB_PARTITION" == pp-short ]]
+s=$SCRATCH/icon_hicar
+work=$s/hybrid/block-$SLURM_JOB_ID
+mkdir "$work"
+cd "$work"
+printf '%s\n' "${COORDINATOR_COMMIT:?}" "${HICAR_COMMIT:?}" "${AREA:?}" > sources
+export PYTHONPATH=$REPO_ROOT OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+export ICON_EXTPAR=/oprusers/osm/opr.inn/data/ICON_INPUT/ICON-CH1-EPS/external_parameter_icon_grid_0001_R19B08_mch_tuned.nc
+export NUMBA_CACHE_DIR=$work/cache HICARPREP_RBF_THREADS=$SLURM_CPUS_PER_TASK
+if [[ $AREA == swiss ]]; then
+    (( SLURM_CPUS_PER_TASK >= 8 ))
+else
+    [[ $AREA == cha ]]
+fi
+: "${BEGIN:?}" "${INTERVALS:?}" "${STATIC_JOB:?}"
+base=$s/hybrid/lv95-$STATIC_JOB
+test -s "$base/lv95.npz" && test -f "$base/lv95.npz.ready" || exit 1
+test "$(tail -1 "$base/sources")" = "$AREA"
+printf '%s\n' "$BEGIN $INTERVALS" "$base" >> sources
+for file in weights.nc domain.nc; do
+    test -f "$base/$file.ready"
+    ln -s "$base/$file" "$file"
+done
+py=$s/seasonal_8day_alpha1_sxoff_rrtmgp_v1/venv/bin/python
+"$py" -V
+date -u
+"$py" -u -m hybrid_wind.operational domain.nc /store_new/mch/msclim/mlwind/1_deliverables/output-dataset "$BEGIN" "$INTERVALS" target.npz
+date -u
+uenv run --view=rea-l-ch1 fdb/5.21:v2 -- python -u -m hybrid_wind.direct block weights.nc "$BEGIN" "$INTERVALS"
+date -u
+for pass in write verify; do
+    "$py" -u -m hybrid_wind.produce . result "$BEGIN" "$INTERVALS" --direct --target target.npz --commit "$COORDINATOR_COMMIT" --hicar "$HICAR_COMMIT"
+done
+end=$(date -u -d "${BEGIN}:00Z + $INTERVALS hours" +%FT%T)
+"$py" -m hybrid_wind.audit result --start "$BEGIN" --stop "$end"
+du -sh result
+date -u

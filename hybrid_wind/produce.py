@@ -82,6 +82,9 @@ def write(path, signature, dom, hours, kind, paths, dates, targets, support):
         f.signature = signature
         f.conditioning = kind
         f.method = "endpoint quadrature, 24 levels, incremental mass projection"
+        if hasattr(dom, "forcing_method"):
+            f.method += ", " + dom.forcing_method
+            f.epsg = 2056
         f.createDimension("time", len(hours))
         f.createDimension("bounds", 2)
         flags = json.loads(signature)
@@ -153,14 +156,21 @@ def write(path, signature, dom, hours, kind, paths, dates, targets, support):
             )
 
 
-def run(source, output, start, n, commit, hicar, target=None, *, diagnostic=False):
+def run(source, output, start, n, commit, hicar, target=None, *, diagnostic=False, direct=False):
     if not all(re.fullmatch("[0-9a-f]{40}", x) for x in [commit, hicar]):
         raise ValueError("need both full source revisions")
     if diagnostic != (target is None):
         raise ValueError("choose a speed target or explicitly request diagnostic winds")
     dates = period(start, n)
     hours = np.array([(d - START) // HOUR for d in dates[1:]])
-    paths = [source / d.strftime("%Y%m%dT%H%M%S.nc") for d in dates]
+    suffix = ".npz" if direct else ".nc"
+    paths = [source / d.strftime("%Y%m%dT%H%M%S" + suffix) for d in dates]
+    if direct:
+        from .block import DirectDomain
+
+        for p in paths:
+            if not p.with_suffix(".npz.ready").is_file():
+                raise ValueError("unpublished direct endpoint")
     static = source / "domain.nc"
     kind = "diagnostic_only" if diagnostic else "station_speed"
     if target is not None:
@@ -170,8 +180,11 @@ def run(source, output, start, n, commit, hicar, target=None, *, diagnostic=Fals
                 if kind not in {"operational_mlwind", "historical_mlwind"}:
                     raise ValueError("unrecognized conditioning")
     files = [static, *paths] + ([] if diagnostic else [target])
+    if direct:
+        files += [source / k for k in ("weights.nc", "donors.npy", "HHL.npy")]
     sig = json.dumps(
         dict(
+            **({"forcing": "direct"} if direct else {}),
             coordinator=commit,
             hicar=hicar,
             inputs=[digest(p) for p in files],
@@ -194,7 +207,7 @@ def run(source, output, start, n, commit, hicar, target=None, *, diagnostic=Fals
                 if f.signature != sig:
                     raise ValueError("refuse to mix inputs, versions or conditioning")
             return "verified"
-        dom = Domain(static)
+        dom = DirectDomain(static) if direct else Domain(static)
         support = np.full(dom.lat.shape, 0.0 if diagnostic else 1.0)
         targets = None
         if target is not None:
@@ -204,12 +217,14 @@ def run(source, output, start, n, commit, hicar, target=None, *, diagnostic=Fals
                 )
                 if a["domain_sha256"].item() != dom.digest:
                     raise ValueError("target grid mismatch")
-                if kind == "operational_mlwind":
+                if kind == "operational_mlwind" or (direct and "support" in a):
                     support = a["support"]
                     if support.shape != dom.lat.shape or not np.all(
                         (support >= 0) & (support <= 1)
                     ):
                         raise ValueError("support")
+                if direct:
+                    np.testing.assert_array_equal(support.astype("f4"), dom.support.astype("f4"))
                 targets = a["speed_m_s"]
                 if not np.isfinite(targets).all() or targets.min() < 0:
                     raise ValueError("invalid speed")
@@ -236,6 +251,7 @@ if __name__ == "__main__":
     parser.add_argument("n", type=int)
     parser.add_argument("--commit", required=True)
     parser.add_argument("--hicar", required=True)
+    parser.add_argument("--direct", action="store_true")
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--target", type=Path)
     group.add_argument("--diagnostic", action="store_true")

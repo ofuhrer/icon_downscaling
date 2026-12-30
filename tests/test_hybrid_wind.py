@@ -260,3 +260,22 @@ def test_native_lattice_and_support():
         lattice(dict(s, x=s["x"] + 1), "swiss")
     with pytest.raises(AssertionError):
         lattice(dict(s, y=s["y"][::-1]), "cha")
+
+
+def test_direct_midnight_provenance(tmp_path, monkeypatch):
+    from datetime import datetime
+    from hybrid_wind import block
+
+    dom = object.__new__(block.DirectDomain)
+    dom.provenance = dict(hhl="fixed", donors="mask", source="icon", target="swiss", weights="rbf")
+    dom.geom = dom.op = dom.hhl = dom.hfl = dom.backend = None
+    when = datetime(2020, 1, 14)
+    path = tmp_path / "endpoint.npz"
+    np.savez(path, valid=when.isoformat(), **dom.provenance)
+    monkeypatch.setattr(block, "remap_wind", lambda *a, **kw: Wind(0, 0, np.array([0]), 1))
+    assert dom.load(path, when).w[0] == 0
+    with pytest.raises(ValueError, match="endpoint"):
+        dom.load(path, datetime(2020, 1, 13, 23))
+    dom.provenance["hhl"] = "changed"
+    with pytest.raises(ValueError, match="endpoint"):
+        dom.load(path, when)
