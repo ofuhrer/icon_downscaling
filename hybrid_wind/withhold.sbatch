@@ -23,4 +23,4 @@ export PYTHONPATH=$REPO_ROOT
 mkdir "$RESULTS"
 cd "$RESULTS"
 printf '%s\n' "${COORDINATOR_COMMIT:?}" "${HICAR_COMMIT:?}" > sources
-"$s/seasonal_8day_alpha1_sxoff_rrtmgp_v1/venv/bin/python" -u -m hybrid_wind.withhold extract
+"$s/seasonal_8day_alpha1_sxoff_rrtmgp_v1/venv/bin/python" -u -m hybrid_wind.withhold extract "${ENDING_HOUR:-313}"

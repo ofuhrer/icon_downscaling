@@ -1,4 +1,4 @@
-"""Swiss 14 Jan 2020 01 UTC input for the evaluation replay, excluding all target IDs."""
+"""Swiss 2020 hourly inputs for the evaluation replay, excluding all target IDs."""
 
 from pathlib import Path
 import sys
@@ -10,7 +10,7 @@ import numpy as np
 HOUR = 13 * 24 + 1
 
 
-def extract():
+def extract(hour=HOUR):
     from analysis.wind2020.extract import chunk, G, M
 
     config = (M.parent / "production-models/wmeanh_model/artifacts/model_config.yaml").read_text()
@@ -18,13 +18,15 @@ def extract():
         line.strip()[2:] for line in config.split("  all:\n")[1].split("\nmodel:")[0].splitlines()
     ]
     t = chunk(G, "time", 2)
-    row = 87648 + HOUR
-    assert t[row - 2 * len(t)] == HOUR
+    if not 1 <= hour <= 8784:
+        raise ValueError("2020 ending hour")
+    row = 87648 + hour
+    assert t[row - 2 * len(t)] == hour
     day, index = divmod(row, 24)
     x, y = chunk(G, "x"), chunk(G, "y")
     np.testing.assert_array_equal(x, np.arange(2474125, 2844000, 250))
     np.testing.assert_array_equal(np.sort(y), np.arange(1059125, 1324000, 250))
-    data = dict(x=x, y=y, hour=HOUR)
+    data = dict(x=x, y=y, hour=hour)
     for key in names:
         meta = json.loads((G / key / "zarr.json").read_text())
         dims = meta["dimension_names"]
@@ -53,7 +55,7 @@ def extract():
     Path("grid.npz.ready").touch()
 
 
-def infer(source):
+def infer(source, hour=HOUR):
     import pickle
     import torch
     import yaml
@@ -70,10 +72,10 @@ def infer(source):
         scaler = pickle.load(f)
     c = np.load(source / "annual-context.npz")
     g = np.load("grid.npz")
-    i = HOUR - 1
+    i = hour - 1
     ids = c["ids"]
     n = len(c["context"])
-    assert n == 685 and len(ids) == 83 and c["t"][i] == g["hour"] == HOUR
+    assert n == 685 and len(ids) == 83 and c["t"][i] == g["hour"] == hour
     assert not set(ids) & set(c["context"])
     shape = (len(g["y"]), len(g["x"]))
 
@@ -107,7 +109,7 @@ def infer(source):
     ):
         ref = np.load(source / "annual-prod.npz")
         np.testing.assert_array_equal(ids, ref["ids"])
-        assert ref["t"][i] == HOUR
+        assert ref["t"][i] == hour
         diff = abs(predict(X[:, n:])[0] - ref["pred"][i])
         print("station posterior replay max difference", diff.max(), flush=True)
         assert diff.max() < 0.001
@@ -135,7 +137,8 @@ def infer(source):
         speed=out,
         x=g["x"],
         y=g["y"],
-        hour=HOUR,
+        hour=hour,
+        context_count=int(np.isfinite(c["y"][i]).sum()),
         excluded=ids,
         context=c["context"],
     )
@@ -143,6 +146,6 @@ def infer(source):
 
 if __name__ == "__main__":
     if sys.argv[1] == "extract":
-        extract()
+        extract(int(sys.argv[2]) if len(sys.argv) > 2 else HOUR)
     elif sys.argv[1] == "infer":
-        infer(Path(sys.argv[2]))
+        infer(Path(sys.argv[2]), int(sys.argv[3]) if len(sys.argv) > 3 else HOUR)
