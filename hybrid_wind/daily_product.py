@@ -104,7 +104,8 @@ def validate(block, reference, posterior, coords, ends, previous):
             raise ValueError("changed inputs at join")
     else:
         last = None
-    match_reference(path, m, identity, reference)
+    if reference is not None:
+        match_reference(path, m, identity, reference)
     out = defaultdict(list)
     with np.load(posterior) as p, np.load(target) as t, nc.Dataset(path) as f:
         if (
