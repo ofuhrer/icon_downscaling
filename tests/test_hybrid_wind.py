@@ -318,3 +318,18 @@ def test_withheld_grid_identity_and_time(tmp_path):
     np.savez(ml, **dict(args, x=x + 1))
     with pytest.raises(AssertionError):
         build(domain, ml, start, target)
+
+
+def test_neutral_profile_keeps_valleys_and_free_air():
+    from hybrid_wind.shear import profile
+
+    z = np.broadcast_to(np.array([10, 100, 1500])[:, None, None], (3, 2, 2))
+    rise = np.array([[-100, 0], [90, 90]])
+    roughness = np.array([[0.1, 0.1], [0.1, 1]])
+    factor = profile(z, rise, roughness)
+    np.testing.assert_array_equal(factor[:, 0], 1)
+    assert factor[0, 1, 0] == pytest.approx(np.log(101) / np.log(1001))
+    assert 0 < factor[0, 1, 1] < factor[0, 1, 0] < factor[1, 1, 0] < 1
+    np.testing.assert_allclose(factor[-1], 1, atol=1e-7)
+    with pytest.raises(ValueError):
+        profile(z, rise, roughness * 0)
