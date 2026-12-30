@@ -2136,3 +2136,38 @@ def test_stage_rotation_keeps_time_and_sites_separate():
     sine = np.array([0, 1, 0])
     result = average(pair, sine, np.array([1, 0, 1]))
     np.testing.assert_allclose(result, [[1, 0, 0], [3, 3, 0], [2, 0, 0]])
+
+
+def test_relaxation_needs_surface_support_and_downward_increment():
+    from hybrid_wind.relaxation import supported
+
+    initial = np.array([8, 8, 8, 8, 8, 8, 8])
+    gp = np.array([9, 8, 4, 4, 4, 4, 4])
+    surface = np.array([11, 8, 2, 4, 6, 8, 11])
+    np.testing.assert_array_equal(
+        supported(initial, gp, surface), [0.75, 0.75, 0.75, 0.75, 0.625, 0.5, 0.5]
+    )
+
+
+def test_rescaling_matches_direct_two_endpoint_update_including_calm_and_turning():
+    from hybrid_wind.relaxation import rescale
+    from hybrid_wind.stages import average, increment
+
+    rng = np.random.default_rng(42)
+    pair = rng.normal(size=(2, 2, 19))
+    pair[:, :, 0] = 0
+    pair[0, :, 1] = -pair[1, :, 1]
+    target = rng.random(19) * 8
+    target[2] = 0
+    agl = np.broadcast_to(np.array([6.0, 18.0])[:, None], (2, 19))
+    mask = np.full(19, 1 / 3)
+    initial = average(pair, np.zeros(19), np.ones(19))
+    adjusted = average(increment(pair, target, mask, agl), np.zeros(19), np.ones(19))
+    for f in (0.0, 0.5, 0.75, 1.0, rng.random(19)):
+        speed = np.hypot(pair[:, 0], pair[:, 1])
+        goal = target * speed / np.maximum(speed.mean(0), 1e-6)
+        scale = (goal - speed) / np.hypot(speed, 0.5) * f * (2 + np.exp(-0.08)) / 3
+        expected = average(pair * (1 + scale[:, None]), np.zeros(19), np.ones(19))
+        np.testing.assert_allclose(rescale(initial, adjusted, f), expected, rtol=0, atol=1e-12)
+    with pytest.raises(ValueError):
+        rescale(initial, adjusted, 1.001)
