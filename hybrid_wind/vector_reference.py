@@ -1,7 +1,5 @@
-"""Verify the 2019 ten-minute observation archive and score inexpensive vector controls."""
+"""Verify the independent ten-minute observation archive and score inexpensive vector controls."""
 
-from calendar import monthrange
-from datetime import datetime
 from pathlib import Path
 import re
 import sys
@@ -12,6 +10,8 @@ import pandas as pd
 from .daily import sealed
 from .dense_score import reported
 from .holdout import PLAN, MODEL
+from .directions import span
+from .point_year import PLANS
 from .produce import digest
 from .replay import save
 from .score_directions import angle_error
@@ -19,6 +19,10 @@ from .score_directions import angle_error
 COORD = "62ca26593b4ee72428c0e2ea2fdbc9e2140cdbef"
 HICAR = "0294a983bcd7077d8f5ca605cce19d2755deed83"
 POINT = "f8ef4244be5a5c1f11072c655e071361bde944b4c27ca693a4582343253cd869"
+
+
+REPLICA = "3762101f861d2b1ee0ee90077fc4b449f0bbde0e"
+POINT23 = "5a4071bea8f806437331fee03ee1253375c07ca6059318f4873cd4c66f4451d2"
 
 
 def conflicts(ids, ends, eligible, measured, corrected):
@@ -50,17 +54,18 @@ def conflicts(ids, ends, eligible, measured, corrected):
     return bad
 
 
-def month_data(folder, month, ids):
+def month_data(folder, month, ids, year=2019):
     src = (folder / "sources").read_text().splitlines()
-    if src[:4] != [COORD, HICAR, str(month), ",".join(ids)]:
+    source, tag = (COORD, str(month)) if year == 2019 else (REPLICA, f"{year}-{month}")
+    if year not in PLANS or src[:4] != [source, HICAR, tag, ",".join(ids)]:
         raise ValueError("incorrect monthly vector source")
     path = sealed(folder, "sample")
     with np.load(path) as z:
         a = dict(z)
-    if a["plan_sha"] != PLAN or not re.fullmatch("[0-9a-f]{64}", str(a["csv_sha"])):
+    if a["plan_sha"] != PLANS[year] or not re.fullmatch("[0-9a-f]{64}", str(a["csv_sha"])):
         raise ValueError("unexpected observation source")
-    n = monthrange(2019, month)[1] * 24
-    times = np.datetime64(datetime(2019, month, 1), "h") + np.arange(1, n + 1)
+    start, n = span(year, month)
+    times = np.datetime64(start, "h") + np.arange(1, n + 1)
     np.testing.assert_array_equal(a["ending_utc"], times)
     np.testing.assert_array_equal(a["ids"], ids)
     counts = a["counts"]
@@ -94,21 +99,25 @@ def compare_reports(test, reference):
 
 
 def read_year(plan, points, months, pilots):
-    if digest(plan) != PLAN or digest(sealed(points, "sample")) != POINT:
+    year = 2019 if digest(plan) == PLAN else 2023
+    point = POINT if year == 2019 else POINT23
+    if digest(plan) != PLANS[year] or digest(sealed(points, "sample")) != point:
         raise ValueError("wrong plan or annual point replay")
     with np.load(plan) as p, np.load(points / "sample.npz") as a:
-        if a["model_sha"] != MODEL or a["plan_sha"] != PLAN or not p["margin"].all():
+        if a["model_sha"] != MODEL or a["plan_sha"] != PLANS[year]:
             raise ValueError("invalid verification period or model")
         np.testing.assert_array_equal(a["ids"], p["ids"])
-        np.testing.assert_array_equal(a["ending_utc"], p["ending_utc"])
-        mask, ends = p["smn"], p["ending_utc"]
+        mask, ends = p["smn"], p["ending_utc"][p["margin"]]
+        np.testing.assert_array_equal(a["ending_utc"], ends)
         data = {k: a[k][mask] for k in ("ids", "e", "n", "tpi")}
-        data.update(ground=p["ground"][mask], ending_utc=ends, good=p["good"][:, mask])
+        data.update(ground=p["ground"][mask], ending_utc=ends, good=p["good"][p["margin"]][:, mask])
         for key in ("station_rea", "obs", "mlwind", "dated", "buffered"):
             data[key] = a[key][:, mask]
 
     ids = data["ids"]
-    monthly, hashes = zip(*(month_data(d, i, ids) for i, d in enumerate(months, 1)), strict=True)
+    monthly, hashes = zip(
+        *(month_data(d, i, ids, year) for i, d in enumerate(months, 1)), strict=True
+    )
     for m in monthly[1:]:
         np.testing.assert_array_equal(m["sensor"], monthly[0]["sensor"])
     for key in ("ending_utc", "speed", "measured", "counts", "u", "v"):
@@ -117,14 +126,19 @@ def read_year(plan, points, months, pilots):
             np.testing.assert_array_equal(value, data["station_rea" if key == "speed" else key])
         else:
             data[key] = value
-    data.update(month_sha=hashes, plan_sha=PLAN, point_sha=POINT)
-    for folder, day in zip(
-        pilots, ["2019-01-01", "2019-04-01", "2019-07-01", "2019-10-01", "2019-12-31"], strict=True
-    ):
+    data.update(month_sha=hashes, plan_sha=PLANS[year], point_sha=point)
+    days = (
+        ["2019-01-01", "2019-04-01", "2019-07-01", "2019-10-01", "2019-12-31"]
+        if year == 2019
+        else ["2023-01-01", "2023-12-31"]
+    )
+    for folder, day in zip(pilots, days, strict=True):
         use = (ends - np.timedelta64(1, "h")).astype("datetime64[D]") == np.datetime64(day)
         reference = reported(folder, ids, pd.DatetimeIndex(ends[use]))
         test = data["measured"][use]
-        print(day, "matched", np.isfinite(reference[:, :, 0]).sum(), compare_reports(test, reference))
+        print(
+            day, "matched", np.isfinite(reference[:, :, 0]).sum(), compare_reports(test, reference)
+        )
     ok = data["good"]
     measured = data["measured"]
     measured[~ok] = np.nan
@@ -136,6 +150,9 @@ def read_year(plan, points, months, pilots):
         np.nanmax(diff),
         (diff > 0.051).sum(),
     )
+    if year == 2023:
+        for i, j in np.argwhere(diff > 0.051)[:30]:
+            print("review", ids[j], ends[i], measured[i, j, 0], data["obs"][i, j])
     bad = conflicts(ids, ends, ok, measured, data["obs"])
     data["conflict"] = bad
     data["excluded_vectors"] = measured[bad]
@@ -145,6 +162,9 @@ def read_year(plan, points, months, pilots):
 
 def evaluate(d):
     from .annual import paired_changes
+    from .reference_scores import calendar_days
+
+    year = 2023 if d["plan_sha"] == PLANS[2023] else 2019
 
     s, x, y = np.moveaxis(d["measured"], -1, 0)
     common = np.isfinite(x + y)
@@ -223,7 +243,12 @@ def evaluate(d):
         if k == "rea":
             continue
         delta = paired_changes(
-            np.where(common, 0.0, np.nan), losses[k], losses["rea"], d["e"], d["n"]
+            calendar_days(np.where(common, 0.0, np.nan), year),
+            calendar_days(losses[k], year),
+            calendar_days(losses["rea"], year),
+            d["e"],
+            d["n"],
+            seed=year,
         )
         changes.append(delta[delta.metric == "hourly_mae"].assign(method=k, metric="vector_mae"))
     pd.concat(changes).to_csv("vector_changes.csv", mode="x", index=False)
@@ -231,8 +256,8 @@ def evaluate(d):
 
 if __name__ == "__main__":
     plan, points, *folders = map(Path, sys.argv[1:])
-    if len(folders) != 17:
-        raise ValueError("provide twelve monthly folders and the five daily controls in UTC order")
+    if len(folders) not in (14, 17):
+        raise ValueError("provide twelve monthly folders and the daily controls in UTC order")
     a = read_year(plan, points, folders[:12], folders[12:])
     save(Path("vector_year.npz"), **a)
     evaluate(a)

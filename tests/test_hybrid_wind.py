@@ -1525,13 +1525,13 @@ def test_monthly_vector_sources_bind_correct_times_and_counts(tmp_path):
     a = np.zeros((672, 19))
     count = np.full(a.shape, 6)
 
-    def create():
+    def create(plan=PLAN):
         np.savez(
             path,
             ids=ids,
             sensor=ids,
             ending_utc=ends,
-            plan_sha=PLAN,
+            plan_sha=plan,
             csv_sha="1" * 64,
             u=a,
             v=a,
@@ -1556,6 +1556,20 @@ def test_monthly_vector_sources_bind_correct_times_and_counts(tmp_path):
     create()
     with pytest.raises(AssertionError):
         month_data(tmp_path, 2, ids)
+
+    from hybrid_wind.vector_reference import REPLICA, PLANS
+
+    (tmp_path / "sources").write_text("\n".join([REPLICA, HICAR, "2023-12", ",".join(ids)]))
+    ends = np.arange("2023-12-01T01", "2023-12-31T23", dtype="datetime64[h]")
+    a = np.zeros((742, 19))
+    count = np.full(a.shape, 6)
+    create()
+    with pytest.raises(ValueError, match="observation source"):
+        month_data(tmp_path, 12, ids, 2023)
+    create(PLANS[2023])
+    assert month_data(tmp_path, 12, ids, 2023)[1] == digest(path)
+    with pytest.raises(ValueError, match="monthly vector source"):
+        month_data(tmp_path, 12, ids)
 
 
 def test_annual_manifest_allows_one_vector_archive_per_month(tmp_path):
