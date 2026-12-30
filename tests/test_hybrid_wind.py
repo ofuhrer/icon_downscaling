@@ -1962,7 +1962,7 @@ def test_verified_year_rejects_partial_grids_and_unbound_samples(tmp_path):
 
 
 def test_year_selection_checks_gaps_months_and_checksum(tmp_path):
-    from hybrid_wind.year_samples import select, key, DATES, digest
+    from hybrid_wind.year_samples import select, key, DATES, digest, quarters, hour_rows
     import json
 
     file = tmp_path / "selection.json"
@@ -1971,6 +1971,17 @@ def test_year_selection_checks_gaps_months_and_checksum(tmp_path):
     file.write_text(json.dumps(full))
     marker.write_text(digest(file))
     assert len(select(file, DATES[0], 365)) == 365
+    np.testing.assert_array_equal(hour_rows(select(file, DATES[0], 365)), np.arange(8760))
+    first = quarters(file, "first")
+    second = quarters(file, "second")
+    assert [d.month for d, _, _ in first] == [1, 4, 7, 10]
+    assert all(d.day == 1 for d, _, _ in first)
+    np.testing.assert_array_equal(hour_rows(second), hour_rows(first) + 24)
+    np.testing.assert_array_equal(
+        hour_rows(quarters(file, "both")), np.union1d(hour_rows(first), hour_rows(second))
+    )
+    with pytest.raises(ValueError, match="ordered unique"):
+        hour_rows(first + first)
     assert [r[0].month for r in select(file, DATES[89], 2)] == [3, 4]
     with pytest.raises(ValueError):
         select(file, DATES[-1], 2)
@@ -1980,6 +1991,9 @@ def test_year_selection_checks_gaps_months_and_checksum(tmp_path):
         select(file, DATES[0], 1)
     marker.write_text(digest(file))
     assert len(select(file, DATES[89], 2)) == 2
+    assert quarters(file, "first") == first
+    with pytest.raises(ValueError, match="missing daily"):
+        quarters(file, "both")
     with pytest.raises(ValueError, match="missing daily"):
         select(file, DATES[0], 365)
 

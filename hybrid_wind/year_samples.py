@@ -138,14 +138,28 @@ def select(file, start, days):
     return [(d, *found[key(d)]) for d in result]
 
 
-def verify(root, file, samples, start, days):
+def quarters(file, part):
+    """The first and second days are disjoint. Never substitute another available day."""
+    starts = [datetime(2019, month, 1) for month in (1, 4, 7, 10)]
+    offsets = {"first": (0,), "second": (1,), "both": (0, 1)}[part]
+    return [select(file, day + i * 24 * HOUR, 1)[0] for day in starts for i in offsets]
+
+
+def hour_rows(selected):
+    dates = [d for d, _, _ in selected]
+    if not dates or dates != sorted(set(dates)) or any(d not in DATES for d in dates):
+        raise ValueError("expected ordered unique 2019 days")
+    return np.concatenate([(d - START) // HOUR + np.arange(24) for d in dates])
+
+
+def verify(root, samples, selected, *, quarterly=False):
     # The Balfrin solver environment runs only inventory and omits pandas.
     import pandas as pd
     from .annual import check_folders, join
     from .holdout_score import assemble, score
     from .vector_reference import POINT
 
-    selected = select(file, start, days)
+    sl = hour_rows(selected)
     h = root / "hybrid"
     plan = h / "quality-reserved-747e56d/plan-2019.npz"
     vectors = h / "year-vector-d626002/vector_year.npz"
@@ -172,8 +186,6 @@ def verify(root, file, samples, start, days):
                 raise ValueError(f"wrong product or observations for {day}")
             data.append(d)
             files.append((folder.resolve(), obs.resolve()))
-        offset = (start - START) // HOUR
-        sl = slice(offset, offset + 24 * days)
         ends = p["ending_utc"][sl]
         joined = join(data, ends, p["good"][sl])
         for control in [ref, g]:
@@ -182,8 +194,21 @@ def verify(root, file, samples, start, days):
         for k in ["mlwind", "station_rea"]:
             np.testing.assert_array_equal(joined[k], g[k][sl])
         np.testing.assert_array_equal(joined["obs"], np.where(p["good"][sl], g["obs"][sl], np.nan))
-    print("verified calendar, observations and controls", start, days)
-    if days == 365:
+        if quarterly and selected[0][0] == START:
+            original = h / "quarter-a7e3f15/quarter.npz"
+            if digest(original) != "d16c4c2cebf7586ff46b1d97eeceecd45613026899903c7e7c4f8188ed5a3a6b":
+                raise ValueError("wrong first-day reference")
+            first = [d for d, (date, _, _) in zip(data, selected) if date.day == 1]
+            ix = hour_rows([r for r in selected if r[0].day == 1])
+            check = join(first, p["ending_utc"][ix], p["good"][ix])
+            with np.load(original) as ref_days:
+                if set(check) != set(ref_days.files):
+                    raise ValueError("different quarterly fields")
+                for k, value in check.items():
+                    np.testing.assert_array_equal(value, ref_days[k])
+            print("exact first-day reference", len(check), "fields")
+    print("verified calendar, observations and controls", selected[0][0], len(selected))
+    if len(selected) == 365:
         frame = pd.DataFrame(files, columns=["sample", "vectors"]).astype(str)
         check_folders(frame, ends)
         write_text(Path("annual.csv"), frame.to_csv(index=False))
@@ -204,8 +229,15 @@ if __name__ == "__main__":
     b.add_argument("samples", type=Path)
     b.add_argument("--start", type=datetime.fromisoformat, default=START)
     b.add_argument("--days", type=int, default=365)
+    c = sub.add_parser("quarter")
+    c.add_argument("root", type=Path)
+    c.add_argument("selection", type=Path)
+    c.add_argument("samples", type=Path)
+    c.add_argument("part", choices=["first", "second", "both"])
     args = p.parse_args()
     if args.mode == "inventory":
         inventory(args.root, args.calendar)
+    elif args.mode == "quarter":
+        verify(args.root, args.samples, quarters(args.selection, args.part), quarterly=True)
     else:
-        verify(args.root, args.selection, args.samples, args.start, args.days)
+        verify(args.root, args.samples, select(args.selection, args.start, args.days))
