@@ -20,6 +20,12 @@ def factor(error, scale, cal):
     return np.quantile(abs(error[usable]) / scale[usable], 0.9, method="higher")
 
 
+def hourly_factor(error, scale, cal):
+    if error.shape != scale.shape or cal.shape != (error.shape[1],):
+        raise ValueError("unmatched calibration sites")
+    return np.array([factor(e[None], s[None], cal) for e, s in zip(error, scale)])[:, None]
+
+
 def read(folder, intervals, wind):
     locations = folder / "locations.npz"
     with np.load(locations) as meta, np.load(sealed(intervals, "sample")) as p:
@@ -59,12 +65,18 @@ def compare(left, right):
                 continue
             center = p[model]
             shift = center - p["gp"]
-            for case, source in [("shift", None), ("other_day", q), ("same_day", p)]:
+            for case, source in [
+                ("shift", None),
+                ("other_day", q),
+                ("same_day", p),
+                ("same_hour", p),
+            ]:
                 if source is None:
                     m = 1.0
                     low, high = lower + shift, upper + shift
                 else:
-                    m = factor(
+                    estimate = hourly_factor if case == "same_hour" else factor
+                    m = estimate(
                         source[model] - source["obs"],
                         (source["upper"] - source["lower"]) * 0.5,
                         ~use,
@@ -82,7 +94,9 @@ def compare(left, right):
                             method=model,
                             case=case,
                             group=group,
-                            factor=m,
+                            factor=np.mean(m),
+                            min_factor=np.min(m),
+                            max_factor=np.max(m),
                             **evaluate(y[good], low[good].clip(min=0), high[good]),
                         )
                     )

@@ -736,3 +736,15 @@ def test_vector_attribution():
     np.testing.assert_allclose(decompose(1.0, 0.0, -1.0, 0.0, 1.0, 0.0), [0, -2])
     with pytest.raises(ValueError):
         decompose(1.0, 0.0, 0.0, 0.0, 1.0, 0.0)
+
+
+def test_current_hour_factor_uses_no_future_or_target():
+    from hybrid_wind.crossday import hourly_factor
+
+    e = np.array([[1.0, 10.0], [2.0, 30.0]])
+    scale = np.ones_like(e)
+    active = np.array([True, False])
+    np.testing.assert_array_equal(hourly_factor(e, scale, active), [[1.0], [2.0]])
+    e[1, 0] = np.nan
+    with pytest.raises(ValueError):
+        hourly_factor(e, scale, active)
