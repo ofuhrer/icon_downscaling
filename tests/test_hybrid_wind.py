@@ -845,3 +845,20 @@ def test_loo_matches_literal_station_deletion():
     assert result["loo_count"] == [11] and result["loo_factor"][0] > 0
     with pytest.raises(ValueError):
         calibrate(gp, x[None, :10], y[None, :10])
+
+
+def test_year_and_month_completeness_use_interval_start():
+    from hybrid_wind.verification_plan import annual_sets
+
+    t = np.arange(
+        np.datetime64("2020-01-01T01"), np.datetime64("2021-01-01T01"), np.timedelta64(1, "h")
+    )
+    valid = np.ones((len(t), 3), bool)
+    valid[: 31 * 24, 0] = False
+    valid[::4, 1] = False
+    annual, balanced, fraction = annual_sets(t, valid)
+    np.testing.assert_array_equal(annual, [True, False, True])
+    np.testing.assert_array_equal(balanced, [False, False, True])
+    assert fraction[0, 0] == 0 and fraction[-1, 0] == 1
+    with pytest.raises(ValueError):
+        annual_sets(t[:1000], valid[:1000])
