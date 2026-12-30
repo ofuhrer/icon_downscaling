@@ -35,7 +35,7 @@ echo "$driver $WINDOW_SHA $STAGE $BEGIN $SLURM_JOB_ID"
 check_wind_cycle() {
     [[ ${CYCLE_JOB:?} =~ ^[0-9]+$ ]]
     "$py" -u -m hybrid_wind.window "$dest/pilot_27e992e" "$s/data/cycle-$CYCLE_JOB" \
-        "$BEGIN" "$STATIONS_SHA" "${EXPECTED_COUNTS:?}" "$@"
+        "$BEGIN" "$STATIONS_SHA" "${EXPECTED_COUNTS:?}" "$@" --anchor "${ANCHOR:-previous}"
 }
 case "${STAGE:?}" in
     preflight) check_wind_cycle ;;

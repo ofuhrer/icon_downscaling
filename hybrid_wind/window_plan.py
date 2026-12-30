@@ -85,8 +85,21 @@ def request(root, start, n):
     return ",".join(ids), result
 
 
-def commands(rev, sha, sites, rows, mode, jobs):
-    required = {"run": 0, "preflight": 1, "solve": 1, "check": 2, "finish": 2, "retain": 3}
+def commands(rev, sha, sites, rows, mode, jobs, *, anchor="previous", shared=False):
+    if anchor not in ("previous", "next"):
+        raise ValueError("choose an adjacent anchor")
+    if anchor == "next":
+        rows = list(reversed(rows))
+    allocation = "--mem=24G --time=00:50:00" if shared else "--exclusive --mem=0"
+    required = {
+        "weather": 0,
+        "run": 0,
+        "preflight": 1,
+        "solve": 1,
+        "check": 2,
+        "finish": 2,
+        "retain": 3,
+    }
     if mode not in required or len(jobs) != required[mode] or any(j <= 0 for j in jobs):
         raise ValueError("wrong predecessor jobs for stage")
     if not 1 <= len(rows) <= (7 if mode == "run" else 1):
@@ -102,7 +115,7 @@ def commands(rev, sha, sites, rows, mode, jobs):
         "[ ! -f /etc/profile.d/modules.sh ] || . /etc/profile.d/modules.sh",
         'module use "${USER_ENV_ROOT:-/mch-environment/v8}/modules"',
         f'export REPO_ROOT="$SCRATCH/icon_hicar/hybrid-{rev[:7]}" WINDOW_SHA={sha}',
-        f"export TEST_SITES={sites}",
+        f"export TEST_SITES={sites} ANCHOR={anchor}",
         'cd "$REPO_ROOT"',
         "unset CYCLE_JOB BLOCK_JOB HOLDOUT_JOB",
         "submit_wind_stage() {",
@@ -118,22 +131,24 @@ def commands(rev, sha, sites, rows, mode, jobs):
     for day, stations, _ in rows:
         stamp = datetime.fromisoformat(day).strftime("%Y/%m/%Y%m%dT%H-24h.nc")
         lines.append(f'test -f "$SCRATCH/icon_hicar/hybrid-27e992e/{stations}.npz.ready"')
-        if mode in ("run", "solve"):
+        if mode in ("run", "solve", "weather"):
             lines.append(
                 "test ! -e /store_new/mch/msopr/olifu/icon_downscaling/hybrid_wind/pilot_27e992e/"
                 + stamp
             )
     for index, (day, stations, counts) in enumerate(rows):
         lines.append(f"export BEGIN={day} STATIONS_SHA={stations} EXPECTED_COUNTS={counts}")
-        if mode == "run":
+        if mode in ("run", "weather"):
             lines.append("unset CYCLE_JOB BLOCK_JOB HOLDOUT_JOB")
             lines.append(
                 "submit_wind_stage weather" + (" --dependency=afterok:$id" if index else "")
             )
+            if mode == "weather":
+                continue
             lines.append("export CYCLE_JOB=$id")
         if mode in ("run", "solve"):
             lines.append(
-                "submit_wind_stage solve --exclusive --mem=0 --cpus-per-task=8"
+                f"submit_wind_stage solve {allocation} --cpus-per-task=8"
                 + (" --dependency=afterok:$CYCLE_JOB" if mode == "run" else "")
             )
             lines.append("export BLOCK_JOB=$id")
@@ -158,6 +173,8 @@ if __name__ == "__main__":
     emit.add_argument("days", type=int)
     emit.add_argument("mode")
     emit.add_argument("jobs", nargs="*", type=int)
+    emit.add_argument("--anchor", choices=["previous", "next"], default="previous")
+    emit.add_argument("--shared", action="store_true")
     a = p.parse_args()
     if a.op == "build":
         build(a.dest)
@@ -171,4 +188,14 @@ if __name__ == "__main__":
             a.driver / "hybrid_wind/window.sbatch"
         ):
             raise ValueError("wrong driver revision")
-        print(commands(rev, digest(manifest), *request(a.root, a.start, a.days), a.mode, a.jobs))
+        print(
+            commands(
+                rev,
+                digest(manifest),
+                *request(a.root, a.start, a.days),
+                a.mode,
+                a.jobs,
+                anchor=a.anchor,
+                shared=a.shared,
+            )
+        )

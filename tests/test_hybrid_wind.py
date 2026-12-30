@@ -1888,3 +1888,56 @@ def test_bias_persistence_matches_by_start_hour_and_requires_every_month():
     np.testing.assert_array_equal(keep, [False, True])
     with pytest.raises(AssertionError):
         support(a, b, first, first)
+
+
+def test_window_requires_anchor_and_checks_the_other_side(tmp_path, monkeypatch):
+    from datetime import datetime, timedelta
+    from hybrid_wind import window
+
+    start = datetime(2019, 3, 31)
+    prev = start - timedelta(days=1)
+    after = start + timedelta(days=1)
+    weather = tmp_path / "weather.npz"
+    np.savez(weather, x=1)
+    monkeypatch.setattr(window, "edges", lambda data, day: dict(opening="A", closing="B"))
+    pairs = {prev: dict(closing="A"), after: dict(opening="B")}
+    monkeypatch.setattr(window, "read", lambda path, day: pairs[day])
+    paths = [window.product(tmp_path, day) for day in (prev, after)]
+    for path in paths:
+        path.parent.mkdir(parents=True, exist_ok=True)
+    paths[1].touch()
+    assert window.neighbours(tmp_path, start, weather, "next") == [(after, paths[1])]
+    with pytest.raises(FileNotFoundError):
+        window.neighbours(tmp_path, start, weather, "previous")
+    paths[0].with_suffix(".json").touch()
+    with pytest.raises(FileNotFoundError):
+        window.neighbours(tmp_path, start, weather, "next")
+    paths[0].touch()
+    for anchor in ["next", "previous"]:
+        assert len(window.neighbours(tmp_path, start, weather, anchor)) == 2
+    for day, key, anchor in [(prev, "closing", "next"), (after, "opening", "previous")]:
+        saved = pairs[day][key]
+        pairs[day][key] = "X"
+        with pytest.raises(ValueError, match="midnight"):
+            window.neighbours(tmp_path, start, weather, anchor)
+        pairs[day][key] = saved
+
+
+def test_backward_window_has_ordered_dependencies_and_separate_weather_stage():
+    from hybrid_wind.window_plan import commands
+    import subprocess
+
+    setup = ("a" * 40, "b" * 64, "A,B")
+    rows = [(f"2019-03-{day}T00", "c" * 64, "1,1") for day in (30, 31)]
+    code = commands(*setup, rows, "run", [], anchor="next", shared=True)
+    subprocess.run(["bash", "-n"], input=code, text=True, check=True)
+    assert code.index("BEGIN=2019-03-31") < code.index("BEGIN=2019-03-30")
+    assert code.count("--dependency=afterok:") == 5 and "ANCHOR=next" in code
+    assert code.count("--mem=24G --time=00:50:00 --cpus-per-task=8") == 2
+    assert "--exclusive" not in code
+    only = commands(*setup, rows[1:], "weather", [], anchor="next")
+    assert only.count("submit_wind_stage ") == 1 and "submit_wind_stage weather" in only
+    with pytest.raises(ValueError):
+        commands(*setup, rows, "weather", [])
+    with pytest.raises(ValueError):
+        commands(*setup, rows, "run", [], anchor="ignore")

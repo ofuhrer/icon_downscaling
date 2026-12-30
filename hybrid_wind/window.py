@@ -1,8 +1,8 @@
-"""Bind consecutive independent days to their published predecessor on Balfrin."""
+"""Bind consecutive independent days to published neighbours on Balfrin."""
 
+import argparse
 from datetime import datetime
 from pathlib import Path
-import sys
 
 import netCDF4 as nc
 import numpy as np
@@ -64,40 +64,77 @@ def common(left, right, day):
         raise ValueError("nonadjacent or incompatible national days")
 
 
-def predecessor(archive, start, weather):
-    """Check the overlapping predictors before committing a solver node."""
-    prev = start - 24 * HOUR
-    path = product(archive, prev)
+def neighbours(archive, start, weather, anchor):
+    """Require the chosen anchor and compare every other existing neighbour."""
+    if anchor not in ("previous", "next"):
+        raise ValueError("invalid anchor")
     with np.load(weather) as data:
-        compare(read(path, prev), edges(data, start))
-    return path
+        current = edges(data, start)
+    result = []
+    for side, step in (("previous", -1), ("next", 1)):
+        day = start + step * 24 * HOUR
+        path = product(archive, day)
+        if side != anchor and not any(
+            path.with_suffix(ext).exists()
+            for ext in (".nc", ".nc.ready", ".json", ".edges.json", ".edges.json.ready")
+        ):
+            continue
+        if not path.is_file():
+            raise FileNotFoundError(path)
+        other = read(path, day)
+        if step == -1:
+            compare(other, current)
+        else:
+            compare(current, other)
+        result.append((day, path))
+        print("verified predictors", side, day, flush=True)
+    return result
 
 
-def join(path, start, post, block):
+def join(adjacent, start, post, block):
     new, meta, ident = published(block)
-    common(inspect(path), (meta, ident), start)
     target = block / "target.npz"
     with np.load(target) as t:
         if digest(target) != meta["inputs"][26] or t["posterior_sha256"] != digest(post):
             raise ValueError("wrong solver target")
-    with nc.Dataset(path) as a, nc.Dataset(new) as b:
-        old = field(a["speed"], -1)
-        current = field(b["speed"], 0)
-        delta = np.mean(abs(current - old))
-        if delta == 0:
-            raise ValueError("frozen midnight")
-    print("verified join", start, "mean absolute change", delta, "shared wind", meta["inputs"][1])
+    for day, path in adjacent:
+        left = (path, *inspect(path))
+        right = (new, meta, ident)
+        if day > start:
+            left, right = right, left
+        midnight = max(day, start)
+        common(left[1:], right[1:], midnight)
+        with nc.Dataset(left[0]) as a, nc.Dataset(right[0]) as b:
+            delta = np.mean(abs(field(b["speed"], 0) - field(a["speed"], -1)))
+            if not np.isfinite(delta) or delta == 0:
+                raise ValueError("invalid or frozen midnight")
+        print(
+            "verified join",
+            midnight,
+            "mean absolute change",
+            delta,
+            "shared wind",
+            right[1]["inputs"][1],
+        )
 
 
 if __name__ == "__main__":
-    archive, cycle, day, station, counts, *block = sys.argv[1:]
-    start = datetime.fromisoformat(day)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("archive", type=Path)
+    parser.add_argument("cycle", type=Path)
+    parser.add_argument("day", type=datetime.fromisoformat)
+    parser.add_argument("station")
+    parser.add_argument("counts")
+    parser.add_argument("block", type=Path, nargs="?")
+    parser.add_argument("--anchor", choices=("previous", "next"), default="previous")
+    args = parser.parse_args()
+    start = args.day
     if start.year != 2019 or start != datetime(start.year, start.month, start.day):
         raise ValueError("expected start of a 2019 UTC day")
-    expected = [int(k) for k in counts.split(",")]
+    expected = [int(k) for k in args.counts.split(",")]
     if len(expected) != 24:
         raise ValueError("incomplete station calendar")
-    weather, post = inputs(Path(cycle), start, station, expected)
-    prior = predecessor(Path(archive), start, weather)
-    if block:
-        join(prior, start, post, Path(*block))
+    weather, post = inputs(args.cycle, start, args.station, expected)
+    adjacent = neighbours(args.archive, start, weather, args.anchor)
+    if args.block:
+        join(adjacent, start, post, args.block)
