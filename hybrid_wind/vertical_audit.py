@@ -20,6 +20,25 @@ def raw(dom, path, state):
     return replace(state, w=w)
 
 
+def normal_adjustment(state, raw_w, height, dx):
+    """Minimum velocity change for the prescribed change in cross-level flow.
+
+    At a mass point the unnormalized level normal is (-zx,-zy,1).
+    Project the vertical-only increment onto that normal before lifting
+    the station innovation. Final continuity is still imposed on faces.
+    """
+    if (
+        raw_w.shape != state.w.shape
+        or height.shape != raw_w.shape
+        or not np.isfinite(dx)
+        or dx <= 0
+    ):
+        raise ValueError("invalid terrain correction geometry")
+    sy, sx = np.gradient(height, dx, axis=(1, 2))
+    step = (state.w - raw_w) / (1 + sx * sx + sy * sy)
+    return replace(state, u=state.u - sx * step, v=state.v - sy * step, w=raw_w + step)
+
+
 def peaks(arrays):
     return np.maximum.reduce([np.max(abs(w), axis=0) for w in arrays])
 
@@ -30,11 +49,22 @@ def investigate(data, dom, pair, paths, target, stored, masks, j, i):
     inside = masks["swiss"]
     alternative = [raw(dom, p, w) for p, w in zip(paths, pair)]
     stages = {"raw": [w.w for w in alternative], "terrain": [w.w for w in pair]}
-    data["cases"] = ["fixed_sides", "raw_w"]
+    normal = [normal_adjustment(w, a.w, dom.z, dom.mesh.dx) for w, a in zip(pair, alternative)]
+    stages["normal_input"] = [w.w for w in normal]
+    data["cases"] = ["fixed_sides", "raw_w", "normal"]
     speeds = {"gp": target, "remapped": sum(np.hypot(*dom.mesh.at10(w)) for w in pair) * 0.5}
-    for name, inputs in zip(data["cases"], [pair, alternative]):
+    normal_base = sum(np.hypot(*dom.mesh.at10(w)) for w in normal) * 0.5
+    normal_target = target + (normal_base - speeds["remapped"]) * (1 - dom.support.astype("f4"))
+    for name, inputs in zip(data["cases"], [pair, alternative, normal]):
         trace = []
-        flow, diag = replay(dom, inputs, target, "fixed_sides", None, trace=trace)
+        flow, diag = replay(
+            dom,
+            inputs,
+            normal_target if name == "normal" else target,
+            "fixed_sides",
+            None,
+            trace=trace,
+        )
         stages[name] = trace
         speeds[name] = flow[0]
         data[name] = flow[:, j, i]
@@ -55,7 +85,14 @@ def investigate(data, dom, pair, paths, target, stored, masks, j, i):
     ]
     data["speed_summary"] = [np.percentile(s[inside], [95, 99, 99.9, 100]) for s in speeds.values()]
     slope = np.hypot(dom.mesh.sx[0], dom.mesh.sy[0])
-    data["columns"] = ["east", "north", "elevation", "slope_deg", *p, *speeds]
+    data["columns"] = [
+        "east",
+        "north",
+        "elevation",
+        "slope_deg",
+        *["w_" + k for k in p],
+        *["speed_" + k for k in speeds],
+    ]
     data["points"] = []
     data["point_names"] = []
     for key, v in {**{"w_" + k: a for k, a in p.items()}, **speeds}.items():
@@ -75,7 +112,7 @@ def investigate(data, dom, pair, paths, target, stored, masks, j, i):
     if hot.any():
         data["hot_speeds"] = [np.percentile(s[hot], [0, 50, 95, 100]) for s in speeds.values()]
         data["hot_slope"] = np.percentile(np.degrees(np.arctan(slope[hot])), [0, 50, 95, 100])
-        data["hot_change"] = summarize(flow - ref, hot)
+        data["normal_hot_change"] = summarize(flow - ref, hot)
     y, x = np.unravel_index(np.argmax(np.where(inside, peak, -np.inf)), peak.shape)
     t, k = np.unravel_index(
         np.argmax(np.abs([w[:, y, x] for w in stages["fixed_sides"]])), (2, dom.levels)

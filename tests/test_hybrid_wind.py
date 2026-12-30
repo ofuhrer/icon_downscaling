@@ -862,3 +862,22 @@ def test_year_and_month_completeness_use_interval_start():
     assert fraction[0, 0] == 0 and fraction[-1, 0] == 1
     with pytest.raises(ValueError):
         annual_sets(t[:1000], valid[:1000])
+
+
+def test_level_normal_adjustment_preserves_cross_level_flow():
+    from hybrid_wind.vertical_audit import normal_adjustment
+
+    k, j, i = np.indices((4, 5, 6))
+    z = 50 * k + 2 * i - 3 * j
+    u, v, w0, dw = np.random.default_rng(710).normal(size=(4, *z.shape))
+    state = Wind(u, v, w0 + dw, np.ones_like(u))
+    out = normal_adjustment(state, w0, z, 2.0)
+    np.testing.assert_allclose(
+        out.w - out.u + 1.5 * out.v, state.w - state.u + 1.5 * state.v, atol=1e-13
+    )
+    np.testing.assert_allclose(1.5 * out.u + out.v, 1.5 * u + v, atol=1e-13)
+    norm2 = (out.u - u) ** 2 + (out.v - v) ** 2 + (out.w - w0) ** 2
+    np.testing.assert_allclose(norm2, dw**2 / 4.25, atol=1e-13)
+    flat = normal_adjustment(state, w0, 50 * k, 2.0)
+    for key in "uvw":
+        np.testing.assert_allclose(getattr(flat, key), getattr(state, key), atol=1e-13)
