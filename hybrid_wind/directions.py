@@ -1,0 +1,108 @@
+"""Retrieve six ten-minute SMN samples and paired HICAR fields for each case."""
+
+from datetime import datetime, timedelta
+import csv
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+import netCDF4 as nc
+import numpy as np
+
+from preprocessing.hicarprep.rotation import hicar_grid_rotation, grid_to_earth_wind
+from .replay import save
+
+
+def hicar(grid, end):
+    from analysis.wind2020.extract import hfile, hours
+
+    start = end - timedelta(hours=1)
+    offset = (start.day - 1) * 2 + start.hour // 12
+    path = hfile(start.strftime("%Y-%m"), 4 + offset)
+    info = json.loads(path.with_name("segment.json").read_text())
+    if not info["hicar_commit"].startswith("0294a983"):
+        raise ValueError("wrong HICAR campaign")
+    with nc.Dataset(path) as f:
+        t = hours(f["time"][:], f["time"].units)
+        (idx,) = np.flatnonzero(t == (end - datetime(2020, 1, 1)) // timedelta(hours=1))
+        loc = grid["loc"][0]
+        lat, lon = (np.asarray(f[k][:].squeeze()) for k in ("lat", "lon"))
+        for k, v in [("lat", lat), ("lon", lon)]:
+            np.testing.assert_allclose(grid[k], v, atol=5e-5, rtol=0)
+        angle = hicar_grid_rotation(lat, lon, dx_m=200)
+        values = []
+        for key in ("u10m_mean_1h", "v10m_mean_1h", "wind_speed_10m_mean_1h"):
+            v = f[key][idx].squeeze()
+            if v.shape != lat.shape:
+                raise ValueError(key)
+            values.append(v.ravel()[loc].filled(np.nan).astype(float))
+        u, v, speed = values
+        east, north = grid_to_earth_wind(u[None], v[None], *(v.ravel()[loc][None] for v in angle))
+        print(path.name, end, idx, flush=True)
+    return dict(east=east[0], north=north[0], speed=speed, sites=grid["sites"], end=end.isoformat())
+
+
+def retrieve(end):
+    start = end - timedelta(minutes=50)
+    destination = Path(end.strftime("%Y%m%dT%H.csv"))
+    tmp = destination.with_suffix(".partial.csv")
+    subprocess.run(
+        [
+            "/oprusers/osm/opr.inn/bin/jretrievedwh",
+            "--stage",
+            "prod",
+            "--timeout",
+            "300",
+            "--seq-type",
+            "surface",
+            "--groups",
+            "SMN",
+            "--time",
+            f"{start:%Y%m%d%H%M%S},{end:%Y%m%d%H%M%S},10",
+            "--coordinates",
+            "45.7,47.9,5.8,10.7",
+            "--parameter-short-name",
+            "fkl010z0,dkl010z0",
+            "--info",
+            "lat,lon,elev,nat_abbr",
+            "--quality-info",
+            "15",
+            "--data-quality-cat-nr-limit",
+            "4",
+            "--use-limitation",
+            "50",
+            "--format",
+            "csv",
+            "--delimiter",
+            "CSV",
+            "--show-records",
+            "--output",
+            str(tmp),
+        ],
+        env=dict(os.environ, OPR_HOME="/oprusers/osm"),
+        check=True,
+        stdout=subprocess.DEVNULL,
+    )
+    with tmp.open() as stream:
+        rows = csv.reader(stream, delimiter=";")
+        names = [k.strip().lower() for k in next(rows)]
+        for key in ("fkl010z0", "dkl010z0"):
+            if names[names.index(key) + 3] != "dq":
+                raise ValueError("missing quality")
+        times = {r[names.index("termin")] for r in rows if len(r) >= len(names)}
+        print("times", sorted(times)[:7], flush=True)
+        if len(times) != 6:
+            raise ValueError("need six time slots")
+    os.replace(tmp, destination)
+    destination.with_suffix(".csv.ready").touch()
+
+
+if __name__ == "__main__":
+    grid = np.load(sys.argv[1])
+    ends = [datetime(2020, 1, 14, 1), datetime(2020, 2, 11, 2), datetime(2020, 7, 15, 14)]
+    for end in ends:
+        save(Path(end.strftime("%Y%m%dT%H.npz")), **hicar(grid, end))
+    for end in ends:
+        retrieve(end)
