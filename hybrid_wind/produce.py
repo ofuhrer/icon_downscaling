@@ -1,0 +1,190 @@
+"""Run one restartable UTC block from closed hicarprep files and optional ML speeds."""
+
+import argparse
+from datetime import datetime, timedelta
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+from time import monotonic
+
+import netCDF4 as nc
+import numpy as np
+
+from .analysis import Domain
+
+START = datetime(2005, 1, 1)
+STOP = datetime(2025, 1, 1)
+HOUR = timedelta(hours=1)
+FIELDS = {"speed": "wind_speed", "u": "eastward_wind", "v": "northward_wind"}
+
+
+def period(start, n):
+    if not (
+        1 <= n <= 24
+        and START <= start
+        and start + n * HOUR <= STOP
+        and (start - START) % HOUR == timedelta(0)
+    ):
+        raise ValueError("expected 1–24 whole hourly intervals in 2005–2024")
+    return [start + i * HOUR for i in range(n + 1)]
+
+
+def digest(path):
+    with path.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def validate(path, signature, domain, hours, conditioned):
+    with nc.Dataset(path) as f:
+        if f.signature != signature or f.conditioning != conditioned:
+            raise ValueError("wrong product provenance")
+        np.testing.assert_array_equal(f["time"][:], hours)
+        np.testing.assert_array_equal(f["time_bounds"][:], np.column_stack((hours - 1, hours)))
+        np.testing.assert_array_equal(f["lat"][:], domain.lat)
+        np.testing.assert_array_equal(f["lon"][:], domain.lon)
+        for i in range(len(hours)):
+            s, u, v = (f[k][i] for k in FIELDS)
+            if (
+                any(np.ma.is_masked(a) or not np.isfinite(a).all() for a in [s, u, v])
+                or np.min(s) < 0
+                or np.any(np.hypot(u, v) > s + 2e-5)
+                or not 0 <= f["max_flux_error"][i] <= 1e-8
+            ):
+                raise ValueError(f"invalid hourly analysis {i}")
+
+
+def write(path, signature, dom, hours, kind, paths, dates, targets):
+    with nc.Dataset(path, "w") as f:
+        f.signature = signature
+        f.conditioning = kind
+        f.method = "endpoint quadrature, 24 levels, incremental mass projection"
+        f.createDimension("time", len(hours))
+        f.createDimension("bounds", 2)
+        t = f.createVariable("time", "i4", "time")
+        t.units = "hours since 2005-01-01 00:00:00 UTC"
+        t.calendar = "proleptic_gregorian"
+        t.bounds = "time_bounds"
+        t[:] = hours
+        f.createVariable(t.bounds, "i4", ("time", "bounds"))[:] = np.column_stack(
+            (hours - 1, hours)
+        )
+        for key in ["x", "y"]:
+            a = getattr(dom, key)
+            f.createDimension(key, len(a))
+            coord = f.createVariable(key, "f8", key)
+            coord.units = "m"
+            coord[:] = a
+        for key, units in [("lat", "degrees_north"), ("lon", "degrees_east")]:
+            coord = f.createVariable(key, "f8", ("y", "x"))
+            coord.units = units
+            coord[:] = getattr(dom, key)
+        z = f.createVariable("height", "f4")
+        z.units = "m"
+        z.positive = "up"
+        z.standard_name = "height"
+        z.assignValue(10)
+        for name, std in FIELDS.items():
+            v = f.createVariable(name, "f4", ("time", "y", "x"), zlib=True, complevel=1)
+            v.standard_name = std
+            v.units = "m s-1"
+            v.cell_methods = "time: mean"
+            v.coordinates = "lat lon height"
+        err = f.createVariable("max_flux_error", "f8", "time")
+        err.units = "kg m-2 s-1"
+        left = dom.load(paths[0], dates[0])
+        for i, (p, d) in enumerate(zip(paths[1:], dates[1:])):
+            t0 = monotonic()
+            right = dom.load(p, d)
+            if np.array_equal(left.u, right.u) and np.array_equal(left.v, right.v):
+                raise ValueError("wind input is frozen")
+            target = None if targets is None else targets[i]
+            out = dom.hour(
+                left, right, target, 0.75 if target is not None else 0.0, increments=True
+            )
+            for name, value in out.items():
+                f[name][i] = value
+            left = right
+            print(
+                d.isoformat(),
+                round(out["speed"].mean(), 5),
+                out["max_flux_error"],
+                round(monotonic() - t0, 3),
+                flush=True,
+            )
+
+
+def run(source, output, start, n, commit, hicar, target=None, *, diagnostic=False):
+    if not all(re.fullmatch("[0-9a-f]{40}", x) for x in [commit, hicar]):
+        raise ValueError("need both full source revisions")
+    if diagnostic != (target is None):
+        raise ValueError("choose a speed target or explicitly request diagnostic winds")
+    dates = period(start, n)
+    hours = np.array([(d - START) // HOUR for d in dates[1:]])
+    paths = [source / d.strftime("%Y%m%dT%H%M%S.nc") for d in dates]
+    static = source / "domain.nc"
+    kind = "diagnostic_only" if diagnostic else "station_speed"
+    files = [static, *paths] + ([] if diagnostic else [target])
+    sig = json.dumps(
+        dict(
+            coordinator=commit,
+            hicar=hicar,
+            inputs=[digest(p) for p in files],
+            first_hour=int(hours[0]),
+            hours=n,
+            kind=kind,
+        ),
+        sort_keys=True,
+    )
+    output.mkdir(exist_ok=True, parents=True)
+    final = output / f"{start:%Y%m%dT%H}-{n:02d}h.nc"
+    marker = final.with_suffix(".nc.ready")
+    with final.with_suffix(".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if marker.exists():
+            if marker.read_text().strip() != digest(final):
+                raise ValueError("published file checksum mismatch")
+            with nc.Dataset(final) as f:
+                if f.signature != sig:
+                    raise ValueError("refuse to mix inputs, versions or conditioning")
+            return "verified"
+        dom = Domain(static)
+        targets = None
+        if target is not None:
+            with np.load(target) as a:
+                np.testing.assert_array_equal(
+                    a["ending_utc"], np.array(dates[1:], dtype="datetime64[s]")
+                )
+                if a["domain_sha256"].item() != dom.digest:
+                    raise ValueError("target grid mismatch")
+                targets = a["speed_m_s"]
+                if targets.shape != (n, *dom.lat.shape):
+                    raise ValueError("target dimensions")
+        if not final.exists():
+            tmp = final.with_suffix(".partial.nc")
+            write(tmp, sig, dom, hours, kind, paths, dates, targets)
+            validate(tmp, sig, dom, hours, kind)
+            os.replace(tmp, final)
+        else:
+            validate(final, sig, dom, hours, kind)
+        pending = marker.with_suffix(".partial.sha256")
+        pending.write_text(digest(final) + "\n")
+        os.replace(pending, marker)
+    return "published"
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("source", type=Path)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("start", type=datetime.fromisoformat)
+    parser.add_argument("n", type=int)
+    parser.add_argument("--commit", required=True)
+    parser.add_argument("--hicar", required=True)
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("--target", type=Path)
+    group.add_argument("--diagnostic", action="store_true")
+    t0 = monotonic()
+    print(run(**vars(parser.parse_args())), round(monotonic() - t0, 3))

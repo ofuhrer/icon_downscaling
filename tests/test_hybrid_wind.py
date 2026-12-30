@@ -72,3 +72,60 @@ def test_incremental_reconstruction_preserves_face_solution():
     for name in "xyz":
         np.testing.assert_array_equal(getattr(flux, name), getattr(other, name))
     np.testing.assert_allclose(base.u[:, :, 1:-1] - out.u[:, :, 1:-1], 0.05, atol=1e-12)
+
+
+def test_calendar():
+    from datetime import datetime
+    from hybrid_wind.produce import START, STOP, HOUR, period
+
+    assert (STOP - START) // HOUR == 175320
+    assert period(datetime(2024, 12, 31), 24)[-1] == STOP
+    assert period(datetime(2008, 2, 29), 24)[-1] == datetime(2008, 3, 1)
+    for start, n in [(STOP, 1), (START, 0), (START + HOUR / 2, 2), (START - HOUR, 1)]:
+        with pytest.raises(ValueError):
+            period(start, n)
+
+
+def test_restart(tmp_path, monkeypatch):
+    from hybrid_wind import produce
+
+    class Grid:
+        x = y = np.arange(3)
+        lat = lon = np.ones((3, 3))
+
+        def __init__(self, path):
+            self.digest = produce.digest(path)
+
+        def load(self, path, d):
+            u = self.lat * d.hour
+            return Wind(u, u, u, self.lat)
+
+        def hour(self, *args, **kwargs):
+            return dict(speed=self.lat, u=self.lat * 0.6, v=self.lon * 0.8, max_flux_error=1e-13)
+
+    monkeypatch.setattr(produce, "Domain", Grid)
+    base = tmp_path / "domain.nc"
+    base.write_bytes(b"grid")
+    times = produce.period(produce.START, 2)
+    for t in times:
+        (tmp_path / t.strftime("%Y%m%dT%H%M%S.nc")).write_text(t.isoformat())
+    target = tmp_path / "speed.npz"
+    np.savez(
+        target,
+        domain_sha256=produce.digest(base),
+        ending_utc=np.array(times[1:], dtype="datetime64[s]"),
+        speed_m_s=np.ones((2, 3, 3)),
+    )
+    out = tmp_path / "out"
+    args = tmp_path, out, produce.START, 2, "a" * 40, "b" * 40
+    with pytest.raises(ValueError):
+        produce.run(*args)
+    assert produce.run(*args, target) == "published"
+    assert produce.run(*args, target) == "verified"
+    next(out.glob("*.ready")).unlink()
+    assert produce.run(*args, target) == "published"
+    with pytest.raises(ValueError, match="mix"):
+        produce.run(*args, diagnostic=True)
+    next(out.glob("*.nc")).write_bytes(b"corrupt")
+    with pytest.raises(ValueError, match="checksum"):
+        produce.run(*args, target)
