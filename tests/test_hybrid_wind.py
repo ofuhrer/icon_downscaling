@@ -727,3 +727,12 @@ def test_resume_calendar_rejects_swapped_packages(tmp_path):
     write()
     with pytest.raises(ValueError, match="invalid daily"):
         calendar(path)
+
+
+def test_vector_attribution():
+    from hybrid_wind.vector_effect import decompose
+
+    np.testing.assert_allclose(decompose(1.0, 0.0, 3.0, 0.0, 1.0, 0.0), [-2, 0])
+    np.testing.assert_allclose(decompose(1.0, 0.0, -1.0, 0.0, 1.0, 0.0), [0, -2])
+    with pytest.raises(ValueError):
+        decompose(1.0, 0.0, 0.0, 0.0, 1.0, 0.0)
