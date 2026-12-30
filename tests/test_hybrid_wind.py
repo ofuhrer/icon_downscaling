@@ -354,3 +354,11 @@ def test_direction_wrap_and_quality():
     samples.loc[3, "dq.1"] = 3
     with pytest.raises(ValueError):
         observed(samples, t[-1])
+
+
+def test_holdout_margin_removes_neighbouring_hours():
+    from hybrid_wind.reserve import split_masks
+
+    strict, margin = split_masks(np.arange(1, 7), np.array([0, 5]))
+    np.testing.assert_array_equal(strict, [1, 1, 1, 1, 0, 1])
+    np.testing.assert_array_equal(margin, [0, 1, 1, 0, 0, 0])
