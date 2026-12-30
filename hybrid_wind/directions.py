@@ -44,7 +44,12 @@ def hicar(grid, end):
     return dict(east=east[0], north=north[0], speed=speed, sites=grid["sites"], end=end.isoformat())
 
 
-def retrieve(end, hours=1):
+def retrieve(end, hours=1, sites=""):
+    selection = ["--groups", "SMN", "--coordinates", "45.7,47.9,5.8,10.7"]
+    if sites:
+        if any(len(x) != 3 or not x.isalnum() for x in sites.split(",")):
+            raise ValueError("invalid site list")
+        selection = ["--locations", "nat_abbr," + sites]
     if not 1 <= hours <= 48 or end.minute or end.second or end.microsecond:
         raise ValueError("expected 1 to 48 complete hours")
     start = end - timedelta(hours=hours) + timedelta(minutes=10)
@@ -59,12 +64,9 @@ def retrieve(end, hours=1):
             "300",
             "--seq-type",
             "surface",
-            "--groups",
-            "SMN",
+            *selection,
             "--time",
             f"{start:%Y%m%d%H%M%S},{end:%Y%m%d%H%M%S},10",
-            "--coordinates",
-            "45.7,47.9,5.8,10.7",
             "--parameter-short-name",
             "fkl010z0,dkl010z0",
             "--info",
@@ -106,7 +108,11 @@ def retrieve(end, hours=1):
 
 if __name__ == "__main__":
     if sys.argv[1] == "samples":
-        retrieve(datetime.fromisoformat(sys.argv[2]), int(sys.argv[3]))
+        retrieve(
+            datetime.fromisoformat(sys.argv[2]),
+            int(sys.argv[3]),
+            os.environ.get("SAMPLE_SITES", ""),
+        )
         raise SystemExit(0)
     grid = np.load(sys.argv[1])
     ends = [datetime(2020, 1, 14, 1), datetime(2020, 2, 11, 2), datetime(2020, 7, 15, 14)]
