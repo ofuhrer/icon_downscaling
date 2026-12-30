@@ -2088,3 +2088,14 @@ def test_column_increment_matches_full_balance_before_projection(monkeypatch):
         adjusted = target * speed[i] / np.maximum(speed.mean(0), 1e-6)
         state, _ = mesh.balance(w, adjusted, 0.75, increments=True)
         np.testing.assert_allclose(mesh.at10(state), expected[i], atol=1e-12, rtol=0)
+
+
+def test_stage_changes_distinguish_events_and_false_alarms():
+    from hybrid_wind.stage_score import crossings
+
+    obs = np.array([9, 10, 8, 7, np.nan])
+    before = np.array([9, 8, 10, 5, 7])
+    after = np.array([8, 9, 7, 9, 10])
+    assert crossings(obs, before, after) == dict(
+        hits_lost=1, hits_added=1, false_removed=1, false_added=1
+    )
