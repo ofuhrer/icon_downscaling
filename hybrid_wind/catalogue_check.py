@@ -99,5 +99,47 @@ def check(year, folders):
     )
 
 
+def archive(folders):
+    """Fail closed on missing, mixed, repeated or extra calendar months."""
+    if len(folders) != 240:
+        raise ValueError("expected every calendar month from 2005 through 2024")
+    years = []
+    # Only the batch wrapper changed between the 2019 inventory and
+    # the array. The Python readers and the grid specification were identical.
+    for i, year in enumerate(range(2005, 2025)):
+        r = check(year, folders[12 * i : 12 * (i + 1)])
+        version = (
+            "e7647946923fb93a03a139a1c95ae341ee68a09b"
+            if year == 2019
+            else "5dd2f10f08a814f488822768c38a083d2fe5420c"
+        )
+        if r["source"] != (version, "0294a983bcd7077d8f5ca605cce19d2755deed83", "fdb/5.21:v2"):
+            raise ValueError(f"unreviewed catalogue version for {year}")
+        years.append(r)
+    return summarize(years)
+
+
+def summarize(years):
+    if [y["year"] for y in years] != list(range(2005, 2025)):
+        raise ValueError("unexpected year sequence")
+    total = {
+        k: sum(r[k] for r in years)
+        for k in ("days", "hours", "entries", "distinct_keys", "listed_bytes")
+    }
+    total["distinct_keys"] -= 19 * (24 + 241 + 81)
+    # Opening interval substitutes its missing lag. There is no request
+    # for the 12 ten-minute components before 2005-01-01T00.
+    if (
+        total["days"] != 7305
+        or total["hours"] != 175320
+        or total["entries"] != 7305 * 6729 + 240 * 346 - 12
+        or total["distinct_keys"] != 7305 * 6585 + 346 - 12
+    ):
+        raise ValueError("inconsistent archive coverage")
+    return dict(total, years=years)
+
+
 if __name__ == "__main__":
-    print(json.dumps(check(int(sys.argv[1]), list(map(Path, sys.argv[2:]))), indent=2))
+    folders = list(map(Path, sys.argv[2:]))
+    report = archive(folders) if sys.argv[1] == "archive" else check(int(sys.argv[1]), folders)
+    print(json.dumps(report, indent=2))

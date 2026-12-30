@@ -1291,3 +1291,32 @@ def test_point_replay_exact_alignment():
     ]:
         with pytest.raises(AssertionError):
             compare(year, changed)
+
+
+def test_catalogue_20_year_boundary_counts():
+    from calendar import isleap
+    from hybrid_wind.catalogue_check import archive, summarize
+
+    years = []
+    for y in range(2005, 2025):
+        n = 365 + isleap(y)
+        lack = 12 if y == 2005 else 0
+        years.append(
+            dict(
+                year=y,
+                days=n,
+                hours=n * 24,
+                entries=n * 6729 + 12 * 346 - lack,
+                distinct_keys=n * 6585 + 346 - lack,
+                listed_bytes=1,
+            )
+        )
+    result = summarize(years)
+    assert result["distinct_keys"] == 6585 * 7305 + 334 and result["hours"] == 175320
+    with pytest.raises(ValueError, match="every calendar"):
+        archive([None] * 239)
+    with pytest.raises(ValueError, match="sequence"):
+        summarize(years[:-1] + [years[0]])
+    years[-1]["distinct_keys"] += 1
+    with pytest.raises(ValueError, match="inconsistent"):
+        summarize(years)
