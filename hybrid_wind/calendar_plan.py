@@ -27,7 +27,8 @@ def months():
 
 
 def monthly(data, sl):
-    return {k: (v[sl] if k in {"y", "ending_utc"} else v) for k, v in data.items()}
+    # Preserve the station-major byte layout of history.pack for hash-based retries.
+    return dict(data, y=np.asfortranarray(data["y"][sl]), ending_utc=data["ending_utc"][sl])
 
 
 def publish(path, subset):

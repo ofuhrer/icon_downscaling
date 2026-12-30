@@ -39,7 +39,7 @@ def station_data(root, mask, start, n):
     if not obs.pop("param_short").eq("fkl010h0").all():
         raise ValueError("unexpected variable")
     obs.index = pd.to_datetime(obs.pop("datetime").astype(str), format="%Y%m%d%H%M")
-    y = obs.loc[pd.to_datetime(t), ids].to_numpy(dtype="f4")
+    y = np.asfortranarray(obs.loc[pd.to_datetime(t), ids].to_numpy(dtype="f4"))
     y[~good] = np.nan
     if (
         not np.array_equal(np.isfinite(y), good)

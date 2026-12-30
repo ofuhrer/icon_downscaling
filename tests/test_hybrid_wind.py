@@ -609,6 +609,8 @@ def test_private_month_boundary_and_restart(tmp_path):
         "ending_utc": np.arange(175320) + 1,
     }
     first = monthly(data, entries[0][1])
+    two = np.asfortranarray(np.ones((744 * 2, 2)))
+    assert monthly(dict(data, y=two), entries[0][1])["y"].flags.f_contiguous
     assert first["ending_utc"][-1] == 744 and monthly(data, entries[1][1])["ending_utc"][0] == 745
     path = tmp_path / "month.npz"
     assert publish(path, first)
