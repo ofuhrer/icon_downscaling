@@ -1,0 +1,103 @@
+"""Require one checksum-verified metadata inventory for every month of a year."""
+
+from calendar import monthrange
+from collections import Counter
+from datetime import datetime
+import json
+from pathlib import Path
+import sys
+
+from .catalogue import cycles
+from .produce import digest
+
+
+def expected(start, days):
+    # Independent multiplicities for the frozen solver and predictor requests.
+    for day, (avg, hours, endpoints) in cycles(start, days):
+        counts = {
+            "averages": 2 * len(avg),
+            "surface": 10 * len(hours),
+            "model": 8 * len(hours),
+            "pressure": 6 * len(hours),
+            "wind": 160 * len(endpoints),
+            "vertical": 81 * len(endpoints),
+            "terrain": 81 if endpoints else 0,
+        }
+        for label, n in counts.items():
+            if n:
+                yield (str(day.date()), label), n
+
+
+def validate(groups, start, days):
+    want = dict(expected(start, days))
+    sizes = Counter()
+    for group in groups:
+        k = group["date"], group["label"]
+        if (
+            want.pop(k, None) != group["records"]
+            or group["n_missing"]
+            or group["missing"]
+            or group["bytes"] <= 0
+        ):
+            raise ValueError(f"incomplete or duplicated family {k}")
+        sizes[k[1]] += group["bytes"]
+    if want:
+        raise ValueError(f"missing family {next(iter(want))}")
+    return sizes
+
+
+def check(year, folders):
+    if not 2005 <= year <= 2024 or len(folders) != 12:
+        raise ValueError("need twelve monthly catalogues for one archive year")
+    total = 0
+    sizes = Counter()
+    source = None
+    days = 0
+    for month, folder in enumerate(folders, 1):
+        t = datetime(year, month, 1)
+        n = monthrange(year, month)[1]
+        path = folder / "catalogue.json"
+        if path.with_suffix(".json.ready").read_text().strip() != digest(path):
+            raise ValueError("catalogue checksum")
+        r = json.loads(path.read_text())
+        co, hc, begin, length, uenv = (folder / "sources").read_text().splitlines()
+        identity = co, hc, uenv
+        if source is None:
+            source = identity
+        if (
+            source != identity
+            or r["source"] != [co, hc, begin, length, uenv]
+            or r["begin"] != t.isoformat()
+            or begin != t.isoformat(timespec="hours")
+            or r["days"] != n
+            or int(length) != n
+            or r["missing"]
+        ):
+            raise ValueError("wrong month, source or incomplete catalogue")
+        counts = validate(r["groups"], t, n)
+        if (
+            sum(counts.values()) != r["bytes"]
+            or sum(g["records"] for g in r["groups"]) != r["records"]
+        ):
+            raise ValueError("wrong inventory total")
+        sizes.update(counts)
+        days += n
+        total += r["records"]
+    # Six U,V,W levels per hour occur in predictor and full-column requests.
+    # Each interior seam repeats 12 closing and 12 forward averages, the
+    # 241 winds at 00 UTC and 81 heights. Other predictors are disjoint.
+    unique = total - 6 * 24 * days - 11 * (24 + 241 + 81)
+    return dict(
+        year=year,
+        days=days,
+        hours=24 * days,
+        source=source,
+        entries=total,
+        distinct_keys=unique,
+        listed_bytes=sum(sizes.values()),
+        families=dict(sizes),
+    )
+
+
+if __name__ == "__main__":
+    print(json.dumps(check(int(sys.argv[1]), list(map(Path, sys.argv[2:]))), indent=2))

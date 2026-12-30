@@ -1151,3 +1151,50 @@ def test_rea_catalogue_gap_and_duplicate():
     db.steps = ["1", "1"]
     with pytest.raises(ValueError, match="unexpected catalogue"):
         inventory(*args)
+
+
+def test_annual_catalogue_rejects_gaps_and_repeats(tmp_path):
+    from calendar import monthrange
+    from datetime import datetime
+    import json
+    from hybrid_wind.catalogue_check import check, expected
+    from hybrid_wind.produce import digest
+
+    folders = []
+    for m in range(1, 13):
+        start = datetime(2019, m, 1)
+        days = monthrange(2019, m)[1]
+        folder = tmp_path / str(m)
+        folder.mkdir()
+        folders.append(folder)
+        groups = [
+            dict(date=d, label=k, bytes=count, records=count, n_missing=0, missing=[])
+            for (d, k), count in expected(start, days)
+        ]
+        sources = ["a" * 40, "b" * 40, start.isoformat(timespec="hours"), str(days), "fdb/5.21:v2"]
+        (folder / "sources").write_text("\n".join(sources) + "\n")
+        count = sum(g["records"] for g in groups)
+        report = dict(
+            begin=start.isoformat(),
+            days=days,
+            source=sources,
+            groups=groups,
+            missing=0,
+            records=count,
+            bytes=count,
+        )
+        path = folder / "catalogue.json"
+        path.write_text(json.dumps(report))
+        path.with_suffix(".json.ready").write_text(digest(path))
+    result = check(2019, folders)
+    assert result["entries"] == 6729 * 365 + 12 * 346
+    assert result["distinct_keys"] == 6585 * 365 + 346
+    with pytest.raises(ValueError, match="wrong month"):
+        check(2019, folders[:-1] + folders[:1])
+    groups[-1] = groups[-2]
+    path.write_text(json.dumps(report))
+    with pytest.raises(ValueError, match="checksum"):
+        check(2019, folders)
+    path.with_suffix(".json.ready").write_text(digest(path))
+    with pytest.raises(ValueError, match="duplicated"):
+        check(2019, folders)

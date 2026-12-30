@@ -678,3 +678,35 @@ Request the same exclusive resources as for the six-worker replay.
 Each worker reads its contiguous endpoints. One parent writes, validates
 and marks the NetCDF. Retain the worker count in the signature. Keep
 these tests separate from the frozen 27e992e verification and archive.
+
+### Check the REA-L catalogue before retrieving fields
+
+At e764794 run catalogue.sbatch on pp-short with BEGIN at midnight
+UTC, DAYS from 1 to 31 and both source hashes as above. For the
+one-day control only, set BEGIN=2020-02-11T00, DAYS=1, CONTROL=1.
+It compares listed bytes by field family with the 61 retained GRIB
+files from jobs 6033494 and 6033543. Use CONTROL=0 otherwise.
+
+The search uses the project REA-L view and production parameter IDs.
+It includes the adjacent ten-minute averages, hourly predictors,
+full U/V and interface W, and geometry. Within each window each
+family requests its dates, levels and steps once. Some model levels
+are needed by two families and adjacent windows overlap. Aggregate
+record and byte sums measure listed requests, not unique fields.
+No values are downloaded by the listing. The producer must still
+retrieve, decode and validate the actual records.
+
+Check terminal job status and the SHA-256 in catalogue.json.ready
+against catalogue.json. A missing-record report lists parameter,
+level and minutes from its cycle for each missing key. It is written
+before the job fails. A complete scan requires zero missing keys
+and the requested run of continuous dates.
+
+For a full year, use one private report directory per calendar month
+and run `python3 -m hybrid_wind.catalogue_check YEAR JAN FEB ... DEC`.
+Each folder holds sources, catalogue.json and catalogue.json.ready.
+The check requires the correct month lengths, consistent source pins,
+the exact count for each family on each date and matching checksums.
+The distinct count removes wind levels requested by both branches
+and the shared records at each of the eleven joins. Byte totals still
+include repeated requests.
