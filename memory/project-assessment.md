@@ -82,19 +82,52 @@ verification. In a matched 2020 storm replay the mean absolute GP speed
 difference from using rebuilt predictors was 0.00016 m/s. It reached
 0.446 m/s locally where the terrain exposure sector changed.
 
-At 62dbb3a the historical GP ran on Balfrin CPUs using reporting sites
-only in both posterior solves. Compared with the original implementation
-on identical finite observations the first two national maps agreed within
-0.000012 m/s. The 24-hour 2020 station predictor test covered daylight
-and midnight. Job 6033414 rebuilt four national GP maps across midnight
-on 1–2 January 2005 in 110 s on four threads. Jobs 6033420 and 6033421
-each took 149 s on one exclusive CPU node. Both verified restart and
-the joint audit at c1d3ad2 confirmed the shared endpoint. Test independent
-daily predictor windows, interrupted recovery and sustained throughput.
+At 27e992e two independent Swiss daily runs for 1–2 January 2005
+passed all 48 GP checkpoints and the midnight predictor and wind joins.
+At 76992c5 both vector components and speed matched the four-hour
+reference exactly. Jobs 6033457 and 6033458 took 892 and 880 s on one
+exclusive CPU node each. The two-day linear scenario for 20 years is
+1,798 exclusive CPU node-hours plus 3,015 shared CPU-hours for predictor
+and GP work, zero GPU time and 3.02 TB of NetCDF. Each day used about
+15.8 GB scratch including intermediate files. Verify dense-network daily
+costs, archive transfer and retention before scaling.
 
-In the four seasonal 2010 samples expanding the 76-site network changed
-station-week means by −0.294 to +0.332 m/s with reporting-only covariance.
-Test consistent conditioning over full years before interpreting trends.
+At four opening holdouts, hybrid speed MAE was 1.078 vs 1.204 m/s
+for the blend (192 station-hours). The gain fell to 0.045 m/s
+without the 15 m mast at BUF. Mean vector error was 1.710 vs 1.914
+for the blend on 191 pairs. Direction MAE at or above 1 m/s increased
+from 30.25° for REA-L to 33.77° for the hybrid. Test sensitivity to
+light winds and mast height before interpreting the directional gain
+in the 2020 cases.
+
+The historical GP uses reporting sites in both posterior solves.
+At 62dbb3a the opening maps agreed with the original implementation
+within 0.000012 m/s using identical finite reports. In the four seasonal
+2010 samples expanding the 76-site network changed station-week means
+by −0.294 to +0.332 m/s.
+
+At 0494f83 the dated SwissMetNet rule covered all 175,320 hours with
+17 or more reports. The private calendar of 240 monthly station packages
+and 7,305 daily inputs verified on a second pass. At b59d2fe all seven
+weather-regime series were complete. Raw predictors passed probes on
+leap day 2008, across 2009–2010 and at archive end. The maximum 2010
+speed predictor discrepancy at 21 sites was below 0.00054 m/s. The
+raw archive has not been checked exhaustively. At 27e992e controlled
+recovery from one GP checkpoint reproduced both opening maps exactly.
+The monthly inputs also reproduced both maps and the historical hybrid
+closed hour 175,320 nationally with 119 reports and no substituted lag.
+
+At 36b1356 and ad3fe5b on 8,760 matched 2020 hours, using the dated
+rule increased GP hourly MAE by 0.0288 m/s relative to the full network.
+Switching to full conditioning shifted four of 48 predicted site means
+by more than 0.2 m/s. Even the dated rule grows from 23.50 mean reports
+in 2005 to 119.51 in 2024. Do not interpret trends without testing network
+effects. The dated 75/25 blend improved hourly MAE by 0.0475 m/s and
+MAE of means by 0.0217 m/s over the dated GP. Keep it as the primary
+speed control. At 41cc9f1 the 2020 hybrid beat a native speed blend
+retaining REA-L direction on mean vector error in all three development
+hours (pooled 2.197 vs 2.465 m/s).
+
 The nominal GP 90% interval covered 89.75% averaged across 48 sites in
 2020 but 85.17% at 12 high sites. Shifting it to the hybrid speed covered
 only 5 of 12 high sites in the February storm at 723d3d3. Calibrate hybrid

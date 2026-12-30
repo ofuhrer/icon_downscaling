@@ -376,3 +376,69 @@ uses the 2010 network replays. The other two use 2020. At c1d3ad2 run
 `python3 -m hybrid_wind.uncertainty ROOT/sek2020 MODEL year.npz pilot.npz`.
 At 723d3d3 run `python3 -m hybrid_wind.interval_transfer ROOT MODEL` on the
 three 2020 native cases. The resulting intervals are research diagnostics.
+
+### Historical station calendar and retries
+
+Use a private working directory for all station material. At ba07284 run
+`python3 -m hybrid_wind.archive_network ROOT` with the earlier inventory
+and corrected series in place. At 0494f83 run
+`python3 -m hybrid_wind.calendar_plan ROOT MASK MONTHS` with that
+archive-mask.npz. Repeating verifies the monthly inputs and calendar.
+A changed input or an unsealed package requires investigation or a fresh
+destination. No jobs are submitted. Each days.jsonl row gives BEGIN,
+INTERVALS and the monthly STATIONS_SHA for the pushed cycle snapshot.
+Check the calendar marker and digest of the selected file before staging.
+Use the same frozen model and publish the packages by verified digest
+as in the historical run instructions. The date is the interval start.
+
+For hourly GP recovery at 27e992e retain the original cycle directory.
+Set RESTART_JOB to its numeric ID in a fresh cycle.sbatch submission
+with the original source revisions, interval and station/model digests.
+Only reuse a sealed cycle with matching sources. Without one, submit a
+fresh cycle. STOP_AFTER_GP is for an isolated interruption test only.
+Require a verified posterior and ready marker before submitting the
+solver, even when Slurm reports success. A completed solver block can
+be rechecked in place with identical produce arguments. The Slurm
+wrapper always uses a new directory on resubmission.
+
+For the dated 2020 sensitivity at 36b1356 run
+`python3 -m hybrid_wind.network_replay ROOT NETWORK MODEL pilot`
+then repeat with all. NETWORK holds archive-mask.npz and context-2020.npz.
+At ad3fe5b run `python3 -m hybrid_wind.network_error ROOT/sek2020 comparison.npz`.
+For the 2010 transition use cycle_check at b59d2fe with the archived
+week.npz as the fourth argument. At 499c999 run archive_edges with the
+recovered opening, monthly opening and monthly closing cycle directories,
+the two respective calendar packages and the last block directory.
+
+### Two-day national verification
+
+Run the pp-short steps on the pushed snapshots with the matching HICAR
+pin. At 1c33e10 run `python -m hybrid_wind.daily resume INTERRUPTED RETRY ORIGINAL`
+on the opening two-hour cycles, then
+`python -m hybrid_wind.daily cycles DAY1 DAY2 REFERENCE` with two
+independent daily cycles and the overlapping 22–02 UTC reference cycle.
+These arguments are cycle directories. Use archive_checks at b59d2fe
+with WRI_projections.txt and the closed work directories to check regime
+coverage and logical file sizes excluding symlinks.
+
+For the opening observations at 704b7a9 use directions.sbatch with
+SAMPLE_SITES exported in the environment as BRL,BUF,GRE,SCM and pass
+the variable by name to Slurm. Use SAMPLE_END=2005-01-01T02 and
+SAMPLE_HOURS=2 first, then 2005-01-03T00 and 48. Transfer each private
+CSV with samples.sha256 to its own folder. At 9d1a037 run
+`python3 -m hybrid_wind.opening prepare ROOT SHORT FULL`.
+Stage only the verified coords.npz for sampling.
+
+On a pp-short compute node at 76992c5 in a fresh private output directory run
+
+```sh
+python -m hybrid_wind.daily_product COORDS "$SCRATCH/icon_hicar" \
+    --cycles 6033440 6033441 --blocks 6033457 6033458 --refs 6033420 6033421
+```
+
+Omit both --blocks and --refs for the GP and REA-L control only.
+Transfer samples.npz after publication and verify the printed SHA-256.
+Run `python3 -m hybrid_wind.opening score observed.npz samples.npz` locally.
+At 41cc9f1 run `python3 -m hybrid_wind.vector_control opening observed.npz samples.npz`
+and `python3 -m hybrid_wind.vector_control development SHEAR`, where
+SHEAR holds the paired vectors and site tables for job 6033270.

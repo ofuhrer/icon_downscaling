@@ -846,3 +846,231 @@ from 0.032 to 19.248 m/s, satisfied the hourly vector constraint and had
 a maximum mass residual below 8.0 × 10⁻¹⁴ kg m⁻² s⁻¹. The two blocks
 share one GP generation job. A separate test must recover from an interrupted
 predictor build and verify independent daily GP windows including halos.
+
+## Consistent conditioning and daily recovery
+
+### Station inputs and archive limits
+
+At ba07284 the dated SwissMetNet rule covered 175,320 hourly interval
+ends from 1 January 2005 at 01 UTC through 1 January 2025 at 00 UTC.
+It kept positive corrected speeds up to 75 m/s at dated 6–15 m
+installations within 50 m of their GP coordinates, excluding the 83
+target IDs. The 121 eligible sites had all 72 terrain exposure sectors.
+The minimum reporting count was 17. The hourly mean grew from 23.50
+in 2005 to 119.51 in 2024. Only five sites reported in at least 90%
+of hours in every year. The early mask matched all 43,823 pre-2010
+hours. In 2020 all 1,049,314 retained reports equalled the archived
+conditioning values. This screen still allows changes in instruments,
+site exposure and the reporting network.
+
+At 0494f83 the private calendar produced 240 monthly station files
+(98,822,880 bytes) and 7,305 daily work items. A second pass rechecked
+all fields without rewriting packages. Each month includes the closing
+midnight of its final day. Independent single-month builds for January
+2005 and December 2024 were byte identical to the calendar versions.
+An earlier trial at ede9a67 gave identical numbers but different array
+storage order and hence different digests. The corrected calendar SHA-256
+is `378f9e6d4d6a0624bd04de4a64d723abbe8a8326671ce37c931eef33a847973b`.
+These are private conditioning inputs. No reserved-year verification
+observations were scored.
+
+On pp-short, the input checks at b59d2fe found all seven weather-regime
+series finite for every requested ending hour. At 27e992e, HICAR pin
+0294a983, jobs 6033459, 6033460 and 6033454 rebuilt weather predictors
+for 29 February 2008 at 12 and 13 UTC, 1 January 2010 at 00 and 01 UTC,
+and 1 January 2025 at 00 UTC respectively. The final cycle also retrieved
+the next hour needed for the forward predictor. At the 2010 transition
+the 21-site comparison against the archived first week found a maximum
+10 m speed predictor discrepancy of 0.000533 m/s or less, including
+the shifted predictors. Terrain exposure matched. Changing only the
+conditioning-site weather altered expected GP speeds at 83 target sites by
+at most 0.0000042 m/s. The dated network had 76 reports in each of the
+three hours bracketing midnight. Raw archive coverage between these
+specific probes remains unverified.
+
+### Effect of changing the network
+
+At 36b1356 a 24-hour control and extended 2020 experiment used one
+frozen GP with reporting-only covariance and identical weather at
+48 Swiss test sites. Removing 29 February by interval start yields
+8,760 matched hours and 402,770 valid observations. The sparse case
+intersects the 2005 availability mask by calendar hour with the
+dated 2020 reports. It uses 2020 values throughout. The core case
+uses the five long-reporting sites when available. Scores give
+stations equal weight except the pooled critical success index (CSI).
+
+| Conditioning or predictor | Mean reports | Hourly MAE | High sites | Valley sites | MAE of site means | CSI above 8 m/s |
+|---|---:|---:|---:|---:|---:|---:|
+| Full archived GP context | — | 1.202 | 1.692 | 1.220 | 0.744 | 0.228 |
+| Dated SwissMetNet GP | 119.46 | 1.231 | 1.708 | 1.242 | 0.756 | 0.220 |
+| Sparse GP | 23.42 | 1.248 | 1.712 | 1.249 | 0.762 | 0.209 |
+| Core GP | 4.98 | 1.251 | 1.714 | 1.246 | 0.756 | 0.207 |
+| 75% dated GP + 25% REA-L | 119.46 | 1.183 | 1.693 | 1.157 | 0.735 | 0.242 |
+| REA-L | — | 1.393 | 2.066 | 1.299 | 0.796 | 0.238 |
+
+MAEs are in m/s. High and valley sites use 2 km topographic position
+index above +50 m and below −50 m, respectively. The nominal GP 90%
+interval on the dated network covered 89.63% on average. This comparison
+uses station predictors and does not score the projected hybrid.
+
+At ad3fe5b, 2,000 paired seven-day circular block resamples kept all
+stations together and retained the unsampled leap day as missing.
+The dated GP's hourly MAE penalty against full conditioning was 0.0288
+m/s (95% temporal interval 0.0259 to 0.0315). The sparse network added
+0.0176 m/s (0.0159 to 0.0194) relative to the dated network. Adding 25%
+REA-L to the dated GP reduced hourly MAE by 0.0475 m/s (0.0376 to
+0.0568), including 0.0854 in valleys and 0.0151 at high sites. It
+reduced MAE of site means by 0.0217 m/s (0.0049 to 0.0379). The blend
+improved CSI over the dated GP, but its CSI difference from REA-L alone
+was +0.0035 (−0.0146 to +0.0211). Intervals condition on these sites and
+the weather sampled in 2020.
+
+Going from sparse to dated reports shifted the predicted means over all
+8,760 hours by −0.198 to +0.079 m/s across the 48 sites. Going from
+dated to full shifted them by −0.372 to +0.081 m/s. Four sites changed
+by more than 0.2 m/s in absolute value. Retain the dated rule in the
+historical pilot to avoid introducing a new selection rule at 2010.
+This does not establish trend homogeneity. The blend is the primary
+speed benchmark for the projected model.
+
+### National restart and archive endpoints
+
+At 27e992e on Balfrin pp-short, job 6033433 stopped after the first
+of two January 2005 GP maps. No complete posterior was published.
+Job 6033434 verified the sealed weather inputs and reused the first
+map before computing the second. The jobs took 52 and 31 s respectively.
+The comparison at 1c33e10 against uninterrupted job 6033408 found
+zero difference across both maps. This simulates a controlled stop
+after a checkpoint. A failure before a sealed weather file requires
+fresh weather extraction.
+
+Job 6033470 used the January 2005 calendar package. At 499c999 the
+first two maps exactly reproduced 6033434 with 20 and 21 reports,
+despite the larger list of potential stations. Only the first interval
+uses a substitute for the missing preceding wind average. Job 6033468
+used the December 2024 package to rebuild the last national GP map
+in 54 s with 119 reports. Block 6033471 took 111 s on an exclusive
+CPU node. Archive hour 175,320 passed restart and audit. Its 10 m
+speed ranged from 0.014 to 15.803 m/s with mean 1.990 m/s, no lag
+replacement and maximum residual 5.50 × 10⁻¹⁴ kg m⁻² s⁻¹ or less.
+These numbers check the output, without measuring meteorological skill.
+
+### Independent daily windows
+
+Jobs 6033440 and 6033441 at 27e992e rebuilt the GP independently
+for 1 and 2 January 2005 on four CPU threads in 391 and 352 s.
+At 1c33e10 all 48 hourly checkpoints agreed with the published
+posteriors. The two shifted wind inputs across midnight matched the
+opposite day's hourly predictor at every station and parent cell.
+The four overlapping national maps matched 6033414 exactly.
+The first day used 20–21 reports and the second 21.
+
+### A low-cost vector control
+
+At 41cc9f1 we assigned the direction of the hourly mean REA-L vector
+to a speed of 75% native GP plus 25% REA-L vector magnitude. This
+assumes the speed of the mean vector equals the scalar mean, ignoring
+directional changes within the hour. It provides a baseline for the
+benefit of resolving wind structure. Across the three 2020 cases
+(57 station-hours, same holdouts as 1154e00), mean vector error was
+2.465 m/s versus 2.197 for the hybrid, 2.648 for HICAR and 2.771
+for REA-L. Using GP speed alone with REA-L direction gave 2.580 m/s.
+The blend and hybrid errors in January, February and July were
+1.706 vs 1.546, 3.821 vs 3.471 and 1.867 vs 1.574 m/s respectively.
+HICAR led in January and July. The hybrid reduced direction MAE
+from 18.24° to 16.68° over the 31 reports at or above 2.5 m/s.
+These three selected hours do not establish out-of-sample skill.
+
+### Opening 48 hours at held-out stations
+
+The SMN group query returned no ten-minute samples in the opening trial.
+Using explicit station abbreviations at 704b7a9 retrieved all 48 reports
+in job 6033453 and 1,152 in 6033456. At 9d1a037 the overlapping records
+agreed. BRL, BUF, GRE and SCM are the four reporting SwissMetNet holdouts
+with qualifying dated masts. One further eligible station, KLO, had no
+corrected speeds. BUF measured at 15 m, the others at 10 m. No height
+adjustment was applied. Dated wind mast and generic station coordinates
+differed by up to 279 m but selected the same four 250 m cells.
+All 192 six-sample speed means agreed with the corrected hourly
+observations to within 0.051 m/s. One missing direction at SCM at
+02:10 UTC on 1 January left 191 complete hourly vector means.
+Directions use the 64 with observed scalar mean at least 2.5 m/s.
+The station values are excluded from GP conditioning. This does not
+establish independence from any observations entering the reanalysis.
+
+| 1–2 January 2005 | Speed MAE | Speed bias | Mean vector error | Vector RMSE | Direction MAE ≥2.5 m/s |
+|---|---:|---:|---:|---:|---:|
+| 1 km REA-L predictor | 1.182 | +0.307 | 1.826 | 2.164 | 18.80° |
+| Historical GP | 1.252 | +0.582 | 1.965 | 2.196 | 18.80° |
+| 75/25 blend | 1.204 | +0.513 | 1.914 | 2.162 | 18.80° |
+| Projected hybrid | 1.078 | +0.329 | 1.710 | 1.985 | 18.44° |
+
+Speed and vector metrics are in m/s. GP and blend vectors here inherit
+REA-L direction as in the control above. REA-L speed is the magnitude of
+the averaged 10 m components in the corresponding 1 km parent. The GP
+and hybrid use the nearest native cell. No matched HICAR run was available
+for these dates. Replacing corrected speeds with the six-report means
+changed the hybrid MAE by less than 0.001 m/s.
+
+| Speed MAE in m/s | REA-L | Historical GP | Blend | Hybrid |
+|---|---:|---:|---:|---:|
+| BRL | 1.392 | 1.534 | 1.497 | 1.431 |
+| BUF, 15 m | 1.268 | 1.431 | 1.370 | 1.003 |
+| GRE | 1.065 | 1.250 | 1.166 | 1.113 |
+| SCM | 1.001 | 0.794 | 0.782 | 0.764 |
+
+The hybrid beat the blend at all four sites. BUF contributed 73% of
+the pooled MAE improvement. Excluding it reduced the advantage from
+0.126 to 0.045 m/s (1.103 vs 1.148). Mean vector error at the remaining
+three 10 m sites was 1.741 vs 1.848 m/s for the blend and 1.778 for REA-L.
+Across all four sites the 123 cases at or above 1 m/s gave direction
+MAE of 33.77° for the hybrid and 30.25° for REA-L. The 59 cases from
+1 to below 2.5 m/s gave 50.40° vs 42.67°. On the 105 cases at or above
+1 m/s from 10 m masts alone the scores were 32.64° vs 32.69°.
+These results depend strongly on the selected site and threshold.
+They give no reliable direction ranking, evidence of extreme-wind skill,
+or estimate of annual skill.
+
+### Daily historical cost and product audit
+
+Jobs 6033457 and 6033458 at 27e992e with HICAR pin 0294a983 used the
+national LV95 static from 6033247, the corresponding daily GP outputs,
+direct REA-L winds and one exclusive pp-short CPU node each. Both
+requested eight threads. Elapsed times were 892 and 880 s, including
+710.19 and 703.80 s in the publication driver and 4.17 and 4.15 s to
+verify the completed block. Each separate audit passed. At 76992c5
+job 6033490 verified daily products including common forcing and
+the four overlapping hours against jobs 6033420 and 6033421. All
+three fields agreed exactly on the overlap. Across 48 national intervals
+the range was 0.013–22.883 m/s, with no frozen field and no vector
+magnitude exceeding speed beyond tolerance. Maximum absolute flux
+residual was 1.063 × 10⁻¹³ kg m⁻² s⁻¹ or less. The mean absolute
+hour-to-hour speed change across midnight was 0.290 m/s.
+
+| Resource | Two observed days | Linear scenario for 7,305 days |
+|---|---:|---:|
+| Solver, exclusive CPU node-hours | 0.492 | 1,798 |
+| Predictor and GP, allocated CPU-hours on shared nodes | 0.826 | 3,015 |
+| GPU node-hours | 0 | 0 with this CPU implementation |
+| Published daily NetCDF only, decimal | 827.8 MB | 3.02 TB |
+
+Shared preparation used four CPUs and 16 GiB requested memory per job.
+The 3,015 CPU-hours correspond to 754 hours at four CPUs. Reserving
+a separate whole node for every preparation job at unchanged throughput
+would put the combined scenario near 2,552 CPU node-hours. Shared CPU
+hours cannot be added directly to exclusive node-hours. Job 6033491 at
+b59d2fe measured roughly 1.92 GB of predictor workspace and 13.90 GB
+of solver workspace per day, counting logical file sizes including
+outputs and excluding linked statics. Retaining every working file
+would scale to about 116 TB. Plan bounded scratch staging and verified
+archive transfer before scaling up. The daily output sizes were
+417,413,370 and 410,360,365 bytes.
+
+The extrapolation assumes two winter days represent 20 years, although
+each used only 20–21 reports. Dense-network daily throughput remains
+untested. It includes in-job checks but excludes static preparation,
+job queue time, validation experiments, transfer to long-term storage
+and retries. The next timing test should use a full dense-network day
+with the same inputs for both vector controls. Independent annual
+qualification still requires frozen parameters and a separate decision
+on scaling beyond pilots.
