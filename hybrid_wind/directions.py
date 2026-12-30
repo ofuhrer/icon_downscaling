@@ -44,8 +44,10 @@ def hicar(grid, end):
     return dict(east=east[0], north=north[0], speed=speed, sites=grid["sites"], end=end.isoformat())
 
 
-def retrieve(end):
-    start = end - timedelta(minutes=50)
+def retrieve(end, hours=1):
+    if not 1 <= hours <= 48 or end.minute or end.second or end.microsecond:
+        raise ValueError("expected 1 to 48 complete hours")
+    start = end - timedelta(hours=hours) + timedelta(minutes=10)
     destination = Path(end.strftime("%Y%m%dT%H.csv"))
     tmp = destination.with_suffix(".partial.csv")
     subprocess.run(
@@ -93,13 +95,19 @@ def retrieve(end):
                 raise ValueError("missing quality")
         times = {r[names.index("termin")] for r in rows if len(r) >= len(names)}
         print("times", sorted(times)[:7], flush=True)
-        if len(times) != 6:
-            raise ValueError("need six time slots")
+        expected = {
+            (start + timedelta(minutes=10 * j)).strftime("%Y%m%d%H%M%S") for j in range(6 * hours)
+        }
+        if times != expected:
+            raise ValueError("incomplete observation time axis")
     os.replace(tmp, destination)
     destination.with_suffix(".csv.ready").touch()
 
 
 if __name__ == "__main__":
+    if sys.argv[1] == "samples":
+        retrieve(datetime.fromisoformat(sys.argv[2]), int(sys.argv[3]))
+        raise SystemExit(0)
     grid = np.load(sys.argv[1])
     ends = [datetime(2020, 1, 14, 1), datetime(2020, 2, 11, 2), datetime(2020, 7, 15, 14)]
     for end in ends:

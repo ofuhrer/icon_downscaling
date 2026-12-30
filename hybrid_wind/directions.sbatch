@@ -26,4 +26,11 @@ export SEK_GRID=/store_new/mch/msclim/mlwind/1_deliverables/output-dataset
 export RESULTS=$work
 py=$s/seasonal_8day_alpha1_sxoff_rrtmgp_v1/venv/bin/python
 "$py" -V
-"$py" -u -m hybrid_wind.directions "$s/sek2020_v1/grid.npz"
+if [[ -n ${SAMPLE_END:-} ]]; then
+    printf '%s\n' "$SAMPLE_END" "${SAMPLE_HOURS:?}" >> sources
+    "$py" -u -m hybrid_wind.directions samples "$SAMPLE_END" "$SAMPLE_HOURS"
+    sha256sum *.csv > samples.partial
+    mv samples.partial samples.sha256
+else
+    "$py" -u -m hybrid_wind.directions "$s/sek2020_v1/grid.npz"
+fi
