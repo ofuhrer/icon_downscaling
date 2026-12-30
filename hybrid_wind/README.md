@@ -47,8 +47,9 @@ lowest value if above 10 m. Scalar and vector averages use the two endpoints
 of the hour. The ML target is hourly, so adjacent intervals can adjust their
 shared endpoint differently. No prognostic momentum, surface exchange or
 turbulence evolution is implied. Output speed and components are in m/s,
-and max_flux_error is in kg m^-2 s^-1. Each file represents the interval
-ending at the specified hour since 2022-05-02 00 UTC.
+and max_flux_error is in kg m^-2 s^-1. The Gaudergrat example counts hours
+from 2 May 2022 at 00 UTC. The national files use an epoch of
+1 January 2005 at 00 UTC. Read time_bounds for the averaging interval.
 
 ## Archive workflow
 
@@ -831,16 +832,16 @@ uses the original corrected observations.
 
 ### Consecutive verification pilots
 
-Use window_plan at e3dfd87 or later, with the current pushed
+Use window_plan at 297e0a6 or later, with the current pushed
 coordinator on main. Its build checks the HICAR pin, packages
 the driver and hashes code in all four snapshots. The other three
 snapshots are 27e992e for predictors and the solver, 4e72e2b for
 station extraction and 34d20d2 for private NetCDF publication.
 Deploy the driver directory under `$SCRATCH/icon_hicar/hybrid-REV`
 alongside the other snapshots. REV is the seven-character coordinator
-prefix. The previous day must have a verified private grid and
-predictor receipt. Stage monthly station files by checksum as for
-the original cycle. Use separate empty paths for each build.
+prefix. The chosen neighbouring day must have a verified grid and
+predictor receipt, except beyond the two archive ends. Stage monthly
+station files by checksum as for the original cycle. Use separate empty paths for each build.
 
 ```sh
 python3 -m hybrid_wind.window_plan build DRIVER
@@ -850,7 +851,7 @@ bash -n pilot.sh
 
 Inspect pilot.sh before submission via `ssh balfrin 'bash -s' < pilot.sh`.
 The script checks pp-short live before each submission and prints the
-job IDs. Use only for bounded tests of one to seven consecutive 2019
+job IDs. The default mode tests one to seven consecutive 2019
 days after the opening control. Each day waits for the preceding
 finish. Check Slurm terminal status and the stage logs. After any
 failure, inspect completed work and resume one day at a time. Replace
@@ -858,11 +859,40 @@ failure, inspect completed work and resume one day at a time. Replace
 
 | Mode and arguments | Work |
 |---|---|
-| preflight CYCLE | Verify weather, posterior, station counts and the preceding predictor overlap |
+| weather | Prepare one day and check posterior and neighbouring inputs, then stop |
+| preflight CYCLE | Verify weather, posterior, station counts and adjacent predictor overlaps |
 | solve CYCLE | Resume from a closed cycle, solve and finish |
 | check CYCLE BLOCK | Also verify grid, target and shared midnight winds, without copying |
 | finish CYCLE BLOCK | Extract stations, publish and verify both private products |
 | retain CYCLE BLOCK HOLDOUT | Reuse a closed station sample, retry publication and retention |
+
+With cd2d15c or later, `--anchor next` starts with the last day in
+the requested interval and processes earlier days in reverse order.
+It requires the following day's product. The default requires the
+preceding day. Whenever both neighbours exist, both are checked for
+shifted predictor agreement, common wind input, grid, source and a
+nonzero speed change. For example, use `2019-03-31 1 weather --anchor next`
+against a closed 1 April. Then reuse the cycle with
+`2019-03-31 1 solve CYCLE --anchor next`. The optional `--shared`
+requests eight CPUs, 24 GiB and 50 minutes for the serial solver.
+It leaves the original numerical code and eight remapping threads in
+place. Account for elapsed time and actual Slurm allocations separately.
+
+With 297e0a6 or later, add `--historical` to **every stage** of a
+calendar pilot. This mode uses the dated 121-site network for any
+one to seven whole UTC days within 2005–2024. It reads the private
+calendar directly, skips 2019 station extraction and writes exclusively
+under `hybrid_wind/calendar_pilot_27e992e` in the durable root.
+Use the 2019 verification mode for the reserved comparison. Omit
+`--anchor next` at archive start and include it at the end when
+working backwards. Only the interval ending 1 January 2005 at 01 UTC
+may use a substitute lag. Require the flag there and nowhere else.
+For the opening trial, issue `2005-01-01 1 weather --historical`.
+Verify the sealed posterior and reporting counts before resuming
+with `2005-01-01 1 solve CYCLE --historical`. Inspect both the daily
+receipt and the predictor hashes. Repeat the archive reconciliation
+against days.jsonl. Never add the earlier, incompatible pilots to
+this destination.
 
 For an existing verified grid without a predictor receipt, use
 `python3 -m hybrid_wind.edges ARCHIVE CYCLE_DIR YYYY-MM-DDT00`
@@ -880,6 +910,34 @@ a checked copy in holdout_27e992e by year, month and UTC start.
 Keep the previous scratch inputs until the receipts, samples and
 archive reconciliation have passed. Follow the normal job and
 retention audit before any cleanup.
+
+### Recover verification from the durable archive
+
+At dcc546d or later, on a live-checked pp-short CPU allocation
+with the solver environment, start in a fresh private folder and run
+
+```sh
+python -m hybrid_wind.year_samples inventory DURABLE_HYBRID_ROOT DAYS.jsonl
+```
+
+Run this check on a closed set between publications. It reads every
+2019 daily grid, receipt, predictor boundary and retained sample.
+An incomplete publication needs investigation. A wholly absent day
+is reported as a gap. Copy selection.json and its SHA-256 ready marker
+and only the named private sample directories from holdout_27e992e.
+Preserve the YYYY/MM/YYYYMMDDT00 paths beneath SAMPLES and the files
+sources, sample.npz, sample.sha256 and sample.npz.ready.
+
+Locally use a new private folder, the same pushed code, the frozen
+point and vector controls and ROOT set to the absolute tmp directory.
+To check a specific pilot, append `--start 2019-01-01 --days 3` to
+the first command below. This writes descriptive scores and paired.npz.
+Only a complete year generates annual.csv for the second command.
+
+```sh
+python3 -m hybrid_wind.year_samples verify ROOT selection.json SAMPLES
+python3 -m hybrid_wind.annual ROOT ROOT/hybrid/quality-reserved-747e56d/plan-2019.npz annual.csv
+```
 
 ### Ten-minute turning control on development days
 

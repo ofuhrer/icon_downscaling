@@ -1928,11 +1928,16 @@ of a preceding hour removes 12 ten-minute component requests,
 leaving 2,403,859 distinct keys. In 2006 and 2007 there were
 2,403,871 per year. The leap year 2008 passed with 8,784 hours,
 2,410,456 keys and 3.415 TB. The 2009 check found the same counts
-as 2006 and 3.412 TB. Monthly checks through 2016 passed with
+as 2006 and 3.412 TB. Monthly checks through 2018 passed with
 the same key counts for ordinary and leap years. The 2010–2013
 listed volumes were 3.411, 3.416, 3.398 and 3.393 TB respectively.
 The 2014–2016 volumes were 3.403, 3.395 and 3.401 TB. All 8,784
-hours in 2016 were covered, with 2,410,456 distinct keys.
+hours in 2016 were covered, with 2,410,456 distinct keys. The
+2017 and 2018 checks each covered 8,760 hours and 2,403,871 keys
+with 3.395 and 3.412 TB of listed requests, respectively. The
+2020 inventory covered 8,784 hours with 2,410,456 distinct keys
+and 3.412 TB including repeats. The 2021 inventory covered
+8,760 hours with 2,403,871 distinct keys and 3.408 TB.
 At d4cd13d, job 6033961 reproduced the 2008
 report byte for byte. The full check 6033964 depends on successful
 completion of the array and uses 6033729 and 6033737–6033747 for
@@ -2412,3 +2417,112 @@ include exposure, unresolved flow and measurement differences. These
 two years cannot identify the cause. Check the gridded hybrid on
 the same sites before claiming better local climatology. Leave the
 frozen model and holdout design unchanged.
+
+## Recovery and calendar pilots
+
+At cd2d15c, job 6034231 rechecked the middle day of 1–3 January
+2019 from cycle 6034004 and block 6034069. It verified both sets
+of shifted predictors against the independent adjacent receipts,
+both raw wind hashes and mean absolute speed changes of 0.337
+and 0.255 m/s across midnight. The driver manifest SHA-256 was
+`c434ac313ec79da758b8c89b5fd2b8a03115968dfba3eda753f8fba8e590b4ec`.
+On 31 March, job 6034232 completed the 24 weather and GP intervals
+in 517 s on four shared CPUs. With the March station package and
+the April product it verified both shifted predictors for the
+1 April boundary going backwards. These pilots retain numerical
+source 27e992e and HICAR 0294a983.
+
+On 4 January 2019 the e3dfd87 driver ran 6034202 for 552 s on
+four CPUs, 6034203 for 900 s on an exclusive CPU node and 6034204
+for 49 s on four CPUs. The midnight predictors and shared wind
+matched. National mean absolute speed change was 0.203 m/s.
+Reconciliation 6034360 at d4cd13d passed for 289 distinct pilot
+hours. Ten days were compatible with the calendar. The two opening
+days with earlier station packages and last partial hour remain
+excluded. The twelve full grids totalled 4,979,825,045 bytes.
+The mean weather and GP and exclusive solver times rose to 414.25
+and 895.67 s respectively. With the nine-day transfer estimate,
+the exclusive scenario uses 1,817 CPU node-hours plus 3,477 shared
+CPU-hours and 3.03 TB over 7,305 days.
+
+At dcc546d archive check 6034253 verified the first seven available
+2019 days and refused the incomplete year at manifest generation.
+After adding 4 January, job 6034359 took 40 s on two CPUs and
+rechecked eight days, three joins and 27,648 sampled values of
+speed, eastward and northward wind. All matched the retained
+extracts exactly. Selection SHA-256 was
+`54af2f49decb5c3843a72e6f75a2a031dc371295ffac7e4f7f30a233f07a624e`.
+The verified copies from durable storage matched the annual station
+controls for 1–4 January, 1 April, 1 July, 1 October and 31 December.
+The January reconstruction reproduced all 28 paired arrays and the
+speed, vector and interval score files exactly.
+
+### Consecutive January verification
+
+Keep the four consecutive January days separate from the original
+quarterly sample. They share 1 January. These are descriptive
+results from 46 reporting sites. Equal-site hourly speed errors
+use m/s. The high and valley groups use the 2 km TPI thresholds.
+
+| Group | Pairs | MLWind MAE | Gridded blend MAE | Hybrid MAE | Hybrid hits / events above 8 m/s | Hybrid false alarms | Hybrid 90% interval coverage |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| All | 4,206 | 1.606 | 1.703 | 1.691 | 79 / 392 | 143 | 80.81% |
+| High | 1,022 | 2.813 | 3.118 | 3.094 | 69 / 275 | 96 | 55.28% |
+| Valley | 1,050 | 1.617 | 1.629 | 1.648 | 6 / 91 | 46 | 83.24% |
+
+At high sites the hybrid added 31 hits and 43 false alarms versus
+the gridded blend. The all-site speed gain over the blend shrank
+from 0.013 to 0.003 m/s after excluding CHA. On 1,824 complete
+vectors, mean error decreased from 2.421 to 2.203 m/s. Direction
+MAE decreased from 36.73° to 34.98° at observed speeds ≥1 m/s
+(1,410 cases) and from 25.00° to 23.35° at ≥2.5 m/s (858 cases).
+Keep the experimental uncertainty field out of the default product.
+
+### Historical pilot
+
+At 297e0a6 the historical driver manifest SHA-256 was
+`1eb28f808172c17e9d1b37b8aaea85f36464a23f558cda25df5e741cb28ba24f`.
+A local dry run partitioned the 7,305 UTC starts into 1,044
+successive requests of at most seven days. It checked each start
+and monthly SHA against calendar 0494f83, the three stages per day
+and the within-window dependencies. A separate count of finite
+winds across 240 ordered monthly packages matched the planned
+counts for all 175,320 hours, from 17 to 121 reports. No jobs were
+submitted by this test. It checks the station plan and command
+generation only. The verification archive and historical pilot
+have separate destinations.
+
+At 297e0a6 weather job 6034304 used the calendar package for
+January 2005 with 121 candidates. It took 342 s on four CPUs.
+Job 6034309 independently verified the first day with 20 simultaneous
+reports in the first hour and 21 in the other 23 hours. Only the
+first interval used a substitute lag. Compared with the 77-candidate
+input of 6033440, all 37,651,200 GP speed values matched exactly.
+This verifies the GP step for this date, without replacing the old
+national grid or establishing skill with sparse reports.
+
+### Shared versus exclusive CPU allocation
+
+Job 6034223 used e3dfd87 with the same 3 January cycle 6034085,
+27e992e solver, HICAR 0294a983, grid and eight remapping threads as
+6034086. Only the solver allocation changed. Request eight shared
+CPUs, 24 GiB and 50 minutes on pp-short. Both jobs included fresh
+wind retrieval, writing, restart and audit. At dcc546d comparison
+6034298 matched all inputs, netCDF signatures and all 14 variables.
+Maximum flux residual was 1.316 × 10⁻¹³ kg m⁻² s⁻¹ or less. Both
+files had SHA-256
+`76fcdb537a46778b45309666649885f3cd6dde18e3e438ba37ad430616c36960`.
+
+| 3 January 2019 solver | Slurm CPUs allocated | Elapsed (s) | Allocated CPU-hours | Batch peak RSS (GiB) |
+|---|---:|---:|---:|---:|
+| Exclusive | 256 | 888 | 63.15 | 12.50 |
+| Shared | 8 | 1,194 | 2.65 | 13.15 |
+
+At this single shared rate, the solver would use 19,383 CPU-hours
+for 7,305 days. Including the twelve-day weather and GP rate and
+nine-day publication rate gives **22,860 shared CPU-hours**, or
+1,142 for a 365-day year. This scenario requests zero exclusive
+nodes and zero GPUs. It excludes station verification, uncertainty
+fields, setup, exceptions and failed attempts. It does not measure
+sustained throughput, queuing, energy or charges. The earlier
+exclusive scenario remains a separate reference.
