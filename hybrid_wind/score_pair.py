@@ -68,12 +68,28 @@ def score(source, withheld, comparison):
     hicar = np.load(source / "annualH.npz")["station"][i, 0, mask]
     cell = p["ml"].ravel()[j]
     diag = p["comp_diagnostic"].ravel()[j]
-    # One forecast per site. Report station and cell GP separately.
+    # Trace both nearest-neighbour steps. Compare an unprojected surface
+    # blend at the station with and without the intervening grid change.
+    from .operational import locate
+
+    x, y = ml["x"], ml["y"]
+    sx, _ = locate(x, e)
+    sy, _ = locate(y, n)
+    gx, _ = locate(x, p["e"].ravel()[j])
+    gy, _ = locate(y, p["n"].ravel()[j])
+    native = ml["speed"][sy, sx]
+    np.testing.assert_array_equal(ml["speed"][gy, gx], cell)
+    sites["changed_cell"] = (sx != gx) | (sy != gy)
+    sites["native_offset_m"] = np.hypot(e - x[sx], n - y[sy])
+    sites["mapped_offset_m"] = np.hypot(e - x[gx], n - y[gy])
     methods = dict(
         rea=raw,
         hicar=hicar,
         station_gp=point,
         cheap=0.75 * point + 0.25 * raw,
+        native_gp=native,
+        native_cheap=0.75 * native + 0.25 * raw,
+        native_blend=0.75 * native + 0.25 * diag,
         cell_gp=cell,
         cell_cheap=0.75 * cell + 0.25 * raw,
         diagnostic=diag,
@@ -102,6 +118,12 @@ def score(source, withheld, comparison):
                     rmse=np.sqrt(np.mean(d * d)),
                 )
             )
+    print(
+        "changed cells",
+        sites.changed_cell.sum(),
+        "absolute speed change",
+        abs(cell - native).mean(),
+    )
     stats = pd.DataFrame(rows)
     print(stats.pivot(index="method", columns="group", values="mae").round(3))
     print("hour", HOUR, "above 8", (obs > 8).sum(), "max station offset", distance.max())
