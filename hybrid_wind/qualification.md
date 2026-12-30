@@ -1602,3 +1602,54 @@ station arrays and verifies station and predictor-time exclusions.
   separately. Use 50 km spatial and seven-day temporal blocks for
   annual uncertainty. Short pilots are descriptive. A complete-year
   claim requires full paired predictions and year-scale uncertainty.
+
+## Opening pilot of independent 2019 verification
+
+The candidate and scoring protocol were frozen in e3722b8 before
+extracting held-out outcomes. The first two hourly intervals ending
+01 and 02 UTC on 1 January were chosen by calendar order. This
+sample tests the workflow under one weather situation.
+
+At 27e992e with HICAR pin 0294a983, job 6033626 took 68 s on four
+CPUs. The January package SHA-256 was
+`1d8e7b86eafff973f95031a3b85d65e84c36d8a33912d12d9c8aeaa246cb7c7d`.
+Job 6033628 ran for 162 s on one exclusive CPU node, including
+input retrieval, production, restart verification and completeness
+audit. The 58,060,229-byte two-hour product passed closure with
+residual ≤6.05 × 10⁻¹⁴ kg m⁻² s⁻¹. At 4130d74, jobs 6033636 and
+6033637 took 49 and 19 s on four CPUs for held-out extraction and
+ten-minute observations. Scoring at e3722b8 verified 38 matched
+six-sample means against the corrected hourly values within 0.051 m/s.
+This checks scalar consistency across the two observation products.
+
+There were 85 valid hourly scalar pairs at 43 of the 48 excluded
+sites. Point MLWind had 476 and 481 contemporaneous reports. The
+dated grid GP had 117 and 118. These are different information sets.
+The hybrid and native gridded blend use identical conditioning data.
+
+| Method | Equal-site speed MAE | Equal-site bias | Mean vector error |
+|---|---:|---:|---:|
+| Point MLWind | 1.402 | +0.393 | — |
+| Station REA-L | 1.249 | +0.214 | — |
+| Point blend | 1.269 | +0.348 | — |
+| Gridded REA-L | 1.346 | +0.205 | 1.702 |
+| Native GP | 1.385 | +0.187 | 2.294 |
+| Gridded blend | 1.289 | +0.191 | 2.098 |
+| Hybrid | 1.163 | +0.091 | 1.899 |
+
+Units are m/s. The GP and blend vector controls adopt REA-L direction.
+On 16 observed hours at ≥1 m/s, direction MAE was 62.17° for the
+hybrid versus 66.36° for REA-L. The ≥2.5 m/s comparison had only
+six pairs, 24.51° versus 25.02°. There was no paired HICAR result.
+
+The hybrid and gridded blend speed MAEs were 2.541 vs 2.626 m/s at
+11 high sites, 0.641 vs 0.762 at ten valley sites and 0.641 vs 0.840
+at 15 non-rooftop 10 m sites. Every method missed all four reports
+above 8 m/s. Two came from COV, with 13.0 and 12.6 m/s observed
+versus 3.30 and 3.18 m/s in the hybrid. The other two were 8.1 m/s
+at SLFLUK and SLFPUZ. All three sites sit high relative to their
+surroundings and none is in the ground-mounted 10 m subset.
+The experimental hybrid interval covered 72 of 85 reports (84.7%),
+including 12 of 22 at high sites (54.5%). Mean width was 2.73 m/s.
+The native GP interval covered 89.4% with mean width 5.22 m/s.
+These two hours cannot estimate annual performance or calibration.

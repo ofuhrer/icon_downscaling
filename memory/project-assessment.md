@@ -171,19 +171,32 @@ change. At a05f968 distributing the terrain increment along level
 normals reduced the storm peak vertical speed to 50.88 m/s and the
 count above 40 m/s to 11. Overall speed MAE changed little, but at
 23 sites above 8 m/s it rose by 0.092 m/s. The Swiss 10 m maximum
-increased to 45.97 m/s. Keep this variant experimental. Check the
-strong-wind trade-off on full development days before a freeze.
+increased to 45.97 m/s.
+
+At 8832924 full-day replays matched all published control fields to
+within 0.000002 m/s. The normal adjustment reduced February storm
+column-hours above 40 m/s absolute vertical velocity from 960 to 82.
+It reduced speed MAE by 0.041 m/s overall but increased it by 0.074
+for 286 reports above 8 m/s and by 0.073 after dropping the original
+test hour. It missed seven more events with 14 fewer false alarms.
+July speed MAE changed by −0.002. Keep this variant experimental.
 
 At 747e56d the outcome-blind 2019 design retained 396,835 paired
 opportunities at 48 sites. Of 37 sites with ≥90% annual reporting,
 31 also met that level every month, including 12 non-rooftop 10 m
 masts. The historical 10 km buffer leaves 98 of 121 candidates,
-with 90–98 simultaneous reports in 2019. Keep the reserved years
-closed until the candidate and scoring design are frozen.
+with 90–98 simultaneous reports in 2019. At 19851ae a separate
+10 km exclusion increased annual GP hourly MAE by 0.024 m/s in 2020.
 
-At 19851ae a separate 10 km context exclusion around all 48 target sites
-increased annual GP hourly MAE by 0.024 m/s. Reserve 2019 for independent
-annual verification after freezing the method. In 2023 exclude the last
+At e3722b8 freeze the 27e992e solver and the 747e56d split for
+independent evaluation. Do not tune using 2019 or 2023 scores.
+The opening two hours of 2019 gave 85 reports at 43 sites. Hybrid
+speed MAE was 1.163 vs 1.289 m/s for the gridded blend and 1.402 for
+point MLWind. On 38 vectors REA-L led at 1.702 m/s vs 1.899 hybrid
+and 2.098 blend. All missed the four >8 m/s reports at three high
+sites. The experimental hybrid interval covered 72 of 85 observations.
+These two hours test the workflow only. Check the first day against
+the overlapping pilot before expanding. In 2023 exclude the last
 two ending hours for training overlap and adjacent predictors. See the
 [methods and evidence](../hybrid_wind/qualification.md).
 

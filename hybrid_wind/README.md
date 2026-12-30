@@ -594,3 +594,44 @@ corresponding single-hour boundary job folder.
 ```sh
 python3 -m hybrid_wind.terrain_score TERRAIN_DAY DAY_SCORE REFERENCE
 ```
+
+### Frozen independent comparison
+
+The [evaluation specification](qualification.md#independent-evaluation-freeze)
+at e3722b8 fixes the 27e992e model and the 747e56d station plan.
+The score reader is a separate revision. Never use reserved outcomes
+to select settings. Use private input and output folders. Every
+Balfrin job uses a pushed snapshot, explicit source IDs, REPO_ROOT
+and a live pp-short authorization check.
+
+1. Use the cycle and block instructions above with the January 2019
+   monthly station package and the frozen GP. Use BEGIN=2019-01-01T00,
+   INTERVALS=2 for the initial pilot, AREA=swiss and STATIC_JOB=6033247.
+   Check the pilot before launching a complete day with INTERVALS=24.
+2. At 4130d74 run holdout.sbatch with BEGIN, INTERVALS, CYCLE_JOB,
+   BLOCK_JOB and TEST_SITES in station-plan order. Use the same
+   ten-minute directions.sbatch request as for 2020, selecting the
+   19 SwissMetNet IDs from the plan as SAMPLE_SITES and setting
+   SAMPLE_END to the final ending UTC hour and SAMPLE_HOURS to the
+   interval count. Export comma-separated lists by variable name.
+   Verify the checksums and markers after the jobs finish. The
+   holdout job accepts only the two development days and the two
+   specified opening windows. Inputs must come from 27e992e.
+3. In a new scoring folder run the first command for the February
+   development day and require agreement with the previous station
+   extract. Use the second for the independent pilot. PLAN files
+   come from verification_plan. OBS folders contain the ten-minute
+   CSV and samples.sha256. SAMPLE folders contain sample.npz,
+   sample.npz.ready, sample.sha256 and sources.
+
+```sh
+python3 -m hybrid_wind.holdout_score ROOT PLAN2020 FEB_SAMPLE FEB_OBS FEB_SCORE
+python3 -m hybrid_wind.holdout_score ROOT PLAN2019 SHORT_SAMPLE SHORT_OBS
+```
+
+4. Use prefix_check.sbatch at 30a496f with SHORT_CYCLE, FULL_CYCLE,
+   SHORT_BLOCK and FULL_BLOCK. Require terminal success and the
+   complete overlapping field checks. Compare the two-hour paired
+   sample with the first two rows of the full day. Count these hours
+   once. Keep both jobs out of the production archive until the
+   calendar and publication checks pass.
