@@ -21,6 +21,15 @@ cd "$work"
 printf '%s\n' "${COORDINATOR_COMMIT:?}" "${HICAR_COMMIT:?}" > sources
 export PYTHONPATH=$REPO_ROOT OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 export ICON_EXTPAR=/oprusers/osm/opr.inn/data/ICON_INPUT/ICON-CH1-EPS/external_parameter_icon_grid_0001_R19B08_mch_tuned.nc
-weights=$s/gaudergrat_2022_v1/32km_250m/static/rea_l_weights.nc
+if [[ ${GRID:-local} == national ]]; then
+    (( SLURM_CPUS_PER_TASK >= 8 ))
+    weights=$s/hybrid/static-6033118/rea_l_weights.nc
+    pilot=$s/hybrid/pilot-6033128
+    export NUMBA_CACHE_DIR=$work/cache WIND_BACKEND=numba HICARPREP_RBF_THREADS=8
+else
+    weights=$s/gaudergrat_2022_v1/32km_250m/static/rea_l_weights.nc
+    pilot=$s/hybrid/pilot-6033122
+fi
+test -f "$pilot/result/20200114T00-01h.nc.ready"
 uenv run --view=rea-l-ch1 fdb/5.21:v2 -- python -m hybrid_wind.direct extract "$weights"
-"$s/seasonal_8day_alpha1_sxoff_rrtmgp_v1/venv/bin/python" -u -m hybrid_wind.direct compare "$weights" "$s/hybrid/pilot-6033122"
+"$s/seasonal_8day_alpha1_sxoff_rrtmgp_v1/venv/bin/python" -u -m hybrid_wind.direct compare "$weights" "$pilot"
