@@ -30,7 +30,7 @@ export BLOSC=$s/terrain-radiation-env-v1/lib/libblosc.so
 
 umask 077
 [[ ${INPUT_SHA:?} =~ ^[a-f0-9]{64}$ && ${SAMPLE_MODE:?} =~ ^(year|pilot)$ ]]
-file=$REPO_ROOT/$INPUT_SHA.npz
+file=$s/hybrid-db4cad5/$INPUT_SHA.npz
 test -f "$file.ready"
 printf '%s\n' "$INPUT_SHA" "$SAMPLE_MODE" >> sources
 "$py" -u -m hybrid_wind.point_year run "$s" "$file" "$SAMPLE_MODE"

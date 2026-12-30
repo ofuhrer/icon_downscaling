@@ -1236,6 +1236,7 @@ def test_station_replay_uses_dated_context_and_excludes_targets(monkeypatch):
     from hybrid_wind import holdout
 
     class GP:
+        a, b, c = 1.0, 1.0, 1.0
         names = ["NWP_WSPEED_10M_AV", "TOPO_TPI_2000M"]
 
         def condition(self, x, y, policy):
@@ -1244,7 +1245,7 @@ def test_station_replay_uses_dated_context_and_excludes_targets(monkeypatch):
             return np.nansum(x[:, 0] * y)
 
         def predict(self, z, x):
-            return (np.full(len(x), z),)
+            return np.full(len(x), z), np.zeros(len(x)), np.ones(len(x))
 
     f = np.array([[[2.0, 0], [3.0, 1], [4.0, 2], [9.0, 3]]])
     obs = np.array([[1.0, 2.0, 3.0, 99.0]])

@@ -7,10 +7,9 @@ from time import monotonic
 
 import numpy as np
 
-from .annual import MODEL, PLAN
 from .boundary import GRID
 from .daily import sealed
-from .holdout import station_control
+from .holdout import MODEL, PLAN, station_control
 from .portable import Frozen
 from .produce import digest
 from .reconcile import calendar
@@ -131,6 +130,9 @@ def compare(data, ref):
         "different",
     ):
         if k in ref:
+            np.testing.assert_array_equal(data[k][i], ref[k])
+    if "dated" in ref:
+        for k in ("observed", "lower", "upper"):
             np.testing.assert_array_equal(data[k][i], ref[k])
     if "context_count" in ref:
         np.testing.assert_array_equal(data["dated_count"][i], ref["context_count"])

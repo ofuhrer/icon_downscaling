@@ -16,6 +16,11 @@ from .produce import digest, period
 from .replay import save
 from .reserve import split_masks
 from .splits import axis
+from .variance import intervals
+
+PLAN = "6613869112920fdb2d906673d133f29c9e43b851b6a5afe61c18165b53b143b6"
+MODEL = "388939a5e1b750eaf5533776198f518150dbcacecb2432a0e30cc7685e2ca593"
+SOURCE = "27e992e375b83fc085d659046c4973e984ca584c"
 
 
 def station_values(folder, key, read, rows, cols):
@@ -112,15 +117,24 @@ def station_control(model, coords, ends, *, dated=None):
             or keep.dtype != bool
         ):
             raise ValueError("invalid dated point inputs")
+        result["observed"] = np.stack(
+            [
+                model.predict(model.condition(a[:n], b[:n], "observed"), a[n:])[0]
+                for a, b in zip(f, obs)
+            ]
+        )
         for name, mask in (("dated", np.ones_like(keep)), ("buffered", keep)):
-            result[name] = np.stack(
+            forecast = np.stack(
                 [
                     model.predict(
                         model.condition(row[cols[mask]], reports[mask], "observed"), row[n:]
-                    )[0]
+                    )
                     for row, reports in zip(f, measurements, strict=True)
                 ]
             )
+            result[name] = forecast[:, 0]
+            if name == "dated":
+                result["lower"], result["upper"] = intervals(model, forecast[:, 1], forecast[:, 2])
         result["dated_count"] = np.isfinite(measurements).sum(1)
         result["buffered_count"] = np.isfinite(measurements[:, keep]).sum(1)
         result["different"] = (np.isfinite(measurements) & (measurements != obs[:, cols])).sum(1)
@@ -160,7 +174,7 @@ def run(root, cycle, block, start, n):
     if (
         identity[:2] != tuple(sources[:2])
         or manifest["hicar"] != os.environ["HICAR_COMMIT"]
-        or sources[0] != "27e992e375b83fc085d659046c4973e984ca584c"
+        or sources[0] != SOURCE
     ):
         raise ValueError("unexpected model revision")
     data.update(winds)

@@ -7,13 +7,11 @@ import numpy as np
 import pandas as pd
 
 from .dense_score import speed_metrics
+from .holdout import MODEL, PLAN, SOURCE
 from .holdout_score import assemble, score
 from .produce import digest
 from .verification_plan import annual_sets
 
-PLAN = "6613869112920fdb2d906673d133f29c9e43b851b6a5afe61c18165b53b143b6"
-MODEL = "388939a5e1b750eaf5533776198f518150dbcacecb2432a0e30cc7685e2ca593"
-SOURCE = "27e992e375b83fc085d659046c4973e984ca584c"
 METHODS = ("mlwind", "station_rea", "point_blend", "rea", "gp", "blend", "hybrid")
 
 
