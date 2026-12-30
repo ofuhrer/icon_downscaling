@@ -1,6 +1,8 @@
 """Run one restartable UTC block from closed hicarprep files and optional ML speeds."""
 
 import argparse
+from concurrent.futures import ProcessPoolExecutor
+from multiprocessing import get_context
 from datetime import datetime, timedelta
 import fcntl
 import hashlib
@@ -145,32 +147,86 @@ def write(path, signature, dom, hours, kind, paths, dates, targets, support):
             v.coordinates = "lat lon height"
         err = f.createVariable("max_flux_error", "f8", "time")
         err.units = "kg m-2 s-1"
-        left = dom.load(paths[0], dates[0])
-        for i, (p, d) in enumerate(zip(paths[1:], dates[1:])):
-            t0 = monotonic()
-            right = dom.load(p, d)
-            if np.array_equal(left.u, right.u) and np.array_equal(left.v, right.v):
-                raise ValueError("wind input is frozen")
-            target = None if targets is None else targets[i]
-            if target is not None and np.any(support < 1):
-                base = (np.hypot(*dom.mesh.at10(left)) + np.hypot(*dom.mesh.at10(right))) * 0.5
-                target = base + support * (target - base)
-            out = dom.hour(
-                left, right, target, 0.75 if target is not None else 0.0, increments=True
-            )
+        rows = hourly_fields(dom, paths, dates, targets, support, flags.get("workers", 1))
+        for i, (date, out) in enumerate(rows):
+            if date != dates[i + 1]:
+                raise ValueError("out-of-order analysis")
             for name, value in out.items():
                 f[name][i] = value
-            left = right
-            print(
-                d.isoformat(),
-                round(out["speed"].mean(), 5),
-                out["max_flux_error"],
-                round(monotonic() - t0, 3),
-                flush=True,
-            )
 
 
-def run(source, output, start, n, commit, hicar, target=None, *, diagnostic=False, direct=False):
+def segments(n, workers):
+    if not 1 <= workers <= min(n, 6) or n > 24 or n % workers:
+        raise ValueError("expected equal contiguous chunks")
+    size = n // workers
+    return [(i, i + size) for i in range(0, n, size)]
+
+
+def calculate(dom, paths, dates, targets, support):
+    left = dom.load(paths[0], dates[0])
+    for i, (p, d) in enumerate(zip(paths[1:], dates[1:])):
+        t0 = monotonic()
+        right = dom.load(p, d)
+        if np.array_equal(left.u, right.u) and np.array_equal(left.v, right.v):
+            raise ValueError("wind input is frozen")
+        target = None if targets is None else targets[i]
+        if target is not None and np.any(support < 1):
+            base = (np.hypot(*dom.mesh.at10(left)) + np.hypot(*dom.mesh.at10(right))) * 0.5
+            target = base + support * (target - base)
+        out = dom.hour(left, right, target, 0.75 if target is not None else 0.0, increments=True)
+        left = right
+        print(
+            d.isoformat(),
+            round(out["speed"].mean(), 5),
+            out["max_flux_error"],
+            round(monotonic() - t0, 3),
+            flush=True,
+        )
+        yield d, out
+
+
+def direct_chunk(paths, dates, targets, support):
+    from .block import DirectDomain
+
+    dom = DirectDomain(paths[0].parent / "domain.nc")
+    rows = []
+    for d, out in calculate(dom, paths, dates, targets, support):
+        # Only the three f4 surface fields and the f8 closure check leave a worker.
+        rows.append((d, {k: v.astype("f4") if k in FIELDS else v for k, v in out.items()}))
+    return rows
+
+
+def hourly_fields(dom, paths, dates, targets, support, workers):
+    if workers == 1:
+        yield from calculate(dom, paths, dates, targets, support)
+        return
+    # Independent projections share an input endpoint, never a NetCDF writer.
+    parts = segments(len(dates) - 1, workers)
+    with ProcessPoolExecutor(max_workers=workers, mp_context=get_context("spawn")) as pool:
+        chunks = [
+            pool.submit(direct_chunk, paths[a : b + 1], dates[a : b + 1], targets[a:b], support)
+            for a, b in parts
+        ]
+        for future, (a, b) in zip(chunks, parts, strict=True):
+            rows = future.result()
+            if [d for d, _ in rows] != dates[a + 1 : b + 1]:
+                raise ValueError("missing or duplicated analysis hour")
+            yield from rows
+
+
+def run(
+    source,
+    output,
+    start,
+    n,
+    commit,
+    hicar,
+    target=None,
+    *,
+    diagnostic=False,
+    direct=False,
+    workers=1,
+):
     if not all(re.fullmatch("[0-9a-f]{40}", x) for x in [commit, hicar]):
         raise ValueError("need both full source revisions")
     if diagnostic != (target is None):
@@ -195,11 +251,16 @@ def run(source, output, start, n, commit, hicar, target=None, *, diagnostic=Fals
                     raise ValueError("withheld targets require one aligned direct hour")
                 if kind not in {"operational_mlwind", "historical_mlwind", "withheld_mlwind"}:
                     raise ValueError("unrecognized conditioning")
+    if workers != 1:
+        segments(n, workers)
+        if not direct or kind != "historical_mlwind":
+            raise ValueError("workers require direct historical conditioning")
     files = [static, *paths] + ([] if diagnostic else [target])
     if direct:
         files += [source / k for k in ("weights.nc", "donors.npy", "HHL.npy")]
     sig = json.dumps(
         dict(
+            **({"workers": workers} if workers != 1 else {}),
             **({"forcing": "direct"} if direct else {}),
             **({"withheld_sha256": withheld_hash(target)} if kind == "withheld_mlwind" else {}),
             coordinator=commit,
@@ -268,6 +329,7 @@ if __name__ == "__main__":
     parser.add_argument("n", type=int)
     parser.add_argument("--commit", required=True)
     parser.add_argument("--hicar", required=True)
+    parser.add_argument("--workers", type=int, default=1)
     parser.add_argument("--direct", action="store_true")
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--target", type=Path)

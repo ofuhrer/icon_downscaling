@@ -17,16 +17,9 @@ from .daily import sealed
 from .daily_product import published
 from .lv95 import lattice
 from .operational import locate
-from .produce import FIELDS, START, HOUR, digest, period
+from .produce import FIELDS, START, HOUR, digest, period, segments
 from .replay import save
 from .vertical_audit import normal_adjustment, peaks, raw
-
-
-def segments(n, workers):
-    if not 1 <= workers <= min(n, 6) or n > 24 or n % workers:
-        raise ValueError("expected equal contiguous chunks")
-    size = n // workers
-    return [(i, i + size) for i in range(0, n, size)]
 
 
 def load(dom, path, t):

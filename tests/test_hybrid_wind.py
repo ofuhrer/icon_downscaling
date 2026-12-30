@@ -1009,3 +1009,29 @@ def test_january_archive_spinup_and_scored_day_are_separate():
         hicar_segments(datetime(2019, 1, 1))
     with pytest.raises(ValueError):
         hicar_segments(datetime(2019, 12, 31, 1))
+
+
+def test_worker_endpoints_and_order(monkeypatch):
+    from hybrid_wind import produce
+    from concurrent.futures import ThreadPoolExecutor
+
+    dates = produce.period(produce.START, 6)
+    paths = list(range(7))
+    target = np.arange(6) + 10
+    monkeypatch.setattr(
+        produce,
+        "ProcessPoolExecutor",
+        lambda max_workers, mp_context: ThreadPoolExecutor(max_workers),
+    )
+
+    def worker(files, times, values, support):
+        assert times == [dates[i] for i in files] and len(times) == 3
+        assert files == [values[0] - 10, values[1] - 10, values[1] - 9]
+        return list(zip(times[1:], values))
+
+    monkeypatch.setattr(produce, "direct_chunk", worker)
+    args = None, paths, dates, target, None, 3
+    assert list(produce.hourly_fields(*args)) == list(zip(dates[1:], target))
+    monkeypatch.setattr(produce, "direct_chunk", lambda *args: worker(*args)[::-1])
+    with pytest.raises(ValueError, match="analysis hour"):
+        list(produce.hourly_fields(*args))
