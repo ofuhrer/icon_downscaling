@@ -65,12 +65,21 @@ for predictors and GP, 117 shared CPU-hours for publication and retry
 checks, zero GPU time and 3.02 TB of NetCDF. It excludes uncertainty
 fields and exceptional retries. Plan about 16 GB scratch per active day.
 
-At fe5b925 the private archive under the durable root in
-`hybrid_wind/pilot_27e992e` passed readback and retry checks for 97
-hours. Only the February and July 2020 daily products have matching
-monthly input receipts. Keep earlier-package and partial-day pilots
-separate from a future release. No production allocation is authorized
-by this pilot.
+At e777d37 a six-worker replay on one CPU node matched all 14
+February variables exactly. At a795396 job 6033706 repeated July
+including fresh input retrieval, restart, full audit and comparison
+in 393 s versus 885 s with serial execution. All variables matched.
+At the July rate the solver would require 797 exclusive CPU node-hours
+for 20 years. Keep this estimate separate from the shared costs above.
+The faster mode remains an engineering test.
+
+The private pilot under the durable root in
+`hybrid_wind/pilot_27e992e` passed reconciliation at fe5b925 with 121
+distinct hours. January 2019, February and July 2020 each have one
+matching daily receipt. Keep earlier-package and partial-day pilots
+separate from a future release. Additional one-hour tests on leap day
+2008 and either side of midnight at the start of 2010 passed restart
+and input checks. No full production allocation has been started.
 
 At d555fe5 the 11 February and 15 July 2020 hybrid speed MAEs were
 2.527 and 0.887 m/s versus 2.499 and 0.980 for the gridded blend.
@@ -190,15 +199,16 @@ with 90–98 simultaneous reports in 2019. At 19851ae a separate
 
 At e3722b8 freeze the 27e992e solver and the 747e56d split for
 independent evaluation. Do not tune using 2019 or 2023 scores.
-The opening two hours of 2019 gave 85 reports at 43 sites. Hybrid
-speed MAE was 1.163 vs 1.289 m/s for the gridded blend and 1.402 for
-point MLWind. On 38 vectors REA-L led at 1.702 m/s vs 1.899 hybrid
-and 2.098 blend. All missed the four >8 m/s reports at three high
-sites. The experimental hybrid interval covered 72 of 85 observations.
-These two hours test the workflow only. Check the first day against
-the overlapping pilot before expanding. In 2023 exclude the last
-two ending hours for training overlap and adjacent predictors. See the
-[methods and evidence](../hybrid_wind/qualification.md).
+The first 2019 day reproduced both opening hours across the grid.
+For 1,046 pairs at 44 of the 48 excluded sites, equal-site hourly
+speed MAE was 1.406 m/s vs 1.428 for the gridded blend and 1.345
+for point MLWind with its larger conditioning network. On 456
+vectors the hybrid led with 1.951 m/s vs 2.172 for the blend and
+2.108 for REA-L. It missed 53 of 58 observations above 8 m/s.
+The experimental 90% interval covered 78.5% overall and 48.9% at
+high sites. Full-year validation remains open. For 2023 exclude
+the last two ending hours for training overlap and adjacent
+predictors. See the [methods and evidence](../hybrid_wind/qualification.md).
 
 ## 2020 Swiss wind campaign
 

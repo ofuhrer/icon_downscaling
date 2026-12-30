@@ -1717,3 +1717,103 @@ with finite values at all 48 locations. The archive is from a
 different 200 m simulation. Treat this as a supplementary comparison
 at 24–48 hours since initialization. It cannot stand in for a fully
 spun-up independent season.
+
+## Full national block with parallel workers
+
+At a795396, HICAR pin 0294a983, job 6033706 repeated 15 July 2020
+using the same GP (6033541), static job 6033247 and six workers
+each using eight remapping threads. It retrieved the 25 endpoints
+again, produced hourly fields, restarted, audited the result and
+compared the closed file with serial job 6033544. The 14 variables,
+input digests and grid matched exactly. The maximum residual was
+8.34 × 10⁻¹⁴ kg m⁻² s⁻¹ or less. Compute, write and validation took
+209.95 s, and the restart check took 4.14 s. The entire job took
+393 s versus 885 s serial, a 2.25-fold speedup even including the
+additional comparison.
+
+At that single rate, 7,305 solver days would take **797 exclusive
+CPU node-hours**. Replacing only the measured February compute and
+write time gives a separate estimate of 812 CPU node-hours. These
+are scenarios, not a measured production rate or a range of
+uncertainty. They leave the earlier four-day estimates of 2,916
+shared CPU-hours for weather and GP, 117 shared CPU-hours for
+publication, 3.02 TB and zero GPU hours unchanged. Costs of sustained
+parallel I/O, training, uncertainty fields, failures and evaluation
+are additional. The parallel version has no production release.
+
+## First independent day
+
+On 1 January 2019 the frozen model at 27e992e used the same static
+domain, monthly package, GP and HICAR pin as the two-hour pilot.
+Job 6033679 took 378 s on four CPUs. Job 6033681 used one exclusive
+CPU node for 886 s, including 708.20 s to compute, write and
+validate the fields and 4.14 s for restart verification. The
+415,828,669-byte result passed the audit with 24 hours and no lag
+fills. Maximum residual was 1.34 × 10⁻¹³ kg m⁻² s⁻¹ or less.
+At 30a496f job 6033684 matched 43 overlapping predictors, GP maps,
+speed and both wind components. All three surface fields had maximum
+absolute difference zero. At 4130d74, jobs 6033680 and 6033682 took
+16 and 54 s on four CPUs. At 93c9cc8 all target rows passed the pilot
+overlap check. Count the 24 hours once.
+
+All 48 targets were excluded. Of these, 44 reported and 42 had all
+24 speeds. Scores use 1,046 valid speed pairs with equal station
+weights. There were 456 valid vector pairs at 19 SwissMetNet sites.
+All six-sample means agreed with the hourly observations to within
+0.051 m/s. The point control had 473–498 contemporaneous reports,
+the grid GP 117–119. The two blends weight the corresponding GP at
+75% and REA-L at 25%. Units are m/s. Vector errors average distances
+between predicted and observed hourly vectors.
+
+| Method | Speed MAE | Bias | MAE of daily means | Mean vector error |
+|---|---:|---:|---:|---:|
+| Point MLWind | 1.345 | +0.006 | 0.978 | — |
+| Station REA-L | 2.021 | +0.365 | 1.641 | — |
+| Point blend | 1.364 | +0.096 | 1.016 | — |
+| Gridded REA-L | 2.042 | +0.396 | 1.689 | 2.108 |
+| Native GP | 1.412 | −0.236 | 1.077 | 2.279 |
+| Gridded blend | 1.428 | −0.078 | 1.063 | 2.172 |
+| Hybrid | 1.406 | −0.142 | 1.033 | 1.951 |
+
+The hybrid reduced hourly speed MAE at 24 of 44 sites versus the
+gridded blend. Omitting the initial two hours gave 1.429 versus
+1.441 m/s over 961 pairs. The hybrid and gridded blend scored
+2.733 vs 2.727 at 11 high sites, 1.185 vs 1.201 in ten valleys
+and 0.902 vs 0.949 at 15 ground-mounted 10 m sites. Direction MAE
+at observed speeds ≥1 m/s was 41.97° vs 44.17° (321 pairs). At
+≥2.5 m/s it was 26.29° vs 26.97° (159 pairs). The valley subset
+at ≥2.5 m/s deteriorated from 23.80° to 31.70° on 33 pairs.
+
+For 58 reports above 8 m/s the hybrid had 5 hits, 53 misses and
+18 false alarms. The gridded blend had 4, 54 and 14. Point MLWind
+had 8, 50 and 11. High sites accounted for 53 of the observed
+exceedances. The experimental 90% hybrid interval covered 78.5% of
+reports overall with mean width 3.79 m/s, 48.9% at high sites and
+83.8% in valleys. The native GP covered 88.6% overall with mean
+width 5.39 m/s. Keep interval products experimental. This one day
+does not establish seasonal or annual skill.
+
+At baf4821 job 6033719 installed the full January day in the private
+pilot. The second pass verified the existing copy. Reconciliation at
+fe5b925 found 121 distinct hours in six files totalling 2,112,554,172
+bytes. All share a grid and version, with no overlaps or conflicts.
+Three complete days match the calendar. The two opening days and last
+hour remain special cases. The early two-hour January 2019 sample is
+excluded from this archive.
+
+## Leap day and change of station package
+
+At 27e992e and HICAR pin 0294a983, one-hour cycles 6033710–6033712
+used the February 2008, December 2009 and January 2010 packages of
+calendar 0494f83. The intervals began at 23 UTC on 29 February 2008,
+23 UTC on 31 December 2009 and 00 UTC on 1 January 2010 respectively.
+They used 56, 76 and 76 reports without lag replacement. Preparation
+took 51, 53 and 52 s on four CPUs. The three serial national jobs
+6033713–6033715 took 123, 122 and 117 s on exclusive CPU nodes.
+All passed restart and hourly audit. Peak residual was at most
+8.58 × 10⁻¹⁴ kg m⁻² s⁻¹. At a795396, audit 6033723 verified the
+hour, calendar package, GP binding, domain, remapping inputs and
+counts. The shared midnight endpoint had SHA-256
+`26e2a410a723479cfdff436a4f0402b140fdd4e96aaf70a3c444c6fca728b64c`
+in both blocks. These scratch checks test specific boundaries only.
+They leave continuous raw-input coverage and climate homogeneity open.
