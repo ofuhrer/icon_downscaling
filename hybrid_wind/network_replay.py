@@ -75,7 +75,7 @@ def replay(root, network, model, pilot):
     use = np.r_[cols, len(c["context"]) + np.flatnonzero(swiss)]
     rows = (current["ending"] - np.datetime64("2020-01-01T01")) // np.timedelta64(1, "h")
     np.testing.assert_array_equal(rows, np.arange(8784))
-    p = second - rows.dtype.type(np.searchsorted(mask["ending"], current["ending"][0]))
+    p = second - np.searchsorted(mask["ending"], current["ending"][0])
     np.testing.assert_array_equal(current["ending"][p], mask["ending"][second])
     if pilot:
         first, p = first[:24], p[:24]
@@ -105,10 +105,23 @@ def replay(root, network, model, pilot):
                 for x, v in zip(features, cond)
             ]
         )
+    positive_support = np.isfinite(obs).any(axis=0)
+    if not pilot:
+        if not positive_support.all():
+            raise ValueError("empty annual site")
+        with np.load("pilot.npz") as earlier:
+            np.testing.assert_array_equal(earlier["ids"], ids)
+            np.testing.assert_array_equal(earlier["hours"], p[:24] + 1)
+            for key, v in out.items():
+                np.testing.assert_allclose(v[:24], earlier[key], atol=1e-8, rtol=0)
+    print("scored sites, hours with observations", positive_support.sum(), np.isfinite(obs).sum())
     for k, v in out.items():
         print(k, end=" ")
-        skill(gp, v, obs, tpi)
-        print("cheap speed MAE", np.nanmean(abs(0.75 * v[:, 0] + 0.25 * raw - obs), 0).mean())
+        skill(gp, v[:, :, positive_support], obs[:, positive_support], tpi[positive_support])
+        print(
+            "cheap speed MAE",
+            np.nanmean(abs(0.75 * v[:, 0] + 0.25 * raw - obs)[:, positive_support], 0).mean(),
+        )
     for k, left, right in [
         ("early to dated", "early", "dated"),
         ("dated to full", "dated", "full"),
