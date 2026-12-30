@@ -28,7 +28,7 @@ def decompose(x, y, u, v, a, b):
 
 
 def check(path):
-    with np.load(path / "paired.npz") as p:
+    with np.load(path / "paired.npz" if path.is_dir() else path) as p:
         s = p["smn"]
         x, y = p["measured"][:, s, 1], p["measured"][:, s, 2]
         u, v = p["rea_u"][:, s].astype(float), p["rea_v"][:, s].astype(float)
@@ -37,15 +37,12 @@ def check(path):
         if not np.isfinite(f).all():
             raise ValueError("invalid direction")
         mag, turn = decompose(x, y, u * f, v * f, a, b)
-        for name, delta in [
-            ("net", mag + turn),
-            ("magnitude", mag),
-            ("direction", turn),
-            (
-                "vs_hicar",
-                np.hypot(x - a, y - b) - np.hypot(x - p["hicar_u"][:, s], y - p["hicar_v"][:, s]),
-            ),
-        ]:
+        parts = dict(net=mag + turn, magnitude=mag, direction=turn)
+        if "hicar_u" in p:
+            parts["vs_hicar"] = np.hypot(x - a, y - b) - np.hypot(
+                x - p["hicar_u"][:, s], y - p["hicar_v"][:, s]
+            )
+        for name, delta in parts.items():
             vsite = np.nanmean(delta, axis=0)
             if not np.isfinite(vsite).all():
                 raise ValueError("missing site")

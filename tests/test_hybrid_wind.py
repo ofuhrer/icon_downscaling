@@ -1320,3 +1320,29 @@ def test_catalogue_20_year_boundary_counts():
     years[-1]["distinct_keys"] += 1
     with pytest.raises(ValueError, match="inconsistent"):
         summarize(years)
+
+
+def test_vector_decomposition_without_hicar(tmp_path, capsys):
+    from hybrid_wind.vector_effect import check
+
+    path = tmp_path / "quarter.npz"
+    np.savez(
+        path,
+        smn=np.ones(2, bool),
+        e=[0, 100000],
+        n=[0, 0],
+        ending_utc=[1],
+        measured=np.array([[[1.0, 1.0, 0.0], [1.0, 1.0, 0.0]]]),
+        gp=np.ones((1, 2)),
+        rea_u=np.zeros((1, 2)),
+        rea_v=np.ones((1, 2)),
+        hybrid_u=np.ones((1, 2)),
+        hybrid_v=np.zeros((1, 2)),
+    )
+    check(path)
+    text = capsys.readouterr().out
+    assert (
+        "magnitude pooled 0.0" in text
+        and "direction pooled -1.414" in text
+        and "vs_hicar" not in text
+    )
