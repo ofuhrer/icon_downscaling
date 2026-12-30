@@ -900,3 +900,16 @@ def test_normal_scores_use_complete_vectors_and_scalar_threshold():
     assert scores.loc["vector", "n"] == 2
     assert scores.loc["direction", "n"] == 1
     assert scores.loc["direction", "normal"] == 90
+
+
+def test_terrain_day_chunks_share_one_endpoint_and_cover_every_hour():
+    from hybrid_wind.terrain_day import segments
+
+    for hours, workers in ((2, 2), (24, 6)):
+        parts = segments(hours, workers)
+        assert len(parts) == workers
+        assert [i for start, stop in parts for i in range(start, stop)] == list(range(hours))
+        assert all(left[1] == right[0] for left, right in zip(parts, parts[1:]))
+    for hours, workers in ((24, 5), (24, 0), (2, 3), (48, 6)):
+        with pytest.raises(ValueError):
+            segments(hours, workers)
