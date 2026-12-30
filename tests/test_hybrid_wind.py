@@ -638,3 +638,37 @@ def test_daily_skill_uses_equal_sites_and_matched_events():
     assert (s["n"], s["hits"], s["miss"], s["false"]) == (3, 1, 0, 2)
     with pytest.raises(ValueError):
         speed_metrics(obs, pred * np.nan)
+
+
+def test_archive_retry_and_conflict(tmp_path):
+    from hybrid_wind.publish import transfer
+    from hybrid_wind.produce import digest
+
+    src = tmp_path / "block.nc"
+    src.write_bytes(b"valid")
+    dest = tmp_path / "products"
+    meta = dict(sha256=digest(src), origin=1)
+    assert transfer(src, dest, meta)
+    assert not transfer(src, dest, meta)
+    assert (dest / "block.nc.ready").read_text().strip() == digest(src)
+    with pytest.raises(ValueError):
+        transfer(src, dest, dict(meta, origin=2))
+    (dest / "block.nc").write_bytes(b"changed")
+    with pytest.raises(ValueError):
+        transfer(src, dest, meta)
+    assert (dest / "block.nc").read_bytes() == b"changed"
+
+
+def test_archive_recovery_and_interrupted_transfer(tmp_path):
+    from hybrid_wind.publish import transfer
+    from hybrid_wind.produce import digest
+
+    src = tmp_path / "block.nc"
+    src.write_bytes(b"valid")
+    dest = tmp_path / "products"
+    with pytest.raises(ValueError):
+        transfer(src, dest, dict(sha256="0" * 64))
+    assert not (dest / "block.nc.ready").exists()
+    (dest / "block.nc").write_bytes(src.read_bytes())
+    assert not transfer(src, dest, dict(sha256=digest(src)))
+    assert (dest / "block.nc.ready").is_file()
