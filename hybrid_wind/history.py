@@ -100,7 +100,8 @@ def sample(cycle):
         )
 
 
-def predict(file, stations, model, grid):
+def predict(file, stations, model, grid, *, width_hours=None):
+    """Optionally replay selected hours with GP uncertainty and no changes to the cycle."""
     from analysis.wind2020.extract import B, chunk
     from .exposure import select
     from .checkpoint import restore, store
@@ -115,7 +116,7 @@ def predict(file, stations, model, grid):
     stop_after = int(os.environ.get("STOP_AFTER_GP", "0"))
     identity = inputs + [
         hashlib.sha256(np.ascontiguousarray(table)).hexdigest(),
-        digest(Path("sources")),
+        digest(file.parent / "sources" if width_hours is not None else Path("sources")),
         "observed",
     ]
     with np.load(file) as a, np.load(stations) as c, np.load(grid) as g:
@@ -151,7 +152,23 @@ def predict(file, stations, model, grid):
         out = np.empty((len(t), len(y), len(x)), dtype="f4")
         if not 0 <= stop_after < len(t):
             raise ValueError("invalid checkpoint test limit")
-        for h in range(len(t)):
+        hours = range(len(t))
+        if width_hours is not None:
+            from .cell_intervals import calibrate
+            from .variance import intervals
+
+            hours = np.asarray(width_hours, dtype=int)
+            if (
+                prior
+                or stop_after
+                or hours.ndim != 1
+                or not hours.size
+                or (hours[0] < 0 or hours[-1] >= len(t) or np.any(np.diff(hours) != 1))
+            ):
+                raise ValueError("expected a contiguous interval replay of a closed cycle")
+            scale = calibrate(gp, sites[hours], obs[hours])
+            width = np.empty((len(hours), len(y), len(x)), dtype="f4")
+        for index, h in enumerate(hours):
             if stop_after and h == stop_after:
                 print("checkpoint test stopped before", t[h], flush=True)
                 return
@@ -178,9 +195,15 @@ def predict(file, stations, model, grid):
                         mat[:, :, j] = v[h, 0, 0]
                     else:
                         mat[:, :, j] = v[h, row // 4 : row // 4 + 8].repeat(4, 0).repeat(4, 1)
-                speed, _, _ = gp.predict(context, mat.reshape(-1, len(gp.names)))
+                speed, mu, sd = gp.predict(context, mat.reshape(-1, len(gp.names)))
                 out[h, sl] = speed.reshape(shape)
-            store(Path("maps"), t[h], identity, out[h])
+                if width_hours is not None:
+                    lower, upper = intervals(gp, mu, sd)
+                    width[index, sl] = (upper - lower).reshape(shape) * (
+                        0.5 * scale["loo_factor"][index]
+                    )
+            if width_hours is None:
+                store(Path("maps"), t[h], identity, out[h])
             print(
                 t[h],
                 "GP mean max seconds",
@@ -189,6 +212,8 @@ def predict(file, stations, model, grid):
                 monotonic() - start,
                 flush=True,
             )
+        if width_hours is not None:
+            return dict(speed=out[hours], width=width, identity=identity, **scale)
         save(
             Path("posterior.npz"),
             x=x,

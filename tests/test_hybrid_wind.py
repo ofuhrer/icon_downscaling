@@ -1762,3 +1762,55 @@ def test_turning_retention_handles_reversal_and_constant_bearing():
         retention(u[:, :5], v[:, :5])
     with pytest.raises(ValueError, match="invalid"):
         retention(v, v)
+
+
+def test_spread_mask_and_packing_fail_closed():
+    from hybrid_wind.spread import pack, STEP, FILL
+
+    support = np.array([[1.0, 0.5, 0.0]])
+    widths = np.array([[[2.43, 1.0, 2.0]], [[1.24, 4.0, 1.0]]])
+    codes = pack(widths, support)
+    assert codes.dtype == np.uint16
+    np.testing.assert_array_equal(codes[:, :, 1:], FILL)
+    np.testing.assert_allclose(codes[:, :, 0] * STEP, widths[:, :, 0])
+    for bad in [np.nan, 0.0, -1.0, STEP * FILL]:
+        widths[0, 0, 0] = bad
+        with pytest.raises(ValueError):
+            pack(widths, support)
+
+
+def test_spread_selected_hours_reopen_and_reject_drift(tmp_path):
+    import netCDF4 as nc
+    from hybrid_wind.spread import store, STEP
+
+    out = tmp_path / "spread.nc"
+    h = np.array([1, 2])
+    scale = np.array([0.9, 1.3])
+    widths = np.array([[[1.3012, 0.5, 0.153], [1.21, 2.28, 3.891]]] * 2)
+    with nc.Dataset(tmp_path / "grid.nc", "w") as f:
+        f.epsg = 2056
+        for k, n in [("time", 3), ("bounds", 2), ("x", 3), ("y", 2)]:
+            f.createDimension(k, n)
+        for k in ("x", "y"):
+            f.createVariable(k, "f8", k)[:] = np.arange(len(f.dimensions[k]))
+        t = f.createVariable("time", "i4", "time")
+        t.units = "hours since 2005-01-01 00:00:00 UTC"
+        t.calendar = "proleptic_gregorian"
+        t[:] = [1, 2, 3]
+        f.createVariable("time_bounds", "i4", ("time", "bounds"))[:] = [[0, 1], [1, 2], [2, 3]]
+        for k in ("context_count", "lag_fill"):
+            f.createVariable(k, "i4", "time")[:] = [0, 1, 2]
+        f.createVariable("station_support", "f4", ("y", "x"))[:] = [[1, 1, 0.9], [0, 1, 1]]
+        assert store(out, f, h, "source", widths, scale)
+        assert not store(out, f, h, "source", widths, scale)
+        with nc.Dataset(out) as g:
+            np.testing.assert_array_equal(g["time"][:], [2, 3])
+            assert g["speed_half_width"][0, 0, 2] is np.ma.masked
+            assert abs(g["speed_half_width"][0, 0, 0] - widths[0, 0, 0]) <= STEP / 2
+        with pytest.raises(ValueError, match="metadata"):
+            store(out, f, h, "other", widths, scale)
+        with pytest.raises(ValueError, match="packing"):
+            store(out, f, h, "source", widths * 2, scale)
+        out.with_suffix(".nc.ready").write_text("damaged")
+        with pytest.raises(ValueError, match="damaged"):
+            store(out, f, h, "source", widths, scale)
