@@ -565,3 +565,32 @@ the optional 10 km conditioning buffer. Annual completeness uses the
 month in which each one-hour interval starts. The 90% threshold is a
 development choice. Report both full-year and every-month sensitivity
 alongside paired results across all reporting sites.
+
+### Full-day terrain sensitivity
+
+Use terrain_day.sbatch at 8832924 on a live-checked pp-short partition
+with the same exported commit and root variables as boundary.sbatch.
+Use these BLOCK_JOB and REFERENCE_JOB combinations in order.
+
+| AREA | Published block | Single-hour reference | Resources |
+|---|---:|---:|---|
+| cha | 6033411 | 6033597 | 4 CPUs, 32 GB |
+| swiss | 6033543 | 6033599 | Exclusive, --mem=0, --cpus-per-task=48 |
+| swiss | 6033544 | 6033600 | Exclusive, --mem=0, --cpus-per-task=48 |
+
+Each worker reuses successive endpoint pairs. The Swiss jobs divide
+the day into six four-hour chunks. The original field must reproduce
+the published 10 m speed and both components within 0.00002 m/s at
+every cell and hour. The overlapping single-hour control also checks
+both candidate station arrays, vertical extremes and the spatial
+change summary. The sample is diagnostic and cannot replace the
+three-field daily NetCDF product.
+
+Use a private folder with the original sample.npz, marker, digest
+and sources. At 1141d52 run the following command for each Swiss day,
+with DAY_SCORE the existing dense_score output and REFERENCE the
+corresponding single-hour boundary job folder.
+
+```sh
+python3 -m hybrid_wind.terrain_score TERRAIN_DAY DAY_SCORE REFERENCE
+```

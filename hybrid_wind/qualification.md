@@ -1512,3 +1512,93 @@ for strong observed winds argue against changing the production
 candidate on this evidence. Check the strong-wind trade-off across
 the full development days before deciding whether to retain this
 alternative. Keep the current 24-level solver as the control.
+
+## Full development days and candidate selection
+
+At 8832924 with HICAR pin 0294a983, job 6033621 replayed the two CHA
+hours in 37 s. Jobs 6033622 and 6033623 replayed both formulations for
+11 February and 15 July 2020 on exclusive CPU nodes in 299 and 297 s.
+The timings cover retained inputs and paired diagnostics. They exclude
+forcing retrieval, inference and writing daily gridded products.
+The control matched all stored wind fields within 0.000002 m/s.
+Both variants reproduced their original single-hour station samples
+and spatial sensitivity diagnostics. Peak face residuals were below
+1.8 × 10⁻¹³ kg m⁻² s⁻¹. At 4130d74 the paired analysis used the score
+implementation from 1141d52. All errors except direction are in m/s.
+
+| Metric | February control | February normal | July control | July normal |
+|---|---:|---:|---:|---:|
+| Equal-site speed MAE | 2.527 | 2.486 | 0.887 | 0.885 |
+| Equal-site MAE at 12 high sites | 3.653 | 3.635 | 1.086 | 1.096 |
+| Equal-site MAE at 13 valley sites | 2.660 | 2.564 | 0.854 | 0.839 |
+| Equal-site MAE at 12 ground-mounted SMN 10 m sites | 1.612 | 1.642 | 0.740 | 0.743 |
+| Pooled vector error | 3.048 | 3.012 | 1.442 | 1.447 |
+| Direction MAE at ≥1 m/s | 27.45° | 27.17° | 37.81° | 38.02° |
+| Maximum hourly 10 m speed | 44.13 | 46.41 | 14.26 | 14.15 |
+| Maximum absolute W | 80.55 | 50.88 | 16.16 | 9.11 |
+| Swiss column-hours with absolute W >40 m/s | 960 | 82 | 0 | 0 |
+
+The 95% spatial intervals for changes in equal-site MAE were
+−0.091 to +0.012 m/s and −0.008 to +0.005 m/s. Resampling 50 km
+blocks 5,000 times preserves the history at each site. These are
+conditional comparisons within two weather days. Each column-hour
+counts one column if either endpoint at any level exceeds the screen.
+Small W is not a verification against measured vertical motion.
+
+For 286 February observations above 8 m/s at 29 sites, pooled MAE
+rose from 3.392 to 3.467 (+0.074, interval −0.002 to +0.188).
+Giving each reporting site equal weight gave +0.062 (+0.004 to
++0.139). After excluding the original 02 UTC example the 263
+remaining cases gave +0.073 (−0.007 to +0.186). Hits, misses and
+false alarms changed from 189, 97 and 129 to 182, 104 and 115,
+taking the critical success index from 0.455 to 0.454. Both methods
+missed July's three exceedances, all at a single station.
+
+The normal adjustment substantially limits extreme diagnostic W.
+The speed gains are small, the vector results differ by day and
+the strong-wind penalty persists outside the selected hour. Retain
+it as a research option. Keep the original candidate for evaluation.
+
+## Independent evaluation freeze
+
+This specification was set before scoring any reserved station
+outcomes. The 2019 opening two-hour engineering run used the existing
+reference solver. Its predictor and product checks used no target
+observations. The 2020 control at 4130d74 (job 6033631, 43 s)
+recovered all 1,145 scalar pairs, 451 vectors and the published
+gridded samples exactly. The point GP agreed with the earlier
+implementation within 0.000053 m/s. The reader uses the full parent
+station arrays and verifies station and predictor-time exclusions.
+
+- Candidate source 27e992e375b83fc085d659046c4973e984ca584c, HICAR
+  pin 0294a983bcd7077d8f5ca605cce19d2755deed83, static Swiss job
+  6033247. Use direct REA-L forcing, exponential density, 24 levels,
+  fixed sides and open top. Use the original W treatment, 75% scalar
+  update with 100 m decay and incremental reconstruction. Integrate
+  speed and rotated horizontal vector separately over two endpoints.
+- Use the historical 121-candidate dated network, observed-only
+  covariance and calendar 0494f83. Frozen GP SHA-256 is
+  `388939a5e1b750eaf5533776198f518150dbcacecb2432a0e30cc7685e2ca593`.
+  Apply the 747e56d split. Primary year 2019, 48 excluded Swiss
+  targets, 8,760 ending hours. Plan checksum
+  `6613869112920fdb2d906673d133f29c9e43b851b6a5afe61c18165b53b143b6`.
+  Keep 2023 with the two-hour exclusion as a separate replication.
+- The first two 2019 intervals test the complete comparison. Check the
+  first day against their overlapping predictions before enlarging the
+  sample. Count overlapping hours once. No tuning on 2019 results.
+- Compare against native GP, gridded 75/25 GP and REA-L blend, raw
+  REA-L, point MLWind replay with its original 685-candidate context
+  and point blend. Treat point and grid comparisons separately.
+  The point control has access to a larger network. Use matched
+  HICAR when available. No 2019 national HICAR archive was identified.
+- Primary comparisons are equal-site hourly scalar MAE and MAE of
+  paired annual means against the gridded blend. Report every site's
+  matched means with annual and monthly 90% coverage flags. Include
+  high and low TPI, ground-mounted 10 m, ≥1 and ≥2.5 m/s direction,
+  mean vector error, hits, misses, false alarms and CSI above 8 m/s.
+  Use the REA-L vector direction for the surface blend. Require
+  complete ten-minute sextets for vector measurements. Evaluate
+  nominal GP intervals and the experimental leave-one-out scale
+  separately. Use 50 km spatial and seven-day temporal blocks for
+  annual uncertainty. Short pilots are descriptive. A complete-year
+  claim requires full paired predictions and year-scale uncertainty.
