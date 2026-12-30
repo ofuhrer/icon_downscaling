@@ -396,3 +396,28 @@ def test_reconstructed_speed_lags(tmp_path):
             assert f["NWP_WSPEED_m1h_10M_AV"].item() == 5 * (h + 1)
         with pytest.raises(ValueError):
             predictors(raw, 3)
+
+
+def test_early_mask_excludes_move_days_nonpositive_and_distant_masts():
+    import pandas as pd
+    from hybrid_wind.early_network import masks
+
+    t = pd.date_range("2005-01-01", periods=5, freq="D")
+    obs = pd.DataFrame(dict(A=[1, 2, 0, 1, 1], B=[1] * 5), index=t)
+    xy = pd.DataFrame(dict(x=[0, 0], y=[0, 0]), index=["A", "B"])
+    df = pd.DataFrame(
+        dict(
+            nat_abbr=["A", "B"],
+            smn=True,
+            height_ag=10,
+            e_coord=[49, 50],
+            n_coord=0,
+            since_date="2005-01-01",
+            till_date="2005-01-05",
+        )
+    )
+    active = masks(t, obs, df, xy)
+    np.testing.assert_array_equal(active[:, 0], [False, True, False, True, False])
+    assert not active[:, 1].any()
+    with pytest.raises(ValueError, match="overlapping"):
+        masks(t, obs, pd.concat([df, df]), xy)
