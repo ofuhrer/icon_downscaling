@@ -134,3 +134,37 @@ coverage, consistent grid and code revisions, and matching reused forcing hashes
 under each static file. It reports replacement lags and input modes separately.
 A successful inventory says nothing about forecast accuracy, calibration or
 climatic homogeneity. Ready markers without valid data are errors.
+
+### National one-hour comparison
+
+The engineering and verification replays share only meteorological inputs,
+geometry and methods. Do not score the delivered operational posterior as
+an independent estimate.
+
+1. Use static.sbatch and pilot.sbatch with the national resources above.
+   The engineering pilot uses DAY=2020-01-14 and INTERVALS=1.
+2. Use withhold.sbatch at c6c617d for the LV95 predictors. From a private
+   directory holding the resulting grid.npz, run
+   `python3 -m hybrid_wind.withhold infer SOURCE` at 97fcc84 with the
+   frozen GP environment. SOURCE holds prod and the annual station inputs.
+   Compare all 83 reproduced excluded-site estimates with annual-prod.
+3. Publish withheld.npz with a verified checksum and ready marker into a
+   private snapshot for pair.sbatch at 2cfba01. Use the validated national
+   input folder as PILOT. The job loads the same two REA-L endpoints and
+   uses only the separate withheld map for verification. The 75% increment
+   is applied before projection or through the compensated column variant.
+4. Copy comparison.npz after validation into a fresh analysis directory.
+   Run `python3 -m hybrid_wind.score_pair SOURCE WITHHELD COMPARISON` at
+   62e5a88. Inspect stations.csv, metrics.csv and sensitivity.csv. The native
+   rows take the nearest LV95 cell directly. The cell rows select it through
+   the nearest diagnostic cell. Neither blend is projected. Elevated and
+   low terrain classes use TPI over 2 km with cutoffs of ±50 m. The paired
+   bootstrap resamples occupied 50 km LV95 blocks 5,000 times with seed 2020.
+   It tests spatial sampling sensitivity for this hour only.
+5. direct.sbatch at d4fff21 is a separate forcing experiment for the same hour,
+   using the operational target and the pilot files to isolate numerical
+   differences. Start with the local case and use GRID=national only with
+   --exclusive --mem=0 --cpus-per-task=8 on a 456 GB pp-short node.
+   The pilot fixture paths in these scripts identify the measured jobs.
+   Bind replacements to the correct geometry, grid, dates and source versions
+   before repeating. Only the production driver publishes hourly NetCDF.
