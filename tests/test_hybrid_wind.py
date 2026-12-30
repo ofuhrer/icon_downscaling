@@ -881,3 +881,22 @@ def test_level_normal_adjustment_preserves_cross_level_flow():
     flat = normal_adjustment(state, w0, 50 * k, 2.0)
     for key in "uvw":
         np.testing.assert_allclose(getattr(flat, key), getattr(state, key), atol=1e-13)
+
+
+def test_normal_scores_use_complete_vectors_and_scalar_threshold():
+    from hybrid_wind.sensitivity_score import compare_normal
+
+    a = dict(
+        obs=np.array([[1.0, 3.0, 5.0]]),
+        measured=np.array([[[1.0, 1.0, 0.0], [3.0, 2.0, 0.0], [5.0, np.nan, np.nan]]]),
+        tpi=np.array([-60, 0, 70]),
+        e=np.arange(3) * 80000,
+        n=np.arange(3),
+    )
+    control = np.array([[1.0, 1.0, 1.0], [1.0, 1.0, 1.0], [0.0, 0.0, 0.0]])
+    alt = np.array([[1.0, 3.0, 5.0], [1.0, 0.0, 1.0], [0.0, 2.0, 0.0]])
+    scores = compare_normal(a, 0, control, alt).set_index("group")
+    assert scores.loc["all", "normal"] == 0
+    assert scores.loc["vector", "n"] == 2
+    assert scores.loc["direction", "n"] == 1
+    assert scores.loc["direction", "normal"] == 90

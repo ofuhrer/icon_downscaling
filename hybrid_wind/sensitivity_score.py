@@ -8,6 +8,43 @@ import pandas as pd
 from .daily import sealed
 from .interval_transfer import evaluate
 from .produce import digest
+from .score_directions import angle_error
+from .score_pair import spatial_difference
+
+
+def compare_normal(a, i, control, candidate):
+    obs = a["obs"][i]
+    measured = a["measured"][i].T
+    vector = np.isfinite(measured).all(0)
+    good = np.isfinite(obs)
+    strong = vector & (measured[0] >= 2.5)
+    rows = []
+    for label, mask in [
+        ("all", good),
+        ("high", good & (a["tpi"] > 50)),
+        ("valley", good & (a["tpi"] < -50)),
+        ("above8", good & (obs > 8)),
+        ("vector", vector),
+        ("direction", strong),
+    ]:
+        if not mask.any():
+            continue
+
+        def error(flow):
+            if label == "vector":
+                return np.hypot(*(flow[1:, mask] - measured[1:, mask]))
+            if label == "direction":
+                return angle_error(*flow[1:, mask], *measured[1:, mask])
+            return abs(flow[0, mask] - obs[mask])
+
+        base, alt = map(error, [control, candidate])
+        e, n = a["e"][mask], a["n"][mask]
+        cols = np.floor(np.column_stack([e, n]) / 50000)
+        boot = {}
+        if len(np.unique(cols, axis=0)) >= 2:
+            boot = spatial_difference(e, n, np.zeros_like(base), alt, base)
+        rows.append(dict(group=label, n=mask.sum(), base=base.mean(), normal=alt.mean(), **boot))
+    return pd.DataFrame(rows)
 
 
 def boundaries(folder, day):
@@ -56,6 +93,8 @@ def boundaries(folder, day):
                 )
             )
         print(pd.DataFrame(rows).to_string(index=False, float_format=lambda x: f"{x:.5g}"))
+        if "normal" in b["cases"]:
+            print(compare_normal(a, i, ref, b["normal"][:, ix]).round(5).to_string(index=False))
         print("regional mean absolute speed differences")
         print(
             pd.DataFrame(
