@@ -617,3 +617,12 @@ def test_private_month_boundary_and_restart(tmp_path):
     assert not publish(path, first)
     with pytest.raises(AssertionError):
         publish(path, dict(first, y=first["y"] + 1))
+
+
+def test_vector_control_keeps_direction():
+    from hybrid_wind.vector_control import controls
+
+    m = controls(np.array([1.0]), np.array([-3.0]), np.array([4.0]))
+    np.testing.assert_allclose(m["blend"], [[-1.2], [1.6]])
+    with pytest.raises(ValueError):
+        controls(1.0, 0.0, 0.0)
