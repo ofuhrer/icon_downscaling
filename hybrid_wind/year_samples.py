@@ -7,21 +7,17 @@ from pathlib import Path
 import re
 
 import numpy as np
-import pandas as pd
 
-from .annual import check_folders, join
 from .audit import inspect, spans
 from .daily import sealed
 from .edges import compare, product, read
 from .holdout import MODEL, PLAN, SOURCE
-from .holdout_score import assemble, score
 from .point_year import CALENDAR
 from .produce import HOUR, digest
 from .publish import write_text
 from .reconcile import calendar
 from .replay import save
 from .retain_holdout import HICAR, check_binding, readback
-from .vector_reference import POINT
 from .window import common
 
 START = datetime(2019, 1, 1)
@@ -143,6 +139,12 @@ def select(file, start, days):
 
 
 def verify(root, file, samples, start, days):
+    # The Balfrin solver environment runs only inventory and omits pandas.
+    import pandas as pd
+    from .annual import check_folders, join
+    from .holdout_score import assemble, score
+    from .vector_reference import POINT
+
     selected = select(file, start, days)
     h = root / "hybrid"
     plan = h / "quality-reserved-747e56d/plan-2019.npz"
