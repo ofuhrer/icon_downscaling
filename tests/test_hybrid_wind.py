@@ -2065,3 +2065,26 @@ def test_neighbourhood_requires_exact_grid_reference_and_correct_day():
         match(s, dict(d, product_sha="first"))
     with pytest.raises(AssertionError):
         match(s, dict(d, hybrid_u=v * 0))
+
+
+def test_column_increment_matches_full_balance_before_projection(monkeypatch):
+    from hybrid_wind import solver
+    from hybrid_wind.stages import increment
+
+    rng = np.random.default_rng(7)
+    z = np.arange(4)[:, None, None] * 12 + np.ones((1, 3, 4)) * 100
+    mesh = Terrain(z, (z[:-1] + z[1:]) / 2, 250)
+    endpoints = [
+        Wind(*(rng.normal(size=(3, 3, 4)) for _ in range(3)), np.ones((3, 3, 4))) for _ in range(2)
+    ]
+    endpoints[0].u[:, 0, 0] = 0
+    endpoints[0].v[:, 0, 0] = 0
+    pair = np.array([mesh.at10(w) for w in endpoints])
+    speed = np.hypot(pair[:, 0], pair[:, 1])
+    target = rng.random((3, 4)) * 7
+    expected = increment(pair, target, mesh.mix, mesh.agl)
+    monkeypatch.setattr(solver, "project", lambda flux, *args, **kwargs: flux)
+    for i, w in enumerate(endpoints):
+        adjusted = target * speed[i] / np.maximum(speed.mean(0), 1e-6)
+        state, _ = mesh.balance(w, adjusted, 0.75, increments=True)
+        np.testing.assert_allclose(mesh.at10(state), expected[i], atol=1e-12, rtol=0)
