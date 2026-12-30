@@ -19,7 +19,7 @@ def save(path, **data):
     path.with_suffix(".npz.ready").touch()
 
 
-def points(folder):
+def points(folder, national=False):
     import pandas as pd
 
     src = folder / "hybrid"
@@ -42,6 +42,18 @@ def points(folder):
         if not m.nat_abbr.is_unique or set(m.nat_abbr) & set(s["ids"]):
             raise ValueError("ambiguous stations or holdout leakage")
         ids = m.nat_abbr.to_numpy(dtype=str)
+        if national:
+            idx = [list(ctx["ids"]).index(name) for name in ids]
+            x, y = np.meshgrid(np.arange(2474500, 2844000, 1000), np.arange(1059500, 1324000, 1000))
+            # Use the GP station coordinates for both dates. The dated
+            # installation positions above are a location stability filter.
+            save(
+                Path("points.npz"),
+                ids=ids,
+                e=np.r_[ctx["x"][idx], x.ravel()],
+                n=np.r_[ctx["y"][idx], y.ravel()],
+            )
+            return
     with np.load(folder / "gg22/snapshots/grid.npz") as g:
         x, y = np.meshgrid(g["x"], g["y"])
     e, n = (np.floor(a.ravel() / 1000) * 1000 + 500 for a in (x, y))
@@ -138,4 +150,9 @@ def extract(path):
 
 
 if __name__ == "__main__":
-    {"points": points, "weights": weights, "extract": extract}[sys.argv[1]](Path(sys.argv[2]))
+    {
+        "national": lambda folder: points(folder, True),
+        "points": points,
+        "weights": weights,
+        "extract": extract,
+    }[sys.argv[1]](Path(sys.argv[2]))

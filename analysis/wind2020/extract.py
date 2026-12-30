@@ -31,7 +31,11 @@ def chunk(root, key, *idx):
     file = (p / "c").joinpath(*(str(i) for i in (*idx, *([0] * (len(shape) - len(idx))))))
     enc = file.read_bytes()
     size = struct.unpack_from("<I", enc, 4)[0]
-    assert 0 < size < 350000000
+    # The national directional terrain table uses one 452 MB float32 chunk.
+    if key == "SX_RADIUS500" and shape == [72, 1060, 1480]:
+        assert meta["data_type"] == "float32" and size == 72 * 1060 * 1480 * 4
+    else:
+        assert 0 < size < 350000000
     buf = ct.create_string_buffer(size)
     lib = ct.CDLL(os.environ["BLOSC"])
     rc = lib.blosc_decompress_ctx(enc, buf, ct.c_size_t(size), 1)

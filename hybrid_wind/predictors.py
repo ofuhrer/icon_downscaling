@@ -20,7 +20,7 @@ def main():
     }
     params["asob_s"] = 500078
     day = datetime.strptime(os.environ.get("PROBE_DATE", "20050101"), "%Y%m%d")
-    if day not in (datetime(2005, 1, 1), datetime(2022, 5, 2)):
+    if day not in (datetime(2005, 1, 1), datetime(2020, 2, 11), datetime(2022, 5, 2)):
         raise ValueError("unsupported probe date")
     base = f"retrieve,class=rd,stream=reanl,expver=r001,model=icon-rea-l-ch1,type=cf,date={day:%Y%m%d},time=0000"
     records = {}
