@@ -28,6 +28,16 @@ else
     [[ $AREA == cha ]]
 fi
 : "${BEGIN:?}" "${INTERVALS:?}" "${STATIC_JOB:?}"
+workers=${WIND_WORKERS:-1}
+if [[ $workers != 1 ]]; then
+    [[ $workers =~ ^[2-6]$ && ${HISTORY_JOB:?} =~ ^[0-9]+$ ]]
+    (( INTERVALS % workers == 0 && SLURM_CPUS_PER_TASK >= workers ))
+    if [[ $AREA == swiss ]];then
+        (( SLURM_CPUS_PER_TASK >= 8 * workers ))
+    fi
+    export HICARPREP_RBF_THREADS=$((SLURM_CPUS_PER_TASK/workers))
+    export NUMBA_NUM_THREADS=$HICARPREP_RBF_THREADS
+fi
 base=$s/hybrid/lv95-$STATIC_JOB
 test -s "$base/lv95.npz" && test -f "$base/lv95.npz.ready" || exit 1
 test "$(tail -1 "$base/sources")" = "$AREA"
@@ -69,12 +79,23 @@ date -u
 uenv run --view=rea-l-ch1 fdb/5.21:v2 -- python -u -m hybrid_wind.direct block weights.nc "$BEGIN" "$INTERVALS"
 date -u
 for pass in write verify; do
-    "$py" -u -m hybrid_wind.produce . result "$BEGIN" "$INTERVALS" --direct --target target.npz --commit "$COORDINATOR_COMMIT" --hicar "$HICAR_COMMIT"
+    "$py" -u -m hybrid_wind.produce . result "$BEGIN" "$INTERVALS" --direct --target target.npz --commit "$COORDINATOR_COMMIT" --hicar "$HICAR_COMMIT" --workers "$workers"
 done
 end=$(date -u -d "${BEGIN}:00Z + $INTERVALS hours" +%FT%T)
 "$py" -m hybrid_wind.audit result --start "$BEGIN" --stop "$end"
 du -sh result
 date -u
+if [[ -n ${SERIAL_REFERENCE_JOB:-} ]]; then
+    [[ $SERIAL_REFERENCE_JOB =~ ^[0-9]+$ && $workers != 1 ]]
+    "$py" -u - "$s/hybrid/block-$SERIAL_REFERENCE_JOB" "$workers" <<'PY'
+import os
+from pathlib import Path
+import sys
+from hybrid_wind.parallel_day import compare, published
+
+compare(published(Path(sys.argv[1])), published(Path.cwd()), os.environ["COORDINATOR_COMMIT"], int(sys.argv[2]))
+PY
+fi
 if [[ -n ${HELDOUT_SHA:-} ]]; then
     "$py" -u -m hybrid_wind.produce . diagnostic "$BEGIN" 1 --direct --diagnostic --commit "$COORDINATOR_COMMIT" --hicar "$HICAR_COMMIT"
 fi
