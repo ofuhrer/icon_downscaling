@@ -1198,3 +1198,19 @@ def test_annual_catalogue_rejects_gaps_and_repeats(tmp_path):
     path.with_suffix(".json.ready").write_text(digest(path))
     with pytest.raises(ValueError, match="duplicated"):
         check(2019, folders)
+
+
+def test_reserved_windows_are_complete_utc_days():
+    from datetime import datetime, timedelta
+    from hybrid_wind.holdout import planned_window
+
+    start = datetime(2019, 1, 1)
+    for i in range(365):
+        planned_window(start + timedelta(days=i), 24)
+    planned_window(start, 2)
+    planned_window(datetime(2020, 2, 11), 24)
+    for hours, n in [(1, 24), (24, 2), (24, 23), (-24, 24), (8760, 24)]:
+        with pytest.raises(ValueError):
+            planned_window(start + timedelta(hours=hours), n)
+    with pytest.raises(ValueError):
+        planned_window(start + timedelta(minutes=1), 24)

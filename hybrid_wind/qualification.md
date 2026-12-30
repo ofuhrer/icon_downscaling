@@ -1902,3 +1902,15 @@ is neither the NetCDF footprint nor the amount of actual disk I/O.
 No catalogue gaps were found in this year. A listed record can still
 fail decoding or numerical checks. The other 19 years lack this
 complete inventory. No full-year skill estimate follows from it.
+
+## Seasonal pilot design
+
+Before examining any additional 2019 outcomes, retain the first
+calendar day of each quarter as an independent four-day sample.
+Reuse 1 January once. Add 1 April, 1 July and 1 October. Keep the
+HICAR spin-up day separate. The daily pipeline, evaluation model
+and split remain those frozen at e3722b8. Evaluate individual days
+and concatenate their matched hours for an equal-site comparison.
+These four days sample specific weather conditions. They cannot
+estimate seasonal or annual errors. Use the same three additional
+days to check any annual point baseline before enlarging it.

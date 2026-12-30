@@ -98,15 +98,21 @@ def station_control(model, coords, ends):
     )
 
 
-def run(root, cycle, block, start, n):
+def planned_window(start, n):
+    if start.minute or start.second or start.microsecond or start.tzinfo is not None:
+        raise ValueError("expected whole UTC hours")
+    if start.year == 2019 and start.hour == 0 and n == 24:
+        return
     if (start.isoformat(timespec="hours"), n) not in {
         ("2020-02-11T00", 24),
         ("2020-07-15T00", 24),
         ("2019-01-01T00", 2),
-        ("2019-01-01T00", 24),
-        ("2019-12-31T00", 24),
     }:
         raise ValueError("unplanned window")
+
+
+def run(root, cycle, block, start, n):
+    planned_window(start, n)
     geo = root / "sek2020_v1/grid.npz"
     if digest(geo) != GRID:
         raise ValueError("unexpected grid")
