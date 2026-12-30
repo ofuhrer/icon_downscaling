@@ -44,13 +44,27 @@ def hicar(grid, end):
     return dict(east=east[0], north=north[0], speed=speed, sites=grid["sites"], end=end.isoformat())
 
 
-def retrieve(end, hours=1, sites=""):
+def retrieve(end, hours=1, sites="", *, month=False):
     selection = ["--groups", "SMN", "--coordinates", "45.7,47.9,5.8,10.7"]
     if sites:
         if any(len(x) != 3 or not x.isalnum() for x in sites.split(",")):
             raise ValueError("invalid site list")
         selection = ["--locations", "nat_abbr," + sites]
-    if not 1 <= hours <= 48 or end.minute or end.second or end.microsecond:
+    if month:
+        start = end - timedelta(hours=hours)
+        if (
+            start.year != 2019
+            or start.day != 1
+            or start.hour
+            or end.day != 1
+            or end.hour
+            or not 28 * 24 <= hours <= 31 * 24
+            or len(set(sites.split(","))) != 19
+        ):
+            raise ValueError("expected one 2019 month at the verification sites")
+    elif not 1 <= hours <= 48:
+        raise ValueError("expected 1 to 48 complete hours")
+    if end.minute or end.second or end.microsecond:
         raise ValueError("expected 1 to 48 complete hours")
     start = end - timedelta(hours=hours) + timedelta(minutes=10)
     destination = Path(end.strftime("%Y%m%dT%H.csv"))

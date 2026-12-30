@@ -1452,3 +1452,49 @@ def test_station_day_sampling_keeps_calendar_and_common_site_weights():
     np.testing.assert_allclose(result["mean_mae"], [-0.25, 0.25])
     with pytest.raises(ValueError, match="complete draw"):
         changes(obs, a, b, np.array([[1, 0]]))
+
+
+def test_monthly_vector_reference_rejects_bad_mast_and_time(tmp_path):
+    from datetime import datetime, timedelta
+    from hybrid_wind.vector_month import aggregate
+
+    start = datetime(2019, 1, 31, 23)
+    file = tmp_path / "winds.csv"
+    names = "station;termin;nat_abbr;fkl010z0;pi;mi;dq;dkl010z0;pi;mi;dq"
+    rows = [
+        f"{k};{start + timedelta(minutes=10 * i):%Y%m%d%H%M%S};{site};3;;;4;90;;;4"
+        for k, site in enumerate(["ABC", "DEF"])
+        for i in range(1, 7)
+    ]
+
+    def read(lines):
+        file.write_text("\n".join([names, *lines]))
+        return aggregate(file, ["DEF", "ABC"], start, 1)
+
+    result = read(rows[::-1])
+    np.testing.assert_allclose(result["measured"][0, 1], [3, -3, 0], atol=1e-14)
+    np.testing.assert_array_equal(result["counts"], [[6, 6]])
+    assert np.isnan(read(rows[1:])["measured"][0, 1]).all()
+    assert np.isnan(read([rows[0].replace(";3;", ";;"), *rows[1:]])["measured"][0, 1]).all()
+    for bad in (rows[0], rows[0].replace("ABC", "XYZ"), rows[0].replace("2019", "2018")):
+        with pytest.raises(ValueError):
+            read([*rows, bad])
+    with pytest.raises(ValueError, match="sensor"):
+        read(["2" + rows[0][1:], *rows[1:]])
+    with pytest.raises(ValueError, match="quality"):
+        read([rows[0][:-1] + "2", *rows[1:]])
+
+
+def test_station_month_request_requires_exact_interval():
+    from hybrid_wind.directions import retrieve
+    from datetime import datetime
+
+    ids = ",".join(f"S{i:02}" for i in range(19))
+    for end, hours, sites in [
+        (datetime(2020, 2, 1), 744, ids),
+        (datetime(2019, 2, 2), 744, ids),
+        (datetime(2019, 2, 1), 743, ids),
+        (datetime(2019, 2, 1), 744, ""),
+    ]:
+        with pytest.raises(ValueError, match="2019 month"):
+            retrieve(end, hours, sites, month=True)
