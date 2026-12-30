@@ -1498,3 +1498,68 @@ def test_station_month_request_requires_exact_interval():
     ]:
         with pytest.raises(ValueError, match="2019 month"):
             retrieve(end, hours, sites, month=True)
+
+
+def test_monthly_vector_sources_bind_correct_times_and_counts(tmp_path):
+    from hybrid_wind.vector_reference import month_data, COORD, HICAR, PLAN
+    from hybrid_wind.produce import digest
+
+    ids = np.array([f"S{i:02}" for i in range(19)])
+    (tmp_path / "sources").write_text("\n".join([COORD, HICAR, "2", ",".join(ids)]))
+    path = tmp_path / "sample.npz"
+    ends = np.arange("2019-02-01T01", "2019-03-01T01", dtype="datetime64[h]")
+    a = np.zeros((672, 19))
+    count = np.full(a.shape, 6)
+
+    def create():
+        np.savez(
+            path,
+            ids=ids,
+            sensor=ids,
+            ending_utc=ends,
+            plan_sha=PLAN,
+            csv_sha="1" * 64,
+            u=a,
+            v=a,
+            speed=a,
+            measured=np.zeros((*a.shape, 3)),
+            counts=count,
+        )
+        path.with_suffix(".npz.ready").touch()
+        (tmp_path / "sample.sha256").write_text(digest(path) + "  sample.npz\n")
+
+    create()
+    assert month_data(tmp_path, 2, ids)[1] == digest(path)
+    with pytest.raises(ValueError, match="incorrect"):
+        month_data(tmp_path, 3, ids)
+    with pytest.raises(ValueError, match="incorrect"):
+        month_data(tmp_path, 2, ids[::-1])
+    count[-1, -1] = 5
+    create()
+    with pytest.raises(ValueError, match="completeness"):
+        month_data(tmp_path, 2, ids)
+    ends[1] = ends[0]
+    create()
+    with pytest.raises(AssertionError):
+        month_data(tmp_path, 2, ids)
+
+
+def test_annual_manifest_allows_one_vector_archive_per_month(tmp_path):
+    import pandas as pd
+    from hybrid_wind.annual import check_folders
+
+    t = np.arange("2019-01-01T01", "2020-01-01T01", dtype="datetime64[h]")
+    days = pd.date_range("2019-01-01", periods=365, freq="D")
+    f = pd.DataFrame(dict(sample=days.astype(str), vectors=days.astype(str)))
+    check_folders(f, t)
+    f["vectors"] = [str(tmp_path / str(i)) for i in days.month]
+    for i in range(1, 13):
+        (tmp_path / str(i)).mkdir()
+        (tmp_path / str(i) / "sample.npz").touch()
+    check_folders(f, t)
+    f.loc[31, "vectors"] = f.loc[30, "vectors"]
+    with pytest.raises(ValueError, match="calendar month"):
+        check_folders(f, t)
+    f.loc[31, "sample"] = f.loc[30, "sample"]
+    with pytest.raises(ValueError, match="distinct daily"):
+        check_folders(f, t)

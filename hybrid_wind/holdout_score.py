@@ -8,11 +8,13 @@ import pandas as pd
 
 from .daily import sealed
 from .dense_score import reported, speed_metrics
+from .holdout import PLAN
 from .interval_transfer import evaluate
 from .produce import digest
 from .replay import save
 from .score_directions import angle_error
 from .vector_control import controls
+from .vector_reference import month_data
 
 
 def match(plan, sample):
@@ -46,7 +48,17 @@ def assemble(root, plan, folder, vectors):
             np.testing.assert_array_equal(np.isfinite(m["y"][ix]).sum(1), s["context_count"])
         good = match(p, s)
         smn = p["smn"]
-        measurements = reported(vectors, s["ids"][smn], ends)
+        if (vectors / "sample.npz").exists():
+            if digest(plan) != PLAN or start.year != 2019:
+                raise ValueError("monthly observations require the 2019 verification plan")
+            wind, obs_sha = month_data(vectors, start.month, s["ids"][smn])
+            hours = np.searchsorted(wind["ending_utc"], s["ending_utc"])
+            np.testing.assert_array_equal(wind["ending_utc"][hours], s["ending_utc"])
+            measurements = wind["measured"][hours]
+            np.testing.assert_array_equal(wind["speed"][hours], s["station_rea"][:, smn])
+        else:
+            measurements = reported(vectors, s["ids"][smn], ends)
+            obs_sha = digest(vectors / ends[-1].strftime("%Y%m%dT%H.csv"))
         measured = np.full((*good.shape, 3), np.nan)
         measured[:, smn] = measurements
         measured[~good] = np.nan
@@ -64,7 +76,7 @@ def assemble(root, plan, folder, vectors):
             ground=p["ground"] & smn,
             ground_all=p["ground"],
             plan_sha=digest(plan),
-            observations_sha=digest(vectors / ends[-1].strftime("%Y%m%dT%H.csv")),
+            observations_sha=obs_sha,
             blend=0.75 * s["gp"] + 0.25 * s["rea"],
             point_blend=0.75 * s["mlwind"] + 0.25 * s["station_rea"],
         )

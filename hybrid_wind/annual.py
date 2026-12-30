@@ -137,6 +137,25 @@ def join(days, ends, good):
     return dict(out, ending_utc=ends)
 
 
+def check_folders(files, ends):
+    if (
+        list(files) != ["sample", "vectors"]
+        or len(files) != 365
+        or files.isna().any().any()
+        or files["sample"].nunique() != 365
+    ):
+        raise ValueError("need 365 distinct daily station samples")
+    if files["vectors"].nunique() == 365:
+        return
+    months = (ends[::24] - np.timedelta64(1, "h")).astype("datetime64[M]")
+    if (
+        files["vectors"].nunique() != 12
+        or (files.groupby(months)["vectors"].nunique() != 1).any()
+        or not all((Path(v) / "sample.npz").is_file() for v in files["vectors"].unique())
+    ):
+        raise ValueError("need one observation folder per UTC day or per calendar month")
+
+
 def run(root, plan, manifest):
     if digest(plan) != PLAN:
         raise ValueError("expected the frozen 2019 plan")
@@ -149,8 +168,7 @@ def run(root, plan, manifest):
         np.testing.assert_array_equal(annual, p["annual"])
         np.testing.assert_array_equal(balanced, p["balanced"])
     files = pd.read_csv(manifest)
-    if list(files) != ["sample", "vectors"] or len(files) != 365 or files.nunique().min() != 365:
-        raise ValueError("need 365 distinct station and vector folders")
+    check_folders(files, ends)
     days = [
         assemble(root, plan, Path(a), Path(b)) for a, b in files.itertuples(index=False, name=None)
     ]

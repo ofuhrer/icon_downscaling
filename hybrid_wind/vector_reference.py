@@ -1,0 +1,196 @@
+"""Verify the 2019 ten-minute observation archive and score inexpensive vector controls."""
+
+from calendar import monthrange
+from datetime import datetime
+from pathlib import Path
+import re
+import sys
+
+import numpy as np
+import pandas as pd
+
+from .daily import sealed
+from .dense_score import reported
+from .holdout import PLAN, MODEL
+from .produce import digest
+from .replay import save
+from .score_directions import angle_error
+
+COORD = "62ca26593b4ee72428c0e2ea2fdbc9e2140cdbef"
+HICAR = "0294a983bcd7077d8f5ca605cce19d2755deed83"
+POINT = "f8ef4244be5a5c1f11072c655e071361bde944b4c27ca693a4582343253cd869"
+
+
+def month_data(folder, month, ids):
+    src = (folder / "sources").read_text().splitlines()
+    if src[:4] != [COORD, HICAR, str(month), ",".join(ids)]:
+        raise ValueError("incorrect monthly vector source")
+    path = sealed(folder, "sample")
+    with np.load(path) as z:
+        a = dict(z)
+    if a["plan_sha"] != PLAN or not re.fullmatch("[0-9a-f]{64}", str(a["csv_sha"])):
+        raise ValueError("unexpected observation source")
+    n = monthrange(2019, month)[1] * 24
+    times = np.datetime64(datetime(2019, month, 1), "h") + np.arange(1, n + 1)
+    np.testing.assert_array_equal(a["ending_utc"], times)
+    np.testing.assert_array_equal(a["ids"], ids)
+    counts = a["counts"]
+    if (
+        len(ids) != 19
+        or a["sensor"].shape != ids.shape
+        or len(set(a["sensor"])) != len(ids)
+        or counts.shape != (n, len(ids))
+        or counts.dtype.kind not in "iu"
+        or np.any((counts < 0) | (counts > 6))
+        or a["measured"].shape != (*counts.shape, 3)
+        or not np.isnan(a["measured"][counts != 6]).all()
+        or not np.isfinite(a["measured"][counts == 6]).all()
+    ):
+        raise ValueError("inconsistent ten-minute completeness")
+    s, u, v = np.moveaxis(a["measured"], -1, 0)
+    if (np.hypot(u, v) > s + 1.0e-10).any() or (s > 100).any():
+        raise ValueError("invalid measured wind")
+    for k in ("speed", "u", "v"):
+        if a[k].shape != counts.shape or not np.isfinite(a[k]).all():
+            raise ValueError("invalid station wind")
+    np.testing.assert_allclose(np.hypot(a["u"], a["v"]), a["speed"], rtol=1e-6, atol=1e-6)
+    return a, digest(path)
+
+
+def read_year(plan, points, months, pilots):
+    if digest(plan) != PLAN or digest(sealed(points, "sample")) != POINT:
+        raise ValueError("wrong plan or annual point replay")
+    with np.load(plan) as p, np.load(points / "sample.npz") as a:
+        if a["model_sha"] != MODEL or a["plan_sha"] != PLAN or not p["margin"].all():
+            raise ValueError("invalid verification period or model")
+        np.testing.assert_array_equal(a["ids"], p["ids"])
+        np.testing.assert_array_equal(a["ending_utc"], p["ending_utc"])
+        mask, ends = p["smn"], p["ending_utc"]
+        data = {k: a[k][mask] for k in ("ids", "e", "n", "tpi")}
+        data.update(ground=p["ground"][mask], ending_utc=ends, good=p["good"][:, mask])
+        for key in ("station_rea", "obs", "mlwind", "dated", "buffered"):
+            data[key] = a[key][:, mask]
+
+    ids = data["ids"]
+    monthly, hashes = zip(*(month_data(d, i, ids) for i, d in enumerate(months, 1)), strict=True)
+    for m in monthly[1:]:
+        np.testing.assert_array_equal(m["sensor"], monthly[0]["sensor"])
+    for key in ("ending_utc", "speed", "measured", "counts", "u", "v"):
+        value = np.concatenate([m[key] for m in monthly])
+        if key in ("ending_utc", "speed"):
+            np.testing.assert_array_equal(value, data["station_rea" if key == "speed" else key])
+        else:
+            data[key] = value
+    data.update(month_sha=hashes, plan_sha=PLAN, point_sha=POINT)
+    for folder, day in zip(
+        pilots, ["2019-01-01", "2019-04-01", "2019-07-01", "2019-10-01", "2019-12-31"], strict=True
+    ):
+        use = (ends - np.timedelta64(1, "h")).astype("datetime64[D]") == np.datetime64(day)
+        reference = reported(folder, ids, pd.DatetimeIndex(ends[use]))
+        test = data["measured"][use]
+        np.testing.assert_array_equal(test[:, :, 0], reference[:, :, 0])
+        np.testing.assert_allclose(test, reference, rtol=0, atol=1e-12)
+        print(
+            day, "matched", np.isfinite(reference[:, :, 0]).sum(), np.nanmax(abs(test - reference))
+        )
+    ok = data["good"]
+    measured = data["measured"]
+    measured[~ok] = np.nan
+    diff = abs(measured[:, :, 0] - data["obs"])
+    print(
+        "available, paired, max difference, inconsistent",
+        ok.sum(),
+        np.isfinite(diff).sum(),
+        np.nanmax(diff),
+        (diff > 0.051).sum(),
+    )
+    if np.any(ok & ~np.isfinite(data["obs"])) or np.nanmax(diff) > 0.051:
+        raise ValueError("corrected hourly values disagree with the wind measurements")
+    return data
+
+
+def evaluate(d):
+    from .annual import paired_changes
+
+    s, x, y = np.moveaxis(d["measured"], -1, 0)
+    common = np.isfinite(x + y)
+    u, v = d["u"].astype(float), d["v"].astype(float)
+    speed = np.hypot(u, v)
+    if (speed < 1e-6).any():
+        raise ValueError("undefined REA-L direction")
+    models = {"rea": speed}
+    for k in ("mlwind", "dated", "buffered"):
+        models[k] = d[k]
+        models[k + "_blend"] = 0.75 * d[k] + 0.25 * d["station_rea"]
+    groups = {
+        "all": np.ones(len(d["ids"]), bool),
+        "high": d["tpi"] > 50,
+        "valley": d["tpi"] < -50,
+        "10m": d["ground"],
+    }
+    losses = {}
+    rows = []
+    for k, m in models.items():
+        if not np.isfinite(m).all() or (m < 1e-6).any():
+            raise ValueError("invalid point speed")
+        a, b = u * (m / speed), v * (m / speed)
+        loss = np.hypot(a - x, b - y)
+        losses[k] = loss
+        for name, sites in groups.items():
+            use = common & sites
+            if not use.any() or not use[:, sites].any(0).all():
+                raise ValueError("unobserved group or station")
+            r = dict(
+                group=name,
+                method=k,
+                sites=sites.sum(),
+                n=use.sum(),
+                vector_mae=loss[use].mean(),
+                vector_rmse=np.sqrt((loss[use] ** 2).mean()),
+                equal_site=np.nanmean(loss[:, sites], 0).mean(),
+            )
+            for limit in (1, 2.5, 8):
+                windy = use & (np.hypot(x, y) > 1e-6) & ((s >= limit) if limit < 8 else (s > limit))
+                r[f"n_{limit}"] = windy.sum()
+                if windy.any():
+                    r[f"degrees_{limit}"] = angle_error(
+                        a[windy], b[windy], x[windy], y[windy]
+                    ).mean()
+                    r[f"error_{limit}"] = loss[windy].mean()
+            rows.append(r)
+    table = pd.DataFrame(rows)
+    table.to_csv("vector_controls.csv", index=False, mode="x")
+    print(table[table.group == "all"].round(4).to_string(index=False))
+    per_site = pd.DataFrame(
+        dict(
+            site=d["ids"],
+            eligible=d["good"].sum(0),
+            complete=(d["counts"] == 6).sum(0),
+            paired=common.sum(0),
+            ground=d["ground"],
+            tpi=d["tpi"],
+        )
+    )
+    for k, v in losses.items():
+        per_site[k] = np.nanmean(v, 0)
+    per_site.to_csv("vector_sites.csv", mode="x", index=False)
+    # Taking zero as the target for non-negative distances reproduces mean vector error.
+    # The annual speed statistic from this transform would be meaningless, so omit it.
+    changes = []
+    for k in models:
+        if k == "rea":
+            continue
+        delta = paired_changes(
+            np.where(common, 0.0, np.nan), losses[k], losses["rea"], d["e"], d["n"]
+        )
+        changes.append(delta[delta.metric == "hourly_mae"].assign(method=k, metric="vector_mae"))
+    pd.concat(changes).to_csv("vector_changes.csv", mode="x", index=False)
+
+
+if __name__ == "__main__":
+    plan, points, *folders = map(Path, sys.argv[1:])
+    if len(folders) != 17:
+        raise ValueError("provide twelve monthly folders and the five daily controls in UTC order")
+    a = read_year(plan, points, folders[:12], folders[12:])
+    save(Path("vector_year.npz"), **a)
+    evaluate(a)
