@@ -982,3 +982,17 @@ def test_holdout_mask_rejects_training_margin_and_missing_reports():
         match(plan, dict(s, ending_utc=np.array([0, 2])))
     with pytest.raises(ValueError):
         match(plan, dict(s, obs=np.full((2, 2), np.nan)))
+
+
+def test_daily_overlap_compares_each_predictor_and_timestamp():
+    from hybrid_wind.prefix_check import initial
+
+    t = np.arange(1, 25).astype("datetime64[h]")
+    w = dict(ids=np.array(["x"]), weights="abc")
+    a = dict(**w, ending_utc=t[:2], lag_fill=np.zeros(2), NWP_W=np.array([3, 5]))
+    b = dict(**w, ending_utc=t, lag_fill=np.zeros(24), NWP_W=np.arange(3, 51, 2))
+    assert initial(a, b, t) == 2
+    with pytest.raises(AssertionError):
+        initial(dict(a, NWP_W=np.array([3, 6])), b, t)
+    with pytest.raises(AssertionError):
+        initial(dict(a, ending_utc=t[1:3]), b, t)
