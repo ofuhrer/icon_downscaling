@@ -333,3 +333,24 @@ def test_neutral_profile_keeps_valleys_and_free_air():
     np.testing.assert_allclose(factor[-1], 1, atol=1e-7)
     with pytest.raises(ValueError):
         profile(z, rise, roughness * 0)
+
+
+def test_direction_wrap_and_quality():
+    import pandas as pd
+    from hybrid_wind.score_directions import observed, angle_error
+
+    t = pd.date_range("2020-02-11 01:10", periods=6, freq="10min")
+    samples = pd.DataFrame(dict(time=t, meas_site=1, dq=4, fkl010z0=10, dkl010z0=[359, 1] * 3))
+    samples["dq.1"] = 4
+    np.testing.assert_allclose(
+        observed(samples, t[-1]), [10, 0, -10 * np.cos(np.deg2rad(1))], atol=1e-10
+    )
+    assert angle_error(1, 0, 0, 2) == pytest.approx(90)
+    assert angle_error(1, 0, -2, 0) == pytest.approx(180)
+    with pytest.raises(ValueError):
+        angle_error(0, 0, 1, 1)
+    with pytest.raises(ValueError):
+        observed(samples.iloc[1:], t[-1])
+    samples.loc[3, "dq.1"] = 3
+    with pytest.raises(ValueError):
+        observed(samples, t[-1])
