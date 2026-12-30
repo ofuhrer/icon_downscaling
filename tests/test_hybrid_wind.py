@@ -139,3 +139,15 @@ def test_mlwind_footprint():
         i, edge = locate(axis, np.array([-50, 125, 374, 1020]))
         np.testing.assert_array_equal(axis[i], [125, 125, 375, 875])
         np.testing.assert_array_equal(edge, [-50, 125, 374, -20])
+
+
+def test_slope_following_increment():
+    k, j, i = np.indices((6, 9, 7))
+    z = k * 20.0 + i * 50.0
+    mesh = Terrain(z, z[:-1] + 10, 250)
+    a = np.ones_like(mesh.dz)
+    wind = Wind(5 * a, 2 * a, a, 1.1 * a)
+    out, flux = mesh.balance(wind, 3 * a[0], 0.75, increments=True, tangent=True)
+    np.testing.assert_allclose(flux.z, 0, atol=1.0e-12)
+    assert np.all(out.u < wind.u)
+    np.testing.assert_allclose(flux.residual(), 0, atol=1.0e-12)

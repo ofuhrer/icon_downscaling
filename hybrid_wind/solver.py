@@ -115,13 +115,19 @@ class Terrain:
         # Hold first value below the lowest mass centre (nominally 10 m).
         return tuple(a[0] + self.mix * (a[1] - a[0]) for a in (wind.u, wind.v))
 
-    def balance(self, wind, speed_target=None, fraction=0.0, depth=100.0, *, increments=False):
+    def balance(
+        self, wind, speed_target=None, fraction=0.0, depth=100.0, *, increments=False, tangent=False
+    ):
         u, v, w, rho = (np.asarray(a, dtype=float) for a in (wind.u, wind.v, wind.w, wind.rho))
         if (
             any(a.shape != self.dz.shape or not np.isfinite(a).all() for a in (u, v, w, rho))
             or rho.min() <= 0
         ):
             raise ValueError("invalid background")
+        # Optionally keep flow through sloping interfaces unchanged during
+        # statistical adjustment. The implied physical W then changes by
+        # slope dot delta(horizontal wind) before the pressure projection.
+        original_u, original_v = u, v
         if fraction:
             if (
                 not 0 < fraction <= 1
@@ -142,7 +148,8 @@ class Terrain:
             v = v + taper * (b * scale)
         mass = rho * self.dz / self.dx
         mx, my, mz = faces(mass, 2), faces(mass, 1), faces(rho, 0)
-        fz = mz * (faces(w, 0) - self.sx * faces(u, 0) - self.sy * faces(v, 0))
+        geom_u, geom_v = (original_u, original_v) if tangent else (u, v)
+        fz = mz * (faces(w, 0) - self.sx * faces(geom_u, 0) - self.sy * faces(geom_v, 0))
         fz[0] = 0
         background = Flux(mx * faces(u, 2), my * faces(v, 1), fz)
         result = project(background, self.dz, self.dx)

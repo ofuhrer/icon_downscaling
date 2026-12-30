@@ -32,7 +32,7 @@ def remap(x, y, lon, lat):
     return cell(north, n) * len(east) + cell(east, e)
 
 
-def run(folder, archive, out, pilot, increments):
+def run(folder, archive, out, pilot, increments, tangent):
     domain = Domain(folder / "domain.nc")
 
     def load(h):
@@ -53,9 +53,13 @@ def run(folder, archive, out, pilot, increments):
         np.testing.assert_array_equal(t, np.r_[13:22, 33:42])
     with np.load(archive / "context.npz") as ctx:
         e, n = Transformer.from_crs(4326, 2056, always_xy=True).transform(domain.lon, domain.lat)
+        rea = ctx["NWP_WSPEED_10M_AV"]
+        station_times = ctx["t"]
+        columns = {}
         points = {}
         for name in ("ARO", "WFJ"):
             (k,) = np.flatnonzero(ctx["ids"] == name)
+            columns[name] = k
             distances = np.hypot(e - ctx["x"][k], n - ctx["y"][k])
             if distances.min() > 180 or ctx["height_above_ground"][k] != 10:
                 raise ValueError("station cell or height")
@@ -72,10 +76,12 @@ def run(folder, archive, out, pilot, increments):
         if np.array_equal(left.u, right.u) and np.array_equal(left.v, right.v):
             raise ValueError("unchanged input")
         diag = domain.hour(left, right, increments=increments)
-        hybrid = domain.hour(left, right, mlspeed, 0.75, increments=increments)
+        hybrid = domain.hour(left, right, mlspeed, 0.75, increments=increments, tangent=tangent)
         last, left = h, right
         for name, pt in points.items():
             r = stations[h, name]
+            (i,) = np.flatnonzero(station_times == h + int((BASE - EPOCH).total_seconds() / 3600))
+            raw = rea[i, columns[name]]
             records.append(
                 dict(
                     site=name,
@@ -84,6 +90,8 @@ def run(folder, archive, out, pilot, increments):
                     ml=float(r["ml_withheld"]),
                     ml_cell=mlspeed[pt],
                     hicar=float(r["hicar"]),
+                    rea=raw,
+                    cheap=0.75 * float(r["ml_withheld"]) + 0.25 * raw,
                     diagnostic=diag["speed"][pt],
                     blend=0.75 * mlspeed[pt] + 0.25 * diag["speed"][pt],
                     hybrid=hybrid["speed"][pt],
@@ -97,6 +105,7 @@ def run(folder, archive, out, pilot, increments):
             diagnostic_u=diag["u"],
             diagnostic_v=diag["v"],
             increments=increments,
+            tangent=tangent,
             ml=mlspeed,
             end_hour=h,
             static_sha256=domain.digest,
@@ -128,6 +137,7 @@ if __name__ == "__main__":
     p.add_argument("archive", type=Path)
     p.add_argument("out", type=Path)
     p.add_argument("--increments", action="store_true")
+    p.add_argument("--tangent", action="store_true")
     p.add_argument("--pilot", action="store_true")
     args = p.parse_args()
-    run(args.forcing, args.archive, args.out, args.pilot, args.increments)
+    run(args.forcing, args.archive, args.out, args.pilot, args.increments, args.tangent)
