@@ -963,3 +963,22 @@ def test_parent_station_read_matches_across_time_chunks(tmp_path, dims):
         for j, s in enumerate(cols):
             expected[i, j] = array[tuple(t if name == "time" else s for name in dims)]
     np.testing.assert_array_equal(actual, expected)
+
+
+def test_holdout_mask_rejects_training_margin_and_missing_reports():
+    from hybrid_wind.holdout_score import match
+
+    plan = dict(
+        ids=np.array(["a", "b"]),
+        ending_utc=np.arange(4),
+        margin=np.array([True, True, True, False]),
+        good=np.array([[True, False]] * 4),
+    )
+    s = dict(ids=plan["ids"], ending_utc=np.arange(2), obs=np.ones((2, 2)))
+    np.testing.assert_array_equal(match(plan, s), plan["good"][:2])
+    with pytest.raises(ValueError):
+        match(plan, dict(s, ending_utc=np.array([2, 3])))
+    with pytest.raises(ValueError):
+        match(plan, dict(s, ending_utc=np.array([0, 2])))
+    with pytest.raises(ValueError):
+        match(plan, dict(s, obs=np.full((2, 2), np.nan)))

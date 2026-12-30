@@ -4,7 +4,6 @@ from pathlib import Path
 import sys
 
 import numpy as np
-import pandas as pd
 from scipy.spatial.distance import cdist
 
 from .replay import save
@@ -18,6 +17,8 @@ def split_masks(hours, excluded):
 
 
 def design(inventory, metadata, source):
+    import pandas as pd
+
     a = np.load(inventory)
     baseline = np.load(source / "annual-context.npz")
     obs = np.load(source / "annual-target.npz")
