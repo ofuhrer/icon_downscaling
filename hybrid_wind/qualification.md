@@ -5,8 +5,10 @@ with the 24-level solver and incremental reconstruction as the research
 control. It removes a second nearest-cell lookup. The [February test](#strong-wind-test)
 exposed large positive ridge errors in the unconditioned background. The [surface shear sensitivity](#surface-shear-sensitivity)
 reduced those background errors but worsened hybrid speed MAE in two of
-three cases. Keep the original hybrid. Reserve 2019 for full-year assessment
-after the historical predictor strategy is frozen. Production remains unqualified.
+three cases. The frozen hybrid improved vector errors over the gridded
+blend on [1 January](#first-independent-day) and [31 December 2019](#second-independent-day-and-spin-up-comparison).
+It detected 5 of 103 strong-wind reports. Keep 2019 reserved for full-year
+assessment. Production remains unqualified.
 
 ## Surface skill and mass closure
 
@@ -1817,3 +1819,86 @@ counts. The shared midnight endpoint had SHA-256
 `26e2a410a723479cfdff436a4f0402b140fdd4e96aaf70a3c444c6fca728b64c`
 in both blocks. These scratch checks test specific boundaries only.
 They leave continuous raw-input coverage and climate homogeneity open.
+
+## Second independent day and spin-up comparison
+
+The second pilot used 31 December 2019 because it overlaps a retained
+HICAR segment, after the first day passed both overlap checks. The
+solver, static domain, dated conditioning rule and split were unchanged.
+At 27e992e with HICAR pin 0294a983 job 6033717 used the December
+package from calendar 0494f83, SHA-256
+`b570f1b2a94100d4fac611556bac7363777db4a11e8116d9016e3309d7588541`.
+It took 384 s on four CPUs, with 118–120 simultaneous reports.
+Job 6033720 took 909 s on one exclusive CPU node. Computation,
+write and validation took 712.56 s with 4.24 s for restart. All
+24 intervals passed without lag fill. File size was 421,167,969 bytes.
+The maximum residual was 6.36 × 10⁻¹⁴ kg m⁻² s⁻¹ or less.
+
+At 4130d74 job 6033718 retrieved the ten-minute observations in
+16 s. At 72b7989 job 6033721 extracted the paired predictions in
+49 s. Both used four CPUs. Scoring at 90e8b1b aligned the 48 IDs,
+positions, exclusions and timestamps with HICAR job 6033688.
+There were 1,083 valid hourly pairs at 46 sites. Of these, 43 sites
+had complete speed records. All 456 measured vectors were supported
+by six observations with mean speed within 0.051 m/s of the corrected
+hourly value. Point MLWind used 485–498 simultaneous reports.
+
+| Method | Speed MAE | Bias | MAE of daily means | Mean vector error |
+|---|---:|---:|---:|---:|
+| Point MLWind | 1.190 | +0.112 | 1.041 | — |
+| Station REA-L | 1.313 | −0.421 | 1.163 | — |
+| Point blend | 1.099 | −0.021 | 0.944 | — |
+| Gridded REA-L | 1.322 | −0.390 | 1.160 | 1.554 |
+| Native GP | 1.321 | −0.032 | 1.194 | 2.040 |
+| Gridded blend | 1.213 | −0.122 | 1.058 | 1.862 |
+| Hybrid | 1.156 | −0.268 | 0.992 | 1.604 |
+| HICAR, spin-up hours 24–48 | 1.314 | −0.528 | 1.206 | 1.325 |
+
+As on 1 January, units are m/s and scalar errors give sites equal
+weight. Compared with the gridded blend the hybrid reduced hourly
+MAE at 26 of 46 sites. It scored 2.497 vs 2.630 m/s at 12 high
+sites, 0.852 vs 0.753 in 13 valleys and 0.663 vs 0.704 at 15
+ground-mounted 10 m stations. On 270 reports ≥1 m/s, direction
+MAE was 50.72° vs 47.46° (HICAR 47.61°). On 88 reports ≥2.5 m/s
+it was 23.32° vs 25.11° (HICAR 20.19°). HICAR had four hits,
+41 misses and two false alarms above 8 m/s. All other methods
+missed all 45 events. The experimental hybrid interval covered
+78.8% with mean width 3.03 m/s. Coverage was 41.5% at high sites
+and 88.1% in valleys. Native GP coverage was 88.8% at 5.29 m/s.
+
+Across the two days, 97 of 103 reports above 8 m/s came from high
+sites. Two stations, COV and SLFLUK, supplied 54 of those reports.
+Even on ground-mounted 10 m installations the hybrid detected only
+4 of 22, all observations from two sites. These are correlated
+station-hours on two winter days. The counts flag a potentially
+serious limitation for exposed terrain. They cannot estimate an
+annual detection rate. Retain the frozen version for verification.
+Any model changes need separate development data.
+
+At baf4821 job 6033778 published this day to the private pilot and
+verified the existing copy on retry. Reconciliation at fe5b925 found
+145 distinct hours in seven files (2,533,722,141 bytes), no overlaps
+or input conflicts and one grid and solver version. Four complete days
+match the monthly calendar. The opening pair and the final one-hour
+pilot remain separate cases. No production archive has been launched.
+
+## Catalogue coverage for the independent year
+
+At e764794 with HICAR pin 0294a983, job 6033728 used the REA-L FDB
+view in fdb/5.21:v2 to list keys and encoded lengths. It recovered
+7,075 requested entries for 11 February 2020. The seven family
+totals agreed with the 61 retained GRIB files from jobs 6033494 and
+6033543 (9,827,902,854 bytes). This check uses catalogue metadata.
+
+Monthly jobs 6033729 and 6033737–6033747 repeated the inventory
+for all of 2019. Reconciliation at 90e8b1b verified the twelve
+checksums, sources, dates and per-family counts. The catalogue
+contained all required entries for 8,760 hourly intervals including
+adjacent predictors and the last midnight. The monthly requests
+listed 2,460,237 entries, or 2,403,871 distinct keys after removing
+the six overlapping wind levels per hour and eleven month joins.
+Their listed sizes total 3.392 TB including repeated entries. This
+is neither the NetCDF footprint nor the amount of actual disk I/O.
+No catalogue gaps were found in this year. A listed record can still
+fail decoding or numerical checks. The other 19 years lack this
+complete inventory. No full-year skill estimate follows from it.

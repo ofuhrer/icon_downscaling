@@ -74,12 +74,13 @@ for 20 years. Keep this estimate separate from the shared costs above.
 The faster mode remains an engineering test.
 
 The private pilot under the durable root in
-`hybrid_wind/pilot_27e992e` passed reconciliation at fe5b925 with 121
-distinct hours. January 2019, February and July 2020 each have one
-matching daily receipt. Keep earlier-package and partial-day pilots
-separate from a future release. Additional one-hour tests on leap day
-2008 and either side of midnight at the start of 2010 passed restart
-and input checks. No full production allocation has been started.
+`hybrid_wind/pilot_27e992e` passed reconciliation at fe5b925 with 145
+distinct hours and four complete days matching the station calendar.
+The 2005 opening days use an earlier package. The last hour of 2024 is
+a partial day. Keep those three products out of the daily release.
+Additional one-hour tests on leap day 2008 and either side of midnight
+at the start of 2010 passed restart and input checks. No full production
+allocation has been started.
 
 At d555fe5 the 11 February and 15 July 2020 hybrid speed MAEs were
 2.527 and 0.887 m/s versus 2.499 and 0.980 for the gridded blend.
@@ -197,6 +198,11 @@ masts. The historical 10 km buffer leaves 98 of 121 candidates,
 with 90–98 simultaneous reports in 2019. At 19851ae a separate
 10 km exclusion increased annual GP hourly MAE by 0.024 m/s in 2020.
 
+At e764794 the monthly REA-L catalogue inventories for 2019 covered
+all 8,760 intervals. Reconciliation at 90e8b1b found all 2,403,871
+distinct required keys. This checks listing availability only. Other
+years and continuous decoding remain unverified.
+
 At e3722b8 freeze the 27e992e solver and the 747e56d split for
 independent evaluation. Do not tune using 2019 or 2023 scores.
 The first 2019 day reproduced both opening hours across the grid.
@@ -206,7 +212,16 @@ for point MLWind with its larger conditioning network. On 456
 vectors the hybrid led with 1.951 m/s vs 2.172 for the blend and
 2.108 for REA-L. It missed 53 of 58 observations above 8 m/s.
 The experimental 90% interval covered 78.5% overall and 48.9% at
-high sites. Full-year validation remains open. For 2023 exclude
+high sites.
+
+On 31 December 2019, 1,083 pairs at 46 sites gave 1.156 m/s hybrid
+speed MAE vs 1.213 for the gridded blend and 1.099 for the point blend.
+HICAR led on 456 vectors with 1.325 m/s vs 1.604 for the hybrid and
+1.862 for the blend. This was HICAR spin-up, 24–48 hours after
+initialization. Across both days the hybrid detected only 5 of 103
+reports above 8 m/s. The two days support further testing of vectors.
+They do not establish a reliable extreme-wind product. Keep 2019
+and 2023 reserved. Full-year validation remains open. For 2023 exclude
 the last two ending hours for training overlap and adjacent
 predictors. See the [methods and evidence](../hybrid_wind/qualification.md).
 
