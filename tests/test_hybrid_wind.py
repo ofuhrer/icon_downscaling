@@ -1982,3 +1982,40 @@ def test_year_selection_checks_gaps_months_and_checksum(tmp_path):
     assert len(select(file, DATES[89], 2)) == 2
     with pytest.raises(ValueError, match="missing daily"):
         select(file, DATES[0], 365)
+
+
+def test_archive_anchors_are_optional_only_outside_the_target(tmp_path, monkeypatch):
+    from hybrid_wind import window
+
+    weather = tmp_path / "weather.npz"
+    np.savez(weather, x=1)
+    monkeypatch.setattr(window, "edges", lambda data, day: dict(opening="A", closing="B"))
+    last = window.STOP - 24 * window.HOUR
+    assert window.neighbours(tmp_path, window.START, weather, "previous") == []
+    assert window.neighbours(tmp_path, last, weather, "next") == []
+    for start, anchor in [(window.START, "next"), (last, "previous")]:
+        with pytest.raises(FileNotFoundError):
+            window.neighbours(tmp_path, start, weather, anchor)
+
+
+def test_historical_windows_keep_a_separate_destination_and_calendar(tmp_path):
+    from hybrid_wind.window_plan import commands, request, START, STOP, HOUR
+
+    setup = ("a" * 40, "b" * 64, "NONE", [("2005-01-01T00", "c" * 64, "20,21")])
+    script = commands(*setup, "run", [])
+    assert "WIND_STREAM=historical" in script and "TEST_SITES=NONE" in script
+    assert "/calendar_pilot_27e992e/2005/01/20050101T00-24h.nc" in script
+    assert "/pilot_27e992e/" not in script
+    with pytest.raises(ValueError):
+        commands(*setup, "retain", [1, 2, 3])
+    with pytest.raises(ValueError):
+        request(tmp_path, START, 1)
+    for day, count in [
+        (START - 24 * HOUR, 1),
+        (STOP, 1),
+        (STOP - 24 * HOUR, 2),
+        (START + HOUR, 1),
+        (START, 8),
+    ]:
+        with pytest.raises(ValueError):
+            request(tmp_path, day, count, historical=True)

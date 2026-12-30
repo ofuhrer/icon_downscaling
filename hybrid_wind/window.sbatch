@@ -27,15 +27,26 @@ export REPO_ROOT=$s/hybrid-27e992e AREA=swiss STATIC_JOB=6033247 INTERVALS=24
 export FROZEN_SHA=388939a5e1b750eaf5533776198f518150dbcacecb2432a0e30cc7685e2ca593
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 PYTHONPATH=$driver PYTHONDONTWRITEBYTECODE=1
 unset RESTART_JOB STOP_AFTER_GP SCOPED_FROZEN HELDOUT_SHA HISTORICAL_SHA HISTORY_JOB PREPARATION_COMMIT
-[[ ${BEGIN:?} =~ ^2019-[01][0-9]-[0-3][0-9]T00$ && ${STATIONS_SHA:?} =~ ^[a-f0-9]{64}$ ]]
+[[ ${BEGIN:?} =~ ^20[0-9][0-9]-[01][0-9]-[0-3][0-9]T00$ && ${STATIONS_SHA:?} =~ ^[a-f0-9]{64}$ ]]
 py=$s/seasonal_8day_alpha1_sxoff_rrtmgp_v1/venv/bin/python
 dest=/store_new/mch/msopr/olifu/icon_downscaling/hybrid_wind
-echo "$driver $WINDOW_SHA $STAGE $BEGIN $SLURM_JOB_ID"
+args=()
+case ${WIND_STREAM:?} in
+    verification)
+        [[ $BEGIN == 2019-* && ${TEST_SITES:?} != NONE ]]
+        archive=$dest/pilot_27e992e ;;
+    historical)
+        [[ ${TEST_SITES:?} == NONE && -z ${HOLDOUT_JOB:-} ]]
+        archive=$dest/calendar_pilot_27e992e
+        args=(--historical) ;;
+    *) exit 2 ;;
+esac
+echo "$driver $WINDOW_SHA $STAGE $BEGIN $SLURM_JOB_ID $WIND_STREAM"
 "$py" -V
 check_wind_cycle() {
     [[ ${CYCLE_JOB:?} =~ ^[0-9]+$ ]]
-    "$py" -u -m hybrid_wind.window "$dest/pilot_27e992e" "$s/data/cycle-$CYCLE_JOB" \
-        "$BEGIN" "$STATIONS_SHA" "${EXPECTED_COUNTS:?}" "$@" --anchor "${ANCHOR:-previous}"
+    "$py" -u -m hybrid_wind.window "$archive" "$s/data/cycle-$CYCLE_JOB" \
+        "$BEGIN" "$STATIONS_SHA" "${EXPECTED_COUNTS:?}" "$@" --anchor "${ANCHOR:-previous}" "${args[@]}"
 }
 case "${STAGE:?}" in
     preflight) check_wind_cycle ;;
@@ -52,6 +63,14 @@ case "${STAGE:?}" in
         [[ ${BLOCK_JOB:?} =~ ^[0-9]+$ ]]
         check_wind_cycle "$s/hybrid/block-$BLOCK_JOB"
         if [[ $STAGE == check ]]; then exit 0; fi
+        if [[ $WIND_STREAM == historical ]]; then
+            for pass in publish retry; do
+                echo "historical $pass $BEGIN"
+                "$py" -u -m hybrid_wind.publish "$s/hybrid/block-$BLOCK_JOB" "$s/data/cycle-$CYCLE_JOB" "$archive"
+            done
+            "$py" -u -m hybrid_wind.edges "$archive" "$s/data/cycle-$CYCLE_JOB" "$BEGIN"
+            exit 0
+        fi
         if [[ -z ${HOLDOUT_JOB:-} ]]; then
             export REPO_ROOT=$s/hybrid-4e72e2b COORDINATOR_COMMIT=4e72e2b26567701a54febc82cfcd4c2c709abbef
             bash "$REPO_ROOT/hybrid_wind/holdout.sbatch"

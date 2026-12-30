@@ -1,4 +1,4 @@
-"""Prepare bounded 2019 verification windows locally. Emit Slurm commands for inspection."""
+"""Prepare bounded historical or 2019 verification windows locally. Emit Slurm commands for inspection."""
 
 import argparse
 from datetime import datetime
@@ -13,7 +13,7 @@ import numpy as np
 
 from .holdout import PLAN, SOURCE
 from .point_year import CALENDAR
-from .produce import HOUR, digest
+from .produce import HOUR, START, STOP, digest
 from .reconcile import calendar
 from .retain_holdout import HICAR
 
@@ -50,18 +50,20 @@ def build(dest):
     print(head, digest(manifest), len(checks))
 
 
-def request(root, start, n):
-    if not 1 <= n <= 7 or not datetime(2019, 1, 2) <= start <= datetime(2020, 1, 1) - 24 * n * HOUR:
-        raise ValueError("expected a pilot of one to seven days after the opening 2019 control")
+def request(root, start, n, *, historical=False):
+    lo, hi = (START, STOP) if historical else (datetime(2019, 1, 2), datetime(2020, 1, 1))
+    if not 1 <= n <= 7 or not lo <= start <= hi - 24 * n * HOUR or (start - lo) % (24 * HOUR):
+        raise ValueError("expected one to seven whole days inside the selected calendar")
     months = root / "calendar-0494f83/months"
     plan = root / "quality-reserved-747e56d/plan-2019.npz"
     schedule = months / "days.jsonl"
-    if digest(plan) != PLAN or digest(schedule) != CALENDAR:
+    if (not historical and digest(plan) != PLAN) or digest(schedule) != CALENDAR:
         raise ValueError("unexpected plan")
     days = {r["begin"]: r for r in calendar(schedule)}
-    with np.load(plan) as p:
-        ids = p["ids"]
-        context = p["context"]
+    if not historical:
+        with np.load(plan) as p:
+            ids = p["ids"]
+            context = p["context"]
     result = []
     for i in range(n):
         day = start + 24 * i * HOUR
@@ -72,8 +74,17 @@ def request(root, start, n):
         if digest(path) != sha or not path.with_suffix(".npz.ready").is_file():
             raise ValueError("unverified station data")
         with np.load(path) as a:
+            if historical and not result:
+                ids = a["excluded"]
+                context = a["ids"]
             np.testing.assert_array_equal(context, a["ids"])
-            if set(ids) & set(context) or not set(ids) <= set(a["excluded"]):
+            if (
+                len(set(context)) != 121
+                or len(set(a["excluded"])) != 83
+                or a["mask_sha"] != row["mask_sha"]
+                or set(a["excluded"]) & set(context)
+                or not set(ids) <= set(a["excluded"])
+            ):
                 raise ValueError("invalid exclusion")
             ends = np.datetime64(day, "h") + np.arange(1, 25)
             ix = np.searchsorted(a["ending_utc"], ends)
@@ -82,10 +93,15 @@ def request(root, start, n):
             if (min(counts), max(counts)) != (row["min_reports"], row["max_reports"]):
                 raise ValueError("wrong calendar support")
         result.append((name, sha, ",".join(map(str, counts))))
-    return ",".join(ids), result
+    return ("NONE" if historical else ",".join(ids)), result
 
 
 def commands(rev, sha, sites, rows, mode, jobs, *, anchor="previous", shared=False):
+    historical = sites == "NONE"
+    stream = "historical" if historical else "verification"
+    dest = "calendar_pilot_27e992e" if historical else "pilot_27e992e"
+    if historical and mode == "retain":
+        raise ValueError("no held-out extracts in historical mode")
     if anchor not in ("previous", "next"):
         raise ValueError("choose an adjacent anchor")
     if anchor == "next":
@@ -115,7 +131,7 @@ def commands(rev, sha, sites, rows, mode, jobs, *, anchor="previous", shared=Fal
         "[ ! -f /etc/profile.d/modules.sh ] || . /etc/profile.d/modules.sh",
         'module use "${USER_ENV_ROOT:-/mch-environment/v8}/modules"',
         f'export REPO_ROOT="$SCRATCH/icon_hicar/hybrid-{rev[:7]}" WINDOW_SHA={sha}',
-        f"export TEST_SITES={sites} ANCHOR={anchor}",
+        f"export TEST_SITES={sites} ANCHOR={anchor} WIND_STREAM={stream}",
         'cd "$REPO_ROOT"',
         "unset CYCLE_JOB BLOCK_JOB HOLDOUT_JOB",
         "submit_wind_stage() {",
@@ -133,8 +149,7 @@ def commands(rev, sha, sites, rows, mode, jobs, *, anchor="previous", shared=Fal
         lines.append(f'test -f "$SCRATCH/icon_hicar/hybrid-27e992e/{stations}.npz.ready"')
         if mode in ("run", "solve", "weather"):
             lines.append(
-                "test ! -e /store_new/mch/msopr/olifu/icon_downscaling/hybrid_wind/pilot_27e992e/"
-                + stamp
+                f"test ! -e /store_new/mch/msopr/olifu/icon_downscaling/hybrid_wind/{dest}/" + stamp
             )
     for index, (day, stations, counts) in enumerate(rows):
         lines.append(f"export BEGIN={day} STATIONS_SHA={stations} EXPECTED_COUNTS={counts}")
@@ -175,6 +190,7 @@ if __name__ == "__main__":
     emit.add_argument("jobs", nargs="*", type=int)
     emit.add_argument("--anchor", choices=["previous", "next"], default="previous")
     emit.add_argument("--shared", action="store_true")
+    emit.add_argument("--historical", action="store_true")
     a = p.parse_args()
     if a.op == "build":
         build(a.dest)
@@ -192,7 +208,7 @@ if __name__ == "__main__":
             commands(
                 rev,
                 digest(manifest),
-                *request(a.root, a.start, a.days),
+                *request(a.root, a.start, a.days, historical=a.historical),
                 a.mode,
                 a.jobs,
                 anchor=a.anchor,

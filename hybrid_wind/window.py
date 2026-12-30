@@ -13,7 +13,7 @@ from .daily import sealed
 from .edges import compare, edges, product, read
 from .daily_product import published
 from .holdout import SOURCE, MODEL
-from .produce import digest, START, HOUR
+from .produce import digest, START, STOP, HOUR
 from .retain_holdout import HICAR
 
 
@@ -29,7 +29,7 @@ def inputs(cycle, start, stations, expected):
             p["policy"] != "observed"
             or p["sources_sha256"] != digest(cycle / "sources")
             or list(p["inputs"][:3]) != [digest(weather), stations, MODEL]
-            or np.any(p["lag_fill"])
+            or not np.array_equal(p["lag_fill"], ends == np.datetime64(START + HOUR))
         ):
             raise ValueError("posterior provenance")
         np.testing.assert_array_equal(a["ids"], p["context"])
@@ -73,6 +73,8 @@ def neighbours(archive, start, weather, anchor):
     result = []
     for side, step in (("previous", -1), ("next", 1)):
         day = start + step * 24 * HOUR
+        if not START <= day < STOP:
+            continue
         path = product(archive, day)
         if side != anchor and not any(
             path.with_suffix(ext).exists()
@@ -93,6 +95,13 @@ def neighbours(archive, start, weather, anchor):
 
 def join(adjacent, start, post, block):
     new, meta, ident = published(block)
+    if (
+        ident[:2] != (SOURCE, HICAR)
+        or meta["first_hour"] != 1 + (start - START) // HOUR
+        or meta["hours"] != 24
+        or meta["lag_fill"] != [int(start == START)] + [0] * 23
+    ):
+        raise ValueError("wrong day, source or lag policy")
     target = block / "target.npz"
     with np.load(target) as t:
         if digest(target) != meta["inputs"][26] or t["posterior_sha256"] != digest(post):
@@ -127,10 +136,16 @@ if __name__ == "__main__":
     parser.add_argument("counts")
     parser.add_argument("block", type=Path, nargs="?")
     parser.add_argument("--anchor", choices=("previous", "next"), default="previous")
+    parser.add_argument("--historical", action="store_true")
     args = parser.parse_args()
     start = args.day
-    if start.year != 2019 or start != datetime(start.year, start.month, start.day):
-        raise ValueError("expected start of a 2019 UTC day")
+    if (
+        start != datetime(start.year, start.month, start.day)
+        or not START <= start < STOP
+        or (not args.historical and start.year != 2019)
+    ):
+        raise ValueError("day outside selected calendar")
+
     expected = [int(k) for k in args.counts.split(",")]
     if len(expected) != 24:
         raise ValueError("incomplete station calendar")
