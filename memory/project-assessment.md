@@ -51,6 +51,24 @@ finite surface fluxes, positive shortwave at 08 UTC, and 8.6 GiB minimum
 sampled GPU headroom. Longer windows and other seasons remain open.
 See `case_studies/swiss_200m/validation/swiss_200m_linard_11node_20261128.json`.
 
+## Hybrid 250 m diagnostic wind analysis
+
+The 2005–2024 objective is 175,320 hourly 10 m speeds and vectors across
+Switzerland within 5,000 GPU node-hours, with CPU and storage counted
+separately. The incremental mass projection at e1d4191 improved WFJ speed
+MAE from 1.117 to 0.975 m/s in 18 May 2022 development hours. The cheap
+MLWind/REA-L blend achieved 0.931 and MLWind alone 0.898. The slope-following
+variant at e7edd4f had little effect. Do not use HICAR wind_only timing.
+The 250 m probe gave frozen horizontal winds despite changing inputs.
+
+At 8df4799 the first two 2005 diagnostic hours and two station-conditioned
+2022 hours passed local restart. Replaying 2020 with 25 context sites
+instead of 685 increased hourly speed MAE at 41 of 48 evaluation sites.
+Five predicted annual means shifted by more than 0.2 m/s. Treat changing
+network density as a climatological risk. Establish homogeneous early-year
+predictors and independently test skill before production. See the
+[methods and evidence](../hybrid_wind/qualification.md).
+
 ## 2020 Swiss wind campaign
 
 All 8,784 scored hours are archived. The 2020 comparison uses native

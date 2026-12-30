@@ -49,3 +49,60 @@ shared endpoint differently. No prognostic momentum, surface exchange or
 turbulence evolution is implied. Output speed and components are in m/s,
 and max_flux_error is in kg m^-2 s^-1. Each file represents the interval
 ending at the specified hour since 2022-05-02 00 UTC.
+
+## Archive workflow
+
+See [qualification evidence](qualification.md) before interpreting a result.
+The release target is 7,305 UTC days starting 1 January 2005. The first interval
+ends at 01 UTC and the last ends at 00 UTC on 1 January 2025. The current
+restart unit is a fixed block of 1–24 hours. Stage closed forcing endpoints,
+including the next midnight for a day, and a matching domain.nc. Use the
+same immutable block partition, input files and commits on retry.
+
+```sh
+python3 -m case_studies.gaudergrat_2022.hybrid_target tmp/hybrid/gg \
+    tmp/gg22/snapshots/mlwind-250-windows.npz 2022-05-02T12 2 target.npz
+python3 -m hybrid_wind.produce tmp/hybrid/gg output 2022-05-02T12 2 \
+    --target target.npz --commit "$(git rev-parse HEAD)" --hicar "$(git rev-parse HEAD:HICAR)"
+```
+
+A missing target fails unless --diagnostic is specified instead. Each NetCDF
+stores the level count, source commits, input checksums, UTC time bounds, direct
+statistical support, closure residual and three hourly surface fields. The driver
+checks the temporary file, renames it and publishes a checksum in the ready
+marker. Repeating a completed block verifies the hashes. A changed source,
+configuration or corrupt output requires a separate destination or investigation.
+The driver does not reconcile overlapping blocks or search upstream archives.
+
+On Balfrin use a clean snapshot of a pushed commit. Export REPO_ROOT,
+COORDINATOR_COMMIT and HICAR_COMMIT and run the live partition check before
+each submission. static.sbatch builds the buffered Swiss geometry, using the
+existing native HSURF file. pilot.sbatch uses STATIC_DIR, DAY and INTERVALS
+(1 or 2) with the operational MLWind grid. Use pp-short and an exclusive
+456 GB CPU node with --mem=0 for national work. The delivered posterior may
+include evaluation sites. Its increment tapers within the outer 5 km of its
+footprint and vanishes in the external buffer. Keep these engineering tests
+separate from verification. prepare.sbatch is the small-domain alternative
+using the existing HICAR land initialization for date-specific forcing.
+
+## Release criteria
+
+1. Reproduce available MLWind predictors from raw REA-L where needed, including
+   time offsets, station history and missingness. Explicitly test first and last
+   hours, leap days, gaps and the 2009–2010 transition. Compare all-site and
+   stable-network time series. Quantify uncertainty from changing coverage.
+2. Freeze parameters before opening independent 2019 and 2023 results. Exclude
+   target stations from training and simultaneous conditioning. Score equal-site
+   hourly and annual speed MAE, vector errors, direction above 1 m/s, exceedance
+   skill above 8 m/s, and uncertainty coverage by topography and network. Use
+   common hours and spatial and temporal blocks. Compare the frozen GP, 75/25
+   REA-L blend and matched HICAR where available. The 2020 campaign is a
+   development comparator. Reserve an independent short HICAR replay if needed.
+3. Require evidence of added skill over the inexpensive blend or a documented
+   benefit in direction or physical consistency with acceptable speed error.
+   A small residual alone is insufficient. Test upper and lateral boundaries
+   and the local Cartesian approximation before interpreting 3D flow.
+4. Validate restart and completeness on a short national production sample.
+   Time forcing, inference, adjustment, validation, retries and data transfer.
+   Report separate CPU and GPU allocation costs and storage. Seek a separate
+   production decision before committing resources to the complete archive.
