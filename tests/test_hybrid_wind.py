@@ -126,6 +126,17 @@ def test_restart(tmp_path, monkeypatch):
     assert produce.run(*args, target) == "published"
     with pytest.raises(ValueError, match="mix"):
         produce.run(*args, diagnostic=True)
+    from hybrid_wind.audit import audit
+
+    checked = audit(out, times[0], times[-1])
+    assert checked["complete"] and checked["covered"] == 2
+    archive = audit(out)
+    assert not archive["complete"] and archive["hours"] == 175320
+    assert archive["missing"] == [["2005-01-01T02:00:00", "2025-01-01T00:00:00"]]
+    import shutil
+
+    shutil.copytree(out, out / "duplicate")
+    assert audit(out)["overlaps"] == [["2005-01-01T00:00:00", "2005-01-01T02:00:00"]]
     next(out.glob("*.nc")).write_bytes(b"corrupt")
     with pytest.raises(ValueError, match="checksum"):
         produce.run(*args, target)
