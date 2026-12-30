@@ -582,3 +582,16 @@ def test_national_sampling_uses_cell_and_parent():
         indices(dict(p, context=["test"]), c)
     with pytest.raises(ValueError, match="off grid"):
         indices(p, dict(c, e=c["e"] - 10000))
+
+
+def test_calendar_resampling():
+    from hybrid_wind.network_error import scores, weights
+
+    days = weights(12)
+    np.testing.assert_array_equal(days.sum(1), 366)
+    y = np.full((8784, 2), 10.0)
+    y[59 * 24 : 60 * 24] = np.nan
+    result = scores(y + [2, -4], y, days, {"all": np.array([True, True])})
+    for key in ["all", "annual"]:
+        np.testing.assert_array_equal(result[key], 3)
+    np.testing.assert_array_equal(result["CSI"], 0.5)
