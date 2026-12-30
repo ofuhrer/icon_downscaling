@@ -913,3 +913,18 @@ def test_terrain_day_chunks_share_one_endpoint_and_cover_every_hour():
     for hours, workers in ((24, 5), (24, 0), (2, 3), (48, 6)):
         with pytest.raises(ValueError):
             segments(hours, workers)
+
+
+def test_terrain_comparison_keeps_station_hours_together():
+    from hybrid_wind.terrain_score import compare
+
+    valid = np.array([[True, True], [True, False], [True, False]])
+    change = np.array([[0.0, 4.0], [0.0, np.nan], [0.0, np.nan]])
+    args = (np.array([0, 60000]), np.zeros(2), valid, np.zeros_like(change), change)
+    equal = compare(*args)
+    pooled = compare(*args, pooled=True)
+    assert equal["normal"] == 2 and pooled["normal"] == 1
+    assert pooled["n"] == 4 and pooled["sites"] == 2 and pooled["blocks"] == 2
+    assert pooled["low"] == 0 and pooled["high"] == 4
+    with pytest.raises(ValueError):
+        compare(*args[:2], ~valid, *args[3:])
