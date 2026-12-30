@@ -1832,3 +1832,42 @@ def test_terrain_width_pooling_falls_back_and_respects_the_original_quantile():
         factors(scores[:9], groups[:9])
     with pytest.raises(ValueError):
         factors(scores * float("nan"), groups)
+
+
+def test_exceedance_uses_physical_threshold_and_matches_posterior_quantiles():
+    from types import SimpleNamespace
+    from hybrid_wind.exceedance import probability, latent
+    from hybrid_wind.variance import intervals
+
+    gp = SimpleNamespace(a=10.0, b=2.0, c=1.0)
+    mu = latent(gp, np.array([4.0, 6.0]))
+    sd = np.array([1.0, 2.0])
+    lo, hi = intervals(gp, mu, sd)
+    for threshold, p in [
+        (lo, 0.95),
+        (hi, 0.05),
+        (np.array([4.0, 6.0]), 0.5),
+        (-1.0, 1.0),
+        (10.0, 0.0),
+    ]:
+        np.testing.assert_allclose(probability(gp, mu, sd, threshold), p)
+    with pytest.raises(ValueError):
+        probability(gp, mu, sd * 0, 8.0)
+
+
+def test_exceedance_means_use_paired_support_and_zero_wind_limit():
+    from types import SimpleNamespace
+    from hybrid_wind.exceedance import assess
+
+    gp = SimpleNamespace(a=16.0, b=1.0, c=1.0)
+    y = np.array([[8.0, 9.0], [9.0, np.nan]])
+    z = np.zeros_like(y)
+    table, bins, _, _ = assess(
+        gp, y, np.array([60.0, -60.0]), z + 8, z, z + 1, dict(gp=z + 8, hybrid=z + 16)
+    )
+    gp_row = table[
+        (table.centre == "gp") & (table.group == "all") & (table.method == "probability")
+    ].iloc[0]
+    assert gp_row.observed == 2 and gp_row.expected == 1.5 and gp_row.n == 3
+    assert gp_row.brier == 0.25 and gp_row.site_mae == 0.25
+    assert bins[(bins.group == "all") & (bins.centre == "hybrid")].iloc[0].estimate == 1
