@@ -1749,3 +1749,16 @@ def test_vector_factors_separate_speed_cancellation_and_direction():
     np.testing.assert_allclose(parts["direction"], [0, 0, 2])
     with pytest.raises(ValueError, match="inconsistent"):
         effects(z + 1, z, z + 2, z, z + 1, a, z)
+
+
+def test_turning_retention_handles_reversal_and_constant_bearing():
+    from hybrid_wind.turning import retention
+
+    u = np.array([[1, 2, 3, 4, 5, 6], [-1, -1, -1, 1, 1, 1]], dtype=float)[:, :, None]
+    v = np.zeros_like(u)
+    np.testing.assert_allclose(retention(u, v), [[1], [0]])
+    np.testing.assert_allclose(retention(v, u), [[1], [0]])
+    with pytest.raises(ValueError, match="six"):
+        retention(u[:, :5], v[:, :5])
+    with pytest.raises(ValueError, match="invalid"):
+        retention(v, v)

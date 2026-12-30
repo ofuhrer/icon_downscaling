@@ -95,7 +95,7 @@ def weights(path):
     save(Path("weights.npz"), ids=ids, ix=ix, w=w)
 
 
-def read_messages(path, ix, w):
+def read_messages(path, ix, w, *, averages_only=False):
     import eccodes as ec
     import hashlib
 
@@ -103,6 +103,8 @@ def read_messages(path, ix, w):
     fields = {}
     day = str(meta["averages"]["messages"][0]["dataDate"])
     for tag, data in meta.items():
+        if averages_only and tag != "averages":
+            continue
         with (path / (tag + ".grib")).open("rb") as f:
             sha = hashlib.sha256()
             for block in iter(lambda: f.read(2**20), b""):
