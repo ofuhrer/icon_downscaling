@@ -1,0 +1,217 @@
+"""Prepare private station inputs and run the native historical GP on a CPU node."""
+
+from datetime import datetime
+from pathlib import Path
+import sys
+from time import monotonic
+
+import numpy as np
+
+from .replay import save
+from .first_day import sector
+from .portable import Frozen
+from .produce import digest, period
+
+
+def pack(root, mask, start, n):
+    import pandas as pd
+
+    # At most one month of screened context data per private input.
+    if not 1 <= n <= 744:
+        raise ValueError("expected 1 to 744 hourly intervals")
+    t = np.datetime64(start, "s") + np.arange(1, n + 1) * np.timedelta64(1, "h")
+    with np.load(mask) as a:
+        ids = a["context"]
+        rows = np.searchsorted(a["ending"], t)
+        np.testing.assert_array_equal(a["ending"][rows], t)
+        good = a["active"][rows]
+    path = next((root / "hybrid").glob("smn_corrected*010h0*.csv"))
+    obs = pd.read_csv(path, nrows=int(rows[-1]) + 2, index_col=0)
+    if not obs.pop("param_short").eq("fkl010h0").all():
+        raise ValueError("unexpected variable")
+    obs.index = pd.to_datetime(obs.pop("datetime").astype(str), format="%Y%m%d%H%M")
+    y = obs.loc[pd.to_datetime(t), ids].to_numpy(dtype="f4")
+    y[~good] = np.nan
+    if (
+        not np.array_equal(np.isfinite(y), good)
+        or np.any((y <= 0) | (y > 75))
+        or not good.any(1).all()
+    ):
+        raise ValueError("inconsistent station mask")
+    with (
+        np.load(root / "gg22/context.npz") as ctx,
+        np.load(root / "sek2020/annual-context.npz") as c,
+    ):
+        ii = [list(ctx["ids"]).index(k) for k in ids]
+        ix = [list(c["context"]).index(k) for k in ids]
+        if set(ids) & set(c["ids"]) or len(set(ids)) != len(ids):
+            raise ValueError("station leak or duplicate")
+        angles = sector(c)[:, ix]
+        values = c["NWP_SX_500M_10M"][:, ix]
+        table = np.empty((len(ids), 72), dtype="f4")
+        for j, a in np.ndindex(table.shape):
+            v = values[angles[:, j] == a, j]
+            if len(v) == 0 or np.ptp(v) > 1e-5:
+                raise ValueError("missing sector")
+            table[j, a] = v[0]
+        topo = {k: c[k][0, ix] for k in c.files if k.startswith("TOPO_")}
+        save(
+            Path("stations.npz"),
+            ending_utc=t,
+            ids=ids,
+            y=y,
+            sx=table,
+            x=ctx["x"][ii],
+            north=ctx["y"][ii],
+            excluded=c["ids"],
+            mask_sha=digest(mask),
+            **topo,
+        )
+    print("station counts", good.sum(1).min(), good.sum(1).max())
+
+
+def points(path):
+    from .replay import weights
+
+    with np.load(path) as c:
+        e, n = np.meshgrid(np.arange(2474500, 2844000, 1000), np.arange(1059500, 1324000, 1000))
+        save(
+            Path("points.npz"),
+            ids=c["ids"],
+            e=np.r_[c["x"], e.ravel()],
+            n=np.r_[c["north"], n.ravel()],
+        )
+    weights(Path("points.npz"))
+
+
+def sample(cycle):
+    with np.load(cycle) as a:
+        n = len(a["ids"])
+        save(
+            Path("sample.npz"),
+            **{k: a[k][:, :n] if k.startswith("NWP_") else a[k] for k in a.files},
+        )
+
+
+def predict(file, stations, model, grid):
+    from analysis.wind2020.extract import B, chunk
+    from .exposure import select
+
+    gp = Frozen(model)
+    root = B / "full_grid/switzerland/.support/sx_500m.zarr"
+    x, y = chunk(root, "x"), chunk(root, "y")
+    np.testing.assert_array_equal(chunk(root, "azimuth"), np.arange(0, 360, 5))
+    table = chunk(root, "SX_RADIUS500")[:, np.argsort(y)]
+    with np.load(file) as a, np.load(stations) as c, np.load(grid) as g:
+        np.testing.assert_array_equal(g["x"], x)
+        np.testing.assert_array_equal(g["y"], np.sort(y))
+        np.testing.assert_array_equal(a["ids"], c["ids"])
+        if len(set(c["ids"])) != len(c["ids"]) or set(c["ids"]) & set(c["excluded"]):
+            raise ValueError("invalid station split")
+        t = a["ending_utc"]
+        rows = np.searchsorted(c["ending_utc"], t)
+        np.testing.assert_array_equal(c["ending_utc"][rows], t)
+        obs = c["y"][rows]
+        n = obs.shape[1]
+        sites = np.empty((len(t), n, len(gp.names)), dtype="f4")
+        # 1 km meteorology is shared by 4x4 cells. Only terrain varies below 1 km.
+        coarse = {}
+        terrain = {}
+        for j, k in enumerate(gp.names):
+            if k.startswith("TOPO_"):
+                sites[:, :, j] = c[k]
+                terrain[j] = g[k]
+            elif k == "NWP_SX_500M_10M":
+                sx_col = j
+            elif k.startswith("NWP_"):
+                v = a[k]
+                sites[:, :, j] = v[:, :n]
+                coarse[j] = v[:, n:].reshape(len(t), 265, 370)
+            else:
+                sites[:, :, j] = a[k][:, None]
+                coarse[j] = a[k][:, None, None]
+        az = sector(a)
+        sites[:, :, sx_col] = c["sx"][np.arange(n), az[:, :n]]
+        out = np.empty((len(t), len(y), len(x)), dtype="f4")
+        for h in range(len(t)):
+            start = monotonic()
+            context = gp.condition(sites[h], obs[h], "observed")
+            terrain[sx_col] = select(table, az[h, n:].reshape(265, 370))
+            if np.max(abs(terrain[sx_col])) > 90:
+                raise ValueError("terrain")
+            for row in range(0, len(y), 32):
+                sl = slice(row, row + 32)
+                shape = out[h, sl].shape
+                mat = np.empty((*shape, len(gp.names)), dtype="f4")
+                for j, v in terrain.items():
+                    mat[:, :, j] = v[sl]
+                for j, v in coarse.items():
+                    if v.shape[1] == 1:
+                        mat[:, :, j] = v[h, 0, 0]
+                    else:
+                        mat[:, :, j] = v[h, row // 4 : row // 4 + 8].repeat(4, 0).repeat(4, 1)
+                speed, _, _ = gp.predict(context, mat.reshape(-1, len(gp.names)))
+                out[h, sl] = speed.reshape(shape)
+            print(
+                t[h],
+                "GP mean max seconds",
+                out[h].mean(),
+                out[h].max(),
+                monotonic() - start,
+                flush=True,
+            )
+        save(
+            Path("posterior.npz"),
+            x=x,
+            y=np.sort(y),
+            ending_utc=t,
+            context=c["ids"],
+            context_count=np.isfinite(obs).sum(1),
+            lag_fill=a["lag_fill"],
+            speed=out,
+            policy="observed",
+            inputs=[digest(k) for k in (file, stations, model, grid)],
+        )
+
+
+def bind(source, start, n):
+    import netCDF4 as nc
+
+    path = Path("domain.nc")
+    ends = np.array(period(start, n)[1:], dtype="datetime64[s]")
+    with np.load(source) as a, nc.Dataset(path) as f:
+        rows = np.searchsorted(a["ending_utc"], ends)
+        np.testing.assert_array_equal(a["ending_utc"][rows], ends)
+        if (
+            f.epsg != 2056
+            or str(a["policy"]) != "observed"
+            or f.predictors_sha256 != a["inputs"][3]
+        ):
+            raise ValueError("incompatible posterior")
+        x, y = [np.searchsorted(a[k], f[k][:]) for k in ("x", "y")]
+        for j, k in [(x, "x"), (y, "y")]:
+            np.testing.assert_array_equal(a[k][j], f[k][:])
+        save(
+            Path("target.npz"),
+            conditioning="historical_mlwind",
+            ending_utc=ends,
+            context=a["context"],
+            context_count=a["context_count"][rows],
+            lag_fill=a["lag_fill"][rows],
+            speed_m_s=a["speed"][np.ix_(rows, y, x)],
+            support=np.asarray(f["support"][:], dtype="f4"),
+            domain_sha256=digest(path),
+            posterior_sha256=digest(source),
+            policy=a["policy"],
+        )
+
+
+if __name__ == "__main__":
+    op = sys.argv[1]
+    args = sys.argv[2:]
+    if op == "pack":
+        pack(Path(args[0]), Path(args[1]), datetime.fromisoformat(args[2]), int(args[3]))
+    elif op == "bind":
+        bind(Path(args[0]), datetime.fromisoformat(args[1]), int(args[2]))
+    else:
+        {"predict": predict, "points": points, "sample": sample}[op](*map(Path, args))

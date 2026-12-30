@@ -21,11 +21,38 @@ cd "$work"
 printf '%s\n' "${COORDINATOR_COMMIT:?}" "${HICAR_COMMIT:?}" "${BEGIN:?}" "${INTERVALS:?}" > sources
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 PYTHONPATH=$REPO_ROOT
 export SEK_INPUT=/scratch/mch/illornsj/mlwind/2_operational_input
-weights=$s/data/hybrid-6033298/weights.npz
-test -f "$weights.ready"
-ln -s "$weights" weights.npz
+py=$s/seasonal_8day_alpha1_sxoff_rrtmgp_v1/venv/bin/python
+if [[ -n ${STATIONS_SHA:-} ]]; then
+    export ICON_EXTPAR=/oprusers/osm/opr.inn/data/ICON_INPUT/ICON-CH1-EPS/external_parameter_icon_grid_0001_R19B08_mch_tuned.nc
+    for sha in "$STATIONS_SHA" "${FROZEN_SHA:?}"; do
+        [[ $sha =~ ^[a-f0-9]{64}$ ]]
+        test -f "$REPO_ROOT/$sha.npz.ready"
+        echo "$sha  $REPO_ROOT/$sha.npz" | sha256sum -c -
+        echo "$sha" >> sources
+    done
+    "$py" -m hybrid_wind.history points "$REPO_ROOT/$STATIONS_SHA.npz"
+else
+    weights=$s/data/hybrid-6033298/weights.npz
+    test -f "$weights.ready"
+    ln -s "$weights" weights.npz
+fi
 for stage in fetch decode; do
     date -u
     uenv run --view=rea-l-ch1 fdb/5.21:v2 -- python -u -m hybrid_wind.cycle "$stage" "$BEGIN" "$INTERVALS"
 done
 date -u
+test -f cycle.npz.ready
+"$py" -m hybrid_wind.history sample cycle.npz
+if [[ -n ${STATIONS_SHA:-} ]]; then
+    export BLOSC=$s/terrain-radiation-env-v1/lib/libblosc.so HC=. RESULTS=.
+    export SEK_GRID=/store_new/mch/msclim/mlwind/1_deliverables/output-dataset
+    export OPENBLAS_NUM_THREADS=$SLURM_CPUS_PER_TASK OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK
+    g=$s/hybrid/withhold-6033154/grid.npz
+    test -f "$g.ready"
+    echo "97ba3b2e9cb22a2cf6b2e18f4c00dd5ae34c312686adfe4cbb01d8102d137f07  $g" | sha256sum -c -
+    "$py" -u -m hybrid_wind.history predict cycle.npz "$REPO_ROOT/$STATIONS_SHA.npz" "$REPO_ROOT/$FROZEN_SHA.npz" "$g"
+    sha256sum posterior.npz > posterior.partial.sha256
+    sha256sum -c posterior.partial.sha256
+    mv posterior.partial.sha256 posterior.sha256
+    date -u
+fi

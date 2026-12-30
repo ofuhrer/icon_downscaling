@@ -450,3 +450,25 @@ def test_cycles_have_exact_hourly_halos():
     }
     with pytest.raises(ValueError):
         schedule(day, 25)
+
+
+def test_portable_missing_station_isolation():
+    from hybrid_wind.portable import Frozen
+
+    gp = Frozen.__new__(Frozen)
+    gp.p = {"noise": 1.0}
+    gp.variance = 0.5
+    gp.a, gp.b, gp.c = 4.4, 0.72, 0.054
+    gp.q, gp.w = np.polynomial.hermite.hermgauss(40)
+    gp.w /= np.sqrt(np.pi)
+    gp.encode = lambda x: (x[:, 0], x[:, 1:])
+    x = np.array([[0.2, 0.0], [0.3, 0.1]])
+    y = np.array([5.0, np.nan])
+    obs = gp.predict(gp.condition(x, y, "observed"), x)
+    ref = gp.predict(gp.condition(x[:1], y[:1], "replay"), x)
+    np.testing.assert_allclose(obs, ref)
+    full = gp.predict(gp.condition(x, y, "replay"), x)
+    np.testing.assert_allclose(obs[1], full[1])
+    assert np.all(full[2] < obs[2])
+    with pytest.raises(ValueError):
+        gp.condition(x, y * np.nan)

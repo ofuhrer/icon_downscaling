@@ -39,7 +39,14 @@ done
 py=$s/seasonal_8day_alpha1_sxoff_rrtmgp_v1/venv/bin/python
 "$py" -V
 date -u
-if [[ -n ${HELDOUT_SHA:-} ]]; then
+if [[ -n ${HISTORY_JOB:-} ]]; then
+    [[ $HISTORY_JOB =~ ^[0-9]+$ && -z ${HELDOUT_SHA:-} && -z ${HISTORICAL_SHA:-} ]]
+    src=$s/data/cycle-$HISTORY_JOB
+    test -f "$src/posterior.npz.ready"
+    (cd "$src" && sha256sum -c posterior.sha256)
+    printf '%s\n' "$src" >> sources
+    "$py" -m hybrid_wind.history bind "$src/posterior.npz" "$BEGIN" "$INTERVALS"
+elif [[ -n ${HELDOUT_SHA:-} ]]; then
     [[ $AREA == swiss && $INTERVALS == 1 && -z ${HISTORICAL_SHA:-} ]]
     file="$REPO_ROOT/$HELDOUT_SHA.npz"
     test -f "$file.ready"
