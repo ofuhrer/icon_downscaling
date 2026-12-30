@@ -1,4 +1,4 @@
-"""Matched calendar-day samples, including the last day of the January spin-up."""
+"""Matched calendar-day samples, including both days of the January spin-up."""
 
 from datetime import datetime, timedelta
 import json
@@ -19,8 +19,8 @@ def hicar_segments(start):
     """January 2020 spin-up began at 00 UTC on 30 December 2019."""
     if start != datetime(start.year, start.month, start.day):
         raise ValueError("expected midnight")
-    if start == datetime(2019, 12, 31):
-        return "2020-01", 2, True
+    if start in (datetime(2019, 12, 30), datetime(2019, 12, 31)):
+        return "2020-01", 2 * (start.day - 30), True
     if start.year != 2020:
         raise ValueError("unavailable archive")
     return start.strftime("%Y-%m"), 4 + (start.day - 1) * 2, False
@@ -96,6 +96,7 @@ def hicar_day(grid, ends, cols):
 def run(root, date):
     ends = period(date, 24)[1:]
     if date not in [
+        datetime(2019, 12, 30),
         datetime(2019, 12, 31),
         datetime(2020, 1, 14),
         datetime(2020, 2, 11),

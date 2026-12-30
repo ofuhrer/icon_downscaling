@@ -1002,7 +1002,10 @@ def test_january_archive_spinup_and_scored_day_are_separate():
     from datetime import datetime
     from hybrid_wind.dense import hicar_segments
 
+    assert hicar_segments(datetime(2019, 12, 30)) == ("2020-01", 0, True)
     assert hicar_segments(datetime(2019, 12, 31)) == ("2020-01", 2, True)
+    with pytest.raises(ValueError):
+        hicar_segments(datetime(2019, 12, 29))
     assert hicar_segments(datetime(2020, 1, 1)) == ("2020-01", 4, False)
     assert hicar_segments(datetime(2020, 2, 11)) == ("2020-02", 24, False)
     with pytest.raises(ValueError):
@@ -2236,3 +2239,23 @@ def test_calendar_blocks_retain_no_data_for_2023_training_margin():
         calendar_days(full, 2023)
     with pytest.raises(ValueError):
         calendar_days(y, 2019)
+
+
+def test_hicar_comparison_keeps_cold_start_separate():
+    from hybrid_wind.independent_check import attach, GRID
+    from hybrid_wind.retain_holdout import HICAR
+
+    ends = np.datetime64("2019-12-30T00") + np.arange(1, 25).astype("timedelta64[h]")
+    coordinates = dict(ids=["a"], excluded=["a"], e=[1], n=[2], ending_utc=ends)
+    field = np.ones((24, 1))
+    h = dict(**coordinates, hicar=field, hicar_u=field, hicar_v=0 * field,
+             spinup=True, archives=["a", "b"], segments=["c", "d"],
+             grid_sha=GRID, hicar_commit=HICAR)
+    d = dict(**coordinates, obs=field)
+    attach(d, h)
+    assert d["spinup"]
+    with pytest.raises(ValueError, match="provenance"):
+        attach(d, dict(h, spinup=False))
+    ends[7] = ends[6]
+    with pytest.raises(AssertionError):
+        attach(d, h)

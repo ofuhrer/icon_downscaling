@@ -6,6 +6,7 @@ import numpy as np
 
 from .boundary import GRID
 from .daily import sealed
+from .dense import hicar_segments
 from .holdout_score import assemble, check_control, score
 from .replay import save
 
@@ -54,10 +55,12 @@ def attach(data, h):
     for k in ["ending_utc", "ids", "excluded", "e", "n"]:
         np.testing.assert_array_equal(data[k], h[k])
     start = data["ending_utc"][0] - np.timedelta64(1, "h")
+    _, segment, spinup = hicar_segments(start.astype("datetime64[s]").item())
+    np.testing.assert_array_equal(data["ending_utc"], start + np.arange(1, 25) * np.timedelta64(1, "h"))
     if (
         h["grid_sha"] != GRID
         or h["hicar_commit"] != "0294a983bcd7077d8f5ca605cce19d2755deed83"
-        or bool(h["spinup"]) != (start == np.datetime64("2019-12-31T00"))
+        or bool(h["spinup"]) != spinup
         or len(set(h["archives"])) != 2
         or len(set(h["segments"])) != 2
     ):
@@ -79,7 +82,10 @@ def attach(data, h):
             )
         }
     )
-    print("HICAR spin-up", bool(h["spinup"]))
+    if spinup:
+        print("HICAR spin-up hours since initialization", segment * 12, (segment + 2) * 12)
+    else:
+        print("HICAR scored day", start)
 
 
 def run():
