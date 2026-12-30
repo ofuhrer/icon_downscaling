@@ -434,3 +434,19 @@ def test_transition_seasonal_hours():
         times[::168],
         np.array(["2010-01-01", "2010-04-01", "2010-07-01", "2010-10-01"], dtype="datetime64[h]"),
     )
+
+
+def test_cycles_have_exact_hourly_halos():
+    from datetime import datetime, timedelta
+    from hybrid_wind.cycle import schedule
+
+    day = datetime(2020, 2, 11)
+    plan = schedule(day, 24)
+    assert plan[day - timedelta(days=1)] == [list(range(1390, 1441, 10)), []]
+    assert plan[day] == [list(range(10, 1441, 10)), list(range(60, 1440, 60))]
+    assert plan[day + timedelta(days=1)] == [list(range(10, 61, 10)), [0]]
+    assert schedule(datetime(2005, 1, 1), 2) == {
+        datetime(2005, 1, 1): [list(range(10, 181, 10)), [60, 120]]
+    }
+    with pytest.raises(ValueError):
+        schedule(day, 25)

@@ -8,7 +8,7 @@ import os
 import subprocess
 
 
-def main():
+def retrieve(day, averages, hours):
     import eccodes as ec
     import yaml
 
@@ -19,24 +19,23 @@ def main():
         if int(k) >= 500000
     }
     params["asob_s"] = 500078
-    day = datetime.strptime(os.environ.get("PROBE_DATE", "20050101"), "%Y%m%d")
-    if day not in (datetime(2005, 1, 1), datetime(2020, 2, 11), datetime(2022, 5, 2)):
-        raise ValueError("unsupported probe date")
     base = f"retrieve,class=rd,stream=reanl,expver=r001,model=icon-rea-l-ch1,type=cf,date={day:%Y%m%d},time=0000"
     records = {}
     categories = [
-        ("averages", "sfc", [], list(range(10, 181, 10)), ["u_10m_av", "v_10m_av"]),
+        ("averages", "sfc", [], averages, ["u_10m_av", "v_10m_av"]),
         (
             "surface",
             "sfc",
             [],
-            [60, 120],
+            hours,
             "ashfl_s asob_s cape_ml cape_mu cin_mu cin_ml dursun u_10m v_10m z0".split(),
         ),
-        ("model", "ml", [71, 80], [60, 120], ["u", "v", "t", "w"]),
-        ("pressure", "pl", [700, 850], [60, 120], ["u", "v", "t"]),
+        ("model", "ml", [71, 80], hours, ["u", "v", "t", "w"]),
+        ("pressure", "pl", [700, 850], hours, ["u", "v", "t"]),
     ]
     for tag, family, levels, steps, names in categories:
+        if not steps:
+            continue
         ids = {params[k]: k for k in names}
         print(tag, ids, flush=True)
         level = "" if not levels else ",levelist=" + "/".join(map(str, levels))
@@ -102,4 +101,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    day = datetime.strptime(os.environ.get("PROBE_DATE", "20050101"), "%Y%m%d")
+    if day not in (datetime(2005, 1, 1), datetime(2020, 2, 11), datetime(2022, 5, 2)):
+        raise ValueError("unsupported probe date")
+    retrieve(day, list(range(10, 181, 10)), [60, 120])

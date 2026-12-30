@@ -95,13 +95,11 @@ def weights(path):
     save(Path("weights.npz"), ids=ids, ix=ix, w=w)
 
 
-def extract(path):
+def read_messages(path, ix, w):
     import eccodes as ec
     import hashlib
 
     meta = json.loads((path / "input.json").read_text())
-    with np.load("weights.npz") as a:
-        ids, ix, w = a["ids"], a["ix"], a["w"]
     fields = {}
     day = str(meta["averages"]["messages"][0]["dataDate"])
     for tag, data in meta.items():
@@ -127,8 +125,16 @@ def extract(path):
                 if tag in ("model", "pressure"):
                     name += ("_ml" if tag == "model" else "_pl") + str(m["level"])
                 t = m["validityTime"]
-                minute = 60 * (t // 100) + t % 100
+                end = int(m["validityDate"]) != int(day)
+                minute = 1440 * int(end) + 60 * (t // 100) + t % 100
                 fields.setdefault("NWP_" + name, {})[minute] = v
+    return day, fields
+
+
+def extract(path):
+    with np.load("weights.npz") as a:
+        ids, ix, w = a["ids"], a["ix"], a["w"]
+    day, fields = read_messages(path, ix, w)
     out = {}
     for name, d in fields.items():
         v = np.array([d[i] for i in sorted(d)])
