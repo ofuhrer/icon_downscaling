@@ -1,4 +1,5 @@
 #!/bin/bash
+#SBATCH --partition=pp-short
 #SBATCH --job-name=wind-250
 #SBATCH --nodes=1
 #SBATCH --ntasks=1

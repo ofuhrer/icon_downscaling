@@ -54,6 +54,8 @@ def build(source, archive, start, n, output):
             support = taper
             v = f["WmeanH"]
             print(p.name, d, str(getattr(v, "units", "")), flush=True)
+            if getattr(v, "units", None) != "m s-1":
+                raise ValueError("unexpected MLWind units")
             if v.dimensions[1:] != (f["N"].dimensions[0], f["E"].dimensions[0]):
                 raise ValueError("unexpected MLWind order")
             field = v[idx].filled(np.nan)[j, i]
