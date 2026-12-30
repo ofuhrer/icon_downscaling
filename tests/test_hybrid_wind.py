@@ -1212,6 +1212,10 @@ def test_reserved_windows_are_complete_utc_days():
         planned_window(start + timedelta(days=i), 24)
     planned_window(start, 2)
     planned_window(datetime(2020, 2, 11), 24)
+    for n in (2, 24):
+        planned_window(datetime(2023, 1, 1), n)
+        with pytest.raises(ValueError):
+            planned_window(datetime(2023, 1, 2), n)
     for hours, n in [(1, 24), (24, 2), (24, 23), (-24, 24), (8760, 24)]:
         with pytest.raises(ValueError):
             planned_window(start + timedelta(hours=hours), n)
@@ -2263,9 +2267,17 @@ def test_hicar_comparison_keeps_cold_start_separate():
     ends = np.datetime64("2019-12-30T00") + np.arange(1, 25).astype("timedelta64[h]")
     coordinates = dict(ids=["a"], excluded=["a"], e=[1], n=[2], ending_utc=ends)
     field = np.ones((24, 1))
-    h = dict(**coordinates, hicar=field, hicar_u=field, hicar_v=0 * field,
-             spinup=True, archives=["a", "b"], segments=["c", "d"],
-             grid_sha=GRID, hicar_commit=HICAR)
+    h = dict(
+        **coordinates,
+        hicar=field,
+        hicar_u=field,
+        hicar_v=0 * field,
+        spinup=True,
+        archives=["a", "b"],
+        segments=["c", "d"],
+        grid_sha=GRID,
+        hicar_commit=HICAR,
+    )
     d = dict(**coordinates, obs=field)
     attach(d, h)
     assert d["spinup"]
@@ -2296,8 +2308,15 @@ def test_hicar_initial_record_is_never_an_hourly_average():
 def test_reserved_comparison_preserves_hour_gaps_and_monthly_rule():
     from hybrid_wind.paired_years import common
 
-    first = dict(ids=["a", "b"], e=[2, 3], n=[4, 5], tpi=[0, 0], model_sha="x", excluded=["a", "b"],
-                 ending_utc=np.datetime64("2019-01-01T01") + np.arange(8760))
+    first = dict(
+        ids=["a", "b"],
+        e=[2, 3],
+        n=[4, 5],
+        tpi=[0, 0],
+        model_sha="x",
+        excluded=["a", "b"],
+        ending_utc=np.datetime64("2019-01-01T01") + np.arange(8760),
+    )
     second = dict(first, ending_utc=np.datetime64("2023-01-01T01") + np.arange(8758))
     left, right = np.ones((8760, 2), bool), np.ones((8758, 2), bool)
     left[-74:-38, 1] = False
@@ -2323,8 +2342,51 @@ def test_vector_months_match_only_eligible_ending_hours():
         ends = np.datetime64(f"{year}-01-01T01") + np.arange(8760)
         for month, ix in enumerate(selection(ends, "year", year), 1):
             start, n = span(year, month)
-            np.testing.assert_array_equal(
-                np.datetime64(start, "h") + np.arange(1, n+1), ends[ix]
-            )
+            np.testing.assert_array_equal(np.datetime64(start, "h") + np.arange(1, n + 1), ends[ix])
     with pytest.raises(ValueError):
         span(2020, 12)
+
+
+def test_replication_binds_both_annual_controls():
+    from hybrid_wind.holdout import MODEL, SOURCE
+    from hybrid_wind.holdout_score import check_replication
+    from hybrid_wind.point_year import PLANS
+
+    good = np.array([[True, False], [True, True]])
+    smn = np.array([True, False])
+    times = np.datetime64("2023-01-01T01") + np.arange(3)
+    point = dict(
+        ids=np.array(["A", "B"]),
+        excluded=np.array(["A", "B", "C"]),
+        ending_utc=times,
+        plan_sha=PLANS[2023],
+        dated_count=np.array([115, 116, 117]),
+        point_count=np.array([120, 121, 123]),
+        obs=np.arange(6).reshape(3, 2),
+        mlwind=np.ones((3, 2)),
+        station_rea=np.zeros((3, 2)),
+        **{k: np.arange(2) for k in ("e", "n", "tpi")},
+    )
+    wind = dict(
+        ids=point["ids"][smn],
+        ending_utc=times,
+        plan_sha=PLANS[2023],
+        good=good[:, smn],
+        measured=np.ones((3, 1, 3)),
+        month_sha=["jan"],
+    )
+    d = {k: v[:2] if isinstance(v, np.ndarray) else v for k, v in point.items()}
+    d.update(
+        excluded=point["excluded"],
+        smn=smn,
+        obs=np.where(good, point["obs"][:2], np.nan),
+        context_count=point["dated_count"][:2],
+        measured=np.ones((2, 2, 3)),
+        observations_sha="jan",
+        model_sha=MODEL,
+        source=SOURCE,
+    )
+    check_replication(d, good, point, wind)
+    for key in ("mlwind", "context_count", "measured", "obs", "ending_utc"):
+        with pytest.raises(AssertionError):
+            check_replication({**d, key: d[key] + 1}, good, point, wind)

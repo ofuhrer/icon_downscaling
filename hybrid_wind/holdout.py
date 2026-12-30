@@ -150,6 +150,8 @@ def planned_window(start, n):
         ("2020-02-11T00", 24),
         ("2020-07-15T00", 24),
         ("2019-01-01T00", 2),
+        ("2023-01-01T00", 2),
+        ("2023-01-01T00", 24),
     }:
         raise ValueError("unplanned window")
 

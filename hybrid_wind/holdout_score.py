@@ -8,13 +8,38 @@ import pandas as pd
 
 from .daily import sealed
 from .dense_score import reported, speed_metrics
-from .holdout import PLAN
+from .holdout import MODEL, SOURCE
 from .interval_transfer import evaluate
+from .point_year import PLANS
 from .produce import digest
 from .replay import save
 from .score_directions import angle_error
 from .vector_control import controls
-from .vector_reference import conflicts, month_data
+from .vector_reference import POINT23, conflicts, month_data
+
+VECTORS23 = "2ce7e69d586e21e9376ed3dd5b3375c69cb60a879fd8c73e4bb2b17a3dc8092b"
+
+
+def check_replication(d, good, point, wind):
+    """Require the January start and reproduce the independent station controls."""
+    n = len(d["ending_utc"])
+    if n not in (2, 24) or d["source"] != SOURCE or d["model_sha"] != MODEL:
+        raise ValueError("unexpected replication run")
+    ends = np.datetime64("2023-01-01T01") + np.arange(n)
+    for sample in (d, point, wind):
+        if sample["plan_sha"] != PLANS[2023]:
+            raise ValueError("unexpected replication plan")
+        np.testing.assert_array_equal(sample["ending_utc"][:n], ends)
+    np.testing.assert_array_equal(d["observations_sha"], wind["month_sha"][0])
+    np.testing.assert_array_equal(d["ids"][d["smn"]], wind["ids"])
+    np.testing.assert_array_equal(good[:, d["smn"]], wind["good"][:n])
+    np.testing.assert_array_equal(d["measured"][:, d["smn"]], wind["measured"][:n])
+    for key in ("ids", "excluded", "e", "n", "tpi"):
+        np.testing.assert_array_equal(d[key], point[key])
+    for key in ("mlwind", "station_rea", "point_count"):
+        np.testing.assert_array_equal(d[key], point[key][:n])
+    np.testing.assert_array_equal(d["context_count"], point["dated_count"][:n])
+    np.testing.assert_array_equal(d["obs"], np.where(good, point["obs"][:n], np.nan))
 
 
 def match(plan, sample):
@@ -49,9 +74,9 @@ def assemble(root, plan, folder, vectors):
         good = match(p, s)
         smn = p["smn"]
         if (vectors / "sample.npz").exists():
-            if digest(plan) != PLAN or start.year != 2019:
-                raise ValueError("monthly observations require the 2019 verification plan")
-            wind, obs_sha = month_data(vectors, start.month, s["ids"][smn])
+            if digest(plan) != PLANS.get(start.year):
+                raise ValueError("monthly observations require the matching verification plan")
+            wind, obs_sha = month_data(vectors, start.month, s["ids"][smn], start.year)
             hours = np.searchsorted(wind["ending_utc"], s["ending_utc"])
             np.testing.assert_array_equal(wind["ending_utc"][hours], s["ending_utc"])
             measurements = wind["measured"][hours]
@@ -84,6 +109,14 @@ def assemble(root, plan, folder, vectors):
             blend=0.75 * s["gp"] + 0.25 * s["rea"],
             point_blend=0.75 * s["mlwind"] + 0.25 * s["station_rea"],
         )
+        if start.year == 2023:
+            points = sealed(h / "point_year-6034530", "sample")
+            archive = h / "vectors-replay-2023-fa20355/vector_year.npz"
+            if digest(points) != POINT23 or digest(archive) != VECTORS23:
+                raise ValueError("wrong annual controls for 2023")
+            with np.load(points) as annual, np.load(archive) as vectors23:
+                check_replication(data, good, annual, vectors23)
+            print("verified 2023 annual point and vector controls")
         return data
 
 
