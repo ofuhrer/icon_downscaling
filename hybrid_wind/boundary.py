@@ -141,9 +141,9 @@ def run(root, area, job, i):
         heights=[
             np.percentile(dom.interfaces[k] - dom.interfaces[0], [0, 50, 100]) for k in (24, 16)
         ],
-        metric=[scale.min(), scale.max(), difference],
+        length_scale=[scale.min(), scale.max(), difference],
     )
-    print("inputs", dates, data["heights"], data["metric"], data["counts"])
+    print("inputs", dates, data["heights"], data["length_scale"], data["counts"])
     for variant in CASES:
         tick = monotonic()
         flow, diag = replay(dom, pair, target, variant, scale)

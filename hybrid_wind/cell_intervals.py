@@ -15,6 +15,21 @@ from .replay import save
 from .variance import intervals
 
 
+def calibrate(model, features, y):
+    """Symmetric hourly half-width multipliers from simultaneous reporting sites."""
+    multipliers = []
+    counts = []
+    for x, obs in zip(features, y, strict=True):
+        speed, mu, sd = model.leave_one_out(x, obs)
+        lower, upper = intervals(model, mu, sd)
+        scores = abs(obs[np.isfinite(obs)] - speed) / (0.5 * (upper - lower))
+        if not np.isfinite(scores).all() or len(scores) < 10:
+            raise ValueError("insufficient reporting stations for interval calibration")
+        multipliers.append(np.quantile(scores, 0.90, method="higher"))
+        counts.append(len(scores))
+    return dict(loo_factor=multipliers, loo_count=counts)
+
+
 def predict(root, cycle, loc, posterior, expected):
     from analysis.wind2020.extract import B, chunk
 
@@ -72,6 +87,8 @@ def predict(root, cycle, loc, posterior, expected):
                 features[:, :, k] = weather[name][:, cols]
             else:
                 features[:, :, k] = weather[name][:, None]
+        adjustment = calibrate(model, features[:, :n], y)
+        print("LOO count and multiplier ranges", [(min(v), max(v)) for v in adjustment.values()])
         result = np.stack(
             [
                 model.predict(model.condition(x[:n], obs, "observed"), x[n:])
@@ -84,7 +101,7 @@ def predict(root, cycle, loc, posterior, expected):
     lo, hi = intervals(model, mu, sd)
     if not np.isfinite(lo + hi).all() or not ((lo >= 0) & (hi > lo)).all():
         raise ValueError("invalid interval")
-    return dict(lower=lo, upper=hi, mu=mu, sd=sd)
+    return dict(lower=lo, upper=hi, mu=mu, sd=sd, **adjustment)
 
 
 def run(root, locfile, cycle, block=None):

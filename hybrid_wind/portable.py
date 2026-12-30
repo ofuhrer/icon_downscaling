@@ -136,6 +136,30 @@ class Frozen:
         k[np.diag_indices_from(k)] += self.noise(0.0)
         return z, cho_factor(k, lower=True)[0], alpha
 
+    def leave_one_out(self, features, y):
+        """Predict each available report from the others under the observed policy.
+
+        Mean and covariance have distinct noise conventions. Use both
+        precision diagonals to reproduce station deletion without N refits.
+        """
+        ok = np.isfinite(y)
+        if ok.sum() < 2 or y.shape != (len(features),) or np.isinf(y).any():
+            raise ValueError("need at least two valid stations")
+        m, z = self.encode(features[ok])
+        obs = -np.log(self.a / np.clip(y[ok].astype(float), 1e-3, 70) - self.c) / self.b
+        cov = self.covariance(z, z)
+        ix = np.diag_indices_from(cov)
+        unit = np.eye(len(obs))
+        cov[ix] += self.noise(m)
+        precision = cho_solve(cho_factor(cov, lower=True), unit)
+        mu = obs - (precision @ (obs - m)) / precision[ix]
+        noise = self.noise(0.0)
+        cov[ix] = self.variance + noise
+        latent = 1 / cho_solve(cho_factor(cov, lower=True), unit)[ix] - noise
+        if latent.min() < -1e-8:
+            raise ValueError("negative LOO variance")
+        return self.moments(mu, np.sqrt(np.maximum(0, latent) + self.noise(mu)))
+
     def predict(self, context, features):
         z, lmat, alpha = context
         m, x = self.encode(features)
@@ -146,6 +170,9 @@ class Frozen:
         if np.min(latent) < -1e-8:
             raise ValueError("negative posterior variance")
         sd = np.sqrt(np.maximum(0, latent) + self.noise(mu))
+        return self.moments(mu, sd)
+
+    def moments(self, mu, sd):
         speed = np.zeros_like(mu)
         for node, w in zip(self.q, self.w):
             speed += w * self.a / (self.c + np.exp(-self.b * (mu + np.sqrt(2) * node * sd)))

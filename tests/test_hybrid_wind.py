@@ -817,3 +817,31 @@ def test_physical_face_length_and_unit_metric():
     assert np.isfinite(result.w).all()
     with pytest.raises(ValueError):
         mesh.balance(wind, length_factor=np.zeros((6, 7)))
+
+
+def test_loo_matches_literal_station_deletion():
+    from hybrid_wind.portable import Frozen
+    from hybrid_wind.cell_intervals import calibrate
+
+    gp = Frozen.__new__(Frozen)
+    gp.p = {"noise": 0.7}
+    gp.variance = 0.8
+    gp.a, gp.b, gp.c = 4.4, 0.72, 0.054
+    gp.q, gp.w = np.polynomial.hermite.hermgauss(40)
+    gp.w /= np.sqrt(np.pi)
+    gp.encode = lambda x: (x[:, 0], x[:, 1:])
+    x = np.random.default_rng(134).normal(size=(12, 5))
+    y = np.array([0.0, np.nan, 5.0, 3.0, 9.0, 2.0, 10.0, 4.0, 8.0, 7.0, 6.0, 1.0])
+    x[1] = np.nan
+    direct = []
+    for i in np.flatnonzero(np.isfinite(y)):
+        obs = y.copy()
+        obs[i] = np.nan
+        direct.append(gp.predict(gp.condition(x, obs, "observed"), x[i : i + 1]))
+    np.testing.assert_allclose(
+        gp.leave_one_out(x, y), np.concatenate(direct, axis=1), atol=1e-10, rtol=0
+    )
+    result = calibrate(gp, x[None], y[None])
+    assert result["loo_count"] == [11] and result["loo_factor"][0] > 0
+    with pytest.raises(ValueError):
+        calibrate(gp, x[None, :10], y[None, :10])
