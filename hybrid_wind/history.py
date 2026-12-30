@@ -16,11 +16,18 @@ from .produce import digest, period
 
 
 def pack(root, mask, start, n):
-    import pandas as pd
-
     # At most one month of screened context data per private input.
     if not 1 <= n <= 744:
         raise ValueError("expected 1 to 744 hourly intervals")
+    data = station_data(root, mask, start, n)
+    save(Path("stations.npz"), **data)
+    count = np.isfinite(data["y"]).sum(1)
+    print("station counts", count.min(), count.max())
+
+
+def station_data(root, mask, start, n):
+    import pandas as pd
+
     t = np.datetime64(start, "s") + np.arange(1, n + 1) * np.timedelta64(1, "h")
     with np.load(mask) as a:
         ids = a["context"]
@@ -28,7 +35,7 @@ def pack(root, mask, start, n):
         np.testing.assert_array_equal(a["ending"][rows], t)
         good = a["active"][rows]
     path = next((root / "hybrid").glob("smn_corrected*010h0*.csv"))
-    obs = pd.read_csv(path, nrows=int(rows[-1]) + 2, index_col=0)
+    obs = pd.read_csv(path, nrows=int(rows[-1]) + 2, usecols=["datetime", "param_short", *ids])
     if not obs.pop("param_short").eq("fkl010h0").all():
         raise ValueError("unexpected variable")
     obs.index = pd.to_datetime(obs.pop("datetime").astype(str), format="%Y%m%d%H%M")
@@ -57,8 +64,7 @@ def pack(root, mask, start, n):
                 raise ValueError("missing sector")
             table[j, a] = v[0]
         topo = {k: c[k][0, ix] for k in c.files if k.startswith("TOPO_")}
-        save(
-            Path("stations.npz"),
+        return dict(
             ending_utc=t,
             ids=ids,
             y=y,
@@ -69,7 +75,6 @@ def pack(root, mask, start, n):
             mask_sha=digest(mask),
             **topo,
         )
-    print("station counts", good.sum(1).min(), good.sum(1).max())
 
 
 def points(path):

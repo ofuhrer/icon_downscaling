@@ -595,3 +595,23 @@ def test_calendar_resampling():
     for key in ["all", "annual"]:
         np.testing.assert_array_equal(result[key], 3)
     np.testing.assert_array_equal(result["CSI"], 0.5)
+
+
+def test_private_month_boundary_and_restart(tmp_path):
+    from hybrid_wind.calendar_plan import months, monthly, publish
+
+    entries = list(months())
+    assert len(entries) == 240 and entries[-1][1].stop == 175320
+    assert sum((sl.stop - sl.start) == 696 for _, sl in entries) == 5
+    data = {
+        "ids": np.array(["a"]),
+        "y": np.arange(175320)[:, None],
+        "ending_utc": np.arange(175320) + 1,
+    }
+    first = monthly(data, entries[0][1])
+    assert first["ending_utc"][-1] == 744 and monthly(data, entries[1][1])["ending_utc"][0] == 745
+    path = tmp_path / "month.npz"
+    assert publish(path, first)
+    assert not publish(path, first)
+    with pytest.raises(AssertionError):
+        publish(path, dict(first, y=first["y"] + 1))
