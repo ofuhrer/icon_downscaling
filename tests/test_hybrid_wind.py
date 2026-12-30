@@ -1230,6 +1230,16 @@ def test_point_year_calendar():
     np.testing.assert_array_equal(np.concatenate(full), np.arange(8760))
     with pytest.raises(AssertionError):
         selection(ends[:-1], "year")
+    ends = np.arange("2023-01-01T01", "2024-01-01T01", dtype="datetime64[h]")
+    (sample,) = selection(ends, "pilot", 2023)
+    year = np.concatenate(selection(ends, "year", 2023))
+    np.testing.assert_array_equal(year, np.arange(8758))
+    assert len(sample) == 118 and np.isin(sample, year).all()
+    assert ends[sample[-1]] == np.datetime64("2023-12-31T22")
+    with pytest.raises(AssertionError):
+        selection(ends, "year")
+    with pytest.raises(ValueError):
+        selection(ends, "year", 2020)
 
 
 def test_station_replay_uses_dated_context_and_excludes_targets(monkeypatch):

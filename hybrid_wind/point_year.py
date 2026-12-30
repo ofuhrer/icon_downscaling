@@ -16,25 +16,30 @@ from .reconcile import calendar
 from .replay import save
 
 CALENDAR = "378f9e6d4d6a0624bd04de4a64d723abbe8a8326671ce37c931eef33a847973b"
-PILOT = ["2019-01-01", "2019-04-01", "2019-07-01", "2019-10-01", "2019-12-31"]
+PLANS = {2019: PLAN, 2023: "2d77b93c01ceac756250afbebe511ccd05b2d496e4899f4299945120152c44f1"}
+PILOT = ("01-01", "04-01", "07-01", "10-01", "12-31")
 
 
-def prepare(root):
+def prepare(root, year=2019):
     months = root / "calendar-0494f83/months"
     manifest = months / "days.jsonl"
-    plan = root / "quality-reserved-747e56d/plan-2019.npz"
-    if digest(plan) != PLAN or digest(manifest) != CALENDAR:
+    plan = root / f"quality-reserved-747e56d/plan-{year}.npz"
+    if year not in PLANS or digest(plan) != PLANS[year] or digest(manifest) != CALENDAR:
         raise ValueError("unexpected evaluation design")
     entries = {
         a["stations"]: a["stations_sha"]
         for a in calendar(manifest)
-        if a["begin"].startswith("2019-")
+        if a["begin"].startswith(f"{year}-")
     }
     if len(entries) != 12:
         raise ValueError("incomplete year")
     data = []
     dates = []
     with np.load(plan) as p:
+        rows = np.concatenate(selection(p["ending_utc"], "year", year))
+        np.testing.assert_array_equal(rows, np.flatnonzero(p["margin"]))
+        if p["good"][~p["margin"]].any():
+            raise ValueError("overlap in verification plan")
         for name, sha in sorted(entries.items()):
             path = months / name
             if digest(path) != sha or not path.with_suffix(".npz.ready").is_file():
@@ -55,21 +60,23 @@ def prepare(root):
             context=p["context"],
             y=y,
             buffered=p["buffered"],
-            plan_sha=PLAN,
+            plan_sha=PLANS[year],
             calendar_sha=CALENDAR,
         )
 
 
-def selection(ends, mode):
-    expected = np.arange("2019-01-01T01", "2020-01-01T01", dtype="datetime64[h]")
+def selection(ends, mode, year=2019):
+    if year not in PLANS:
+        raise ValueError("unknown evaluation year")
+    expected = np.arange(f"{year}-01-01T01", f"{year + 1}-01-01T01", dtype="datetime64[h]")
     np.testing.assert_array_equal(ends, expected)
     start = ends - np.timedelta64(1, "h")
+    # The last 2023 interval overlaps training and its neighbour uses a forward predictor.
+    if year == 2023:
+        start = start[:-2]
     if mode == "pilot":
-        return [
-            np.flatnonzero(
-                np.isin(start.astype("datetime64[D]"), np.array(PILOT, dtype="datetime64[D]"))
-            )
-        ]
+        days = np.array([f"{year}-{day}" for day in PILOT], dtype="datetime64[D]")
+        return [np.flatnonzero(np.isin(start.astype("datetime64[D]"), days))]
     if mode != "year":
         raise ValueError("unknown sample")
     months = start.astype("datetime64[M]")
@@ -84,14 +91,15 @@ def run(root, path, mode):
         raise ValueError("source mismatch")
     gp = Frozen(model)
     with np.load(geo) as g, np.load(path) as p:
-        if p["plan_sha"] != PLAN or p["calendar_sha"] != CALENDAR:
+        year = int(str(p["ending_utc"][0])[:4])
+        if year not in PLANS or p["plan_sha"] != PLANS[year] or p["calendar_sha"] != CALENDAR:
             raise ValueError("unrecognized station conditions")
         ids = p["ids"]
         use = np.isin(g["sites"], ids)
         np.testing.assert_array_equal(g["sites"][use], ids)
         coords = dict(ids=ids, excluded=g["sites"], e=g["sx"][use], n=g["sy"][use])
         y, ends = p["y"], p["ending_utc"]
-        parts = selection(ends, mode)
+        parts = selection(ends, mode, year)
         chunks = []
         for ix in parts:
             tick = monotonic()
@@ -108,7 +116,7 @@ def run(root, path, mode):
             tpi=chunks[0]["tpi"],
             ending_utc=ends[np.concatenate(parts)],
             model_sha=MODEL,
-            plan_sha=PLAN,
+            plan_sha=PLANS[year],
             inputs=sha,
         )
 
@@ -157,7 +165,7 @@ def pilot(folder, refs):
 if __name__ == "__main__":
     op, *args = sys.argv[1:]
     if op == "prepare":
-        prepare(Path(args[0]))
+        prepare(Path(args[0]), int(args[1]) if len(args) > 1 else 2019)
     elif op == "run":
         run(Path(args[0]), Path(args[1]), args[2])
     elif op == "pilot":
