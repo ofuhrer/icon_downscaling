@@ -94,10 +94,13 @@ def run(month):
     ends = np.datetime64(start, "h") + np.arange(1, hours + 1) * np.timedelta64(1, "h")
     sites = os.environ["SAMPLE_SITES"]
     ids = sites.split(",")
-    retrieve(end, hours, sites, month=True)
-    path = Path(end.strftime("%Y%m%dT%H.csv"))
-    sample = aggregate(path, ids, start, hours)
     forecast = predictors(ids, ends)
+    if "ANALYSIS_OBS_SOURCE" not in os.environ:
+        retrieve(end, hours, sites, month=True)
+    path = Path(os.getenv("ANALYSIS_OBS_SOURCE", ".")) / end.strftime("%Y%m%dT%H.csv")
+    if not path.with_suffix(".csv.ready").is_file():
+        raise ValueError("unpublished observation file")
+    sample = aggregate(path, ids, start, hours)
     save(
         Path("sample.npz"),
         ids=ids,

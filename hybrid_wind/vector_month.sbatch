@@ -25,11 +25,22 @@ export HC=/store_new/mch/msopr/olifu/icon_downscaling/swiss_200m/swiss_200m_wind
 export SEK_INPUT=/scratch/mch/illornsj/mlwind/2_operational_input
 export SEK_GRID=/store_new/mch/msclim/mlwind/1_deliverables/output-dataset
 export RESULTS=$work
+export BLOSC=$s/terrain-radiation-env-v1/lib/libblosc.so
+test -r "$BLOSC"
 py=$s/seasonal_8day_alpha1_sxoff_rrtmgp_v1/venv/bin/python
 "$py" -V
 month=${SLURM_ARRAY_TASK_ID:?}
 (( month >= 1 && month <= 12 ))
 printf '%s\n' "$month" "${SAMPLE_SITES:?}" >> sources
+if [[ -n ${OBS_JOB:-} ]]; then
+    [[ $OBS_JOB =~ ^[0-9]+$ ]]
+    prior=$s/hybrid/vector_month-${OBS_JOB}_$month
+    cmp <(tail -n +2 "$prior/sources") <(tail -n +2 sources)
+    printf '%s\n' "$prior" "$(head -1 "$prior/sources")" >> sources
+    export ANALYSIS_OBS_SOURCE=$prior
+else
+    unset ANALYSIS_OBS_SOURCE
+fi
 "$py" -u -m hybrid_wind.vector_month "$month"
 test -f sample.npz.ready
 sha256sum sample.npz > sample.partial.sha256
