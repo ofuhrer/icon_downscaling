@@ -2,14 +2,14 @@
 
 All volumes have axes z, y, x, oriented bottom up, south to north, west to
 east. The conserved quantities live on faces, not at the output points.
-Lateral flux is fixed, terrain impermeable and the upper face is open.
-The local Cartesian approximation is for small domains.
+By default lateral flux is fixed, terrain impermeable and the upper face is open.
+Optional sensitivity tests perturb the boundary or face geometry.
 """
 
 from dataclasses import dataclass
 
 import numpy as np
-from scipy.fft import dctn, idctn
+from scipy.fft import dctn, idctn, dstn, idstn
 
 
 @dataclass
@@ -33,13 +33,18 @@ def centers(a, axis):
     return np.moveaxis((b[1:] + b[:-1]) * 0.5, 0, axis)
 
 
-def project(flux, dz, dx, vertical_weight=1.0):
+def project(flux, dz, dx, vertical_weight=1.0, *, boundary="fixed_sides"):
     """Minimum weighted squared flux correction subject to discrete continuity.
 
     Horizontal transports are divided by dx so each term is kg/m²/s.
     Layer-mean thickness in the correction weights permits separation.
     Local thickness and density enter the actual transports. A zero potential
     above the top fixes the constant horizontal mode. No bottom correction.
+    Alternative boundary tests change one condition at a time. Open sides
+    use zero potential on boundary faces (odd extension). Uniform top
+    keeps the original top flux pattern plus only the net correction
+    required by the fixed lateral flow (horizontal zero mode). Resistive
+    top adds 2 km to the top pressure-correction path length.
     """
     if not (np.isfinite([dx, vertical_weight]).all() and dx > 0 and vertical_weight > 0):
         raise ValueError("invalid grid or weight")
@@ -60,14 +65,25 @@ def project(flux, dz, dx, vertical_weight=1.0):
     vertical[-1] = 2 / thickness[-1]
     vertical /= vertical_weight
 
+    if boundary not in {"fixed_sides", "open_sides", "uniform_top", "resistive_top"}:
+        raise ValueError("unknown boundary")
+    if boundary == "resistive_top":
+        vertical[-1] = 1 / ((thickness[-1] * 0.5 + 2000) * vertical_weight)
+    opened = boundary == "open_sides"
+    forward, backward = (dstn, idstn) if opened else (dctn, idctn)
+
     def modes(n):
-        return 4 * np.sin(np.arange(n) * (np.pi / (2 * n))) ** 2
+        return 4 * np.sin((np.arange(n) + int(opened)) * (np.pi / (2 * n))) ** 2
 
     residual = flux.residual().astype(float)
-    rhs = dctn(residual, axes=(1, 2), norm="ortho")
+    rhs = forward(residual, axes=(1, 2), norm="ortho")
     diag = horizontal * (modes(ny)[:, None] + modes(nx))
     diag += (vertical[1:] + vertical[:-1])[:, None, None]
-    # Thomas algorithm independently for every horizontal cosine mode.
+    if boundary == "uniform_top":
+        # All nonconstant modes have a homogeneous Neumann condition at the top.
+        diag[-1, 1:, :] -= vertical[-1]
+        diag[-1, 0, 1:] -= vertical[-1]
+    # Thomas algorithm independently for every horizontal mode.
     for k in range(1, nz):
         factor = vertical[k] / diag[k - 1]
         diag[k] -= factor * vertical[k]
@@ -75,12 +91,18 @@ def project(flux, dz, dx, vertical_weight=1.0):
     rhs[-1] /= diag[-1]
     for k in range(nz - 2, -1, -1):
         rhs[k] = (rhs[k] + vertical[k + 1] * rhs[k + 1]) / diag[k]
-    p = idctn(rhs, axes=(1, 2), norm="ortho")
+    p = backward(rhs, axes=(1, 2), norm="ortho")
     out = Flux(*(a.astype(float) for a in (flux.x, flux.y, flux.z)))
     out.x[:, :, 1:-1] += horizontal * np.diff(p, axis=2)
     out.y[:, 1:-1] += horizontal * np.diff(p, axis=1)
     out.z[1:-1] += vertical[1:-1, None, None] * np.diff(p, axis=0)
-    out.z[-1] -= vertical[-1] * p[-1]
+    if opened:
+        # Half a cell from the centre to a zero-potential boundary.
+        out.x[:, :, 0] += 2 * horizontal[:, :, 0] * p[:, :, 0]
+        out.x[:, :, -1] -= 2 * horizontal[:, :, 0] * p[:, :, -1]
+        out.y[:, 0, :] += 2 * horizontal[:, 0, :] * p[:, 0, :]
+        out.y[:, -1, :] -= 2 * horizontal[:, 0, :] * p[:, -1, :]
+    out.z[-1] -= vertical[-1] * (p[-1].mean() if boundary == "uniform_top" else p[-1])
     err = np.max(np.abs(out.residual()))
     if not np.isfinite(err) or err > 1.0e-9 * max(1.0, np.max(abs(residual))):
         raise ArithmeticError(f"unbalanced mass flux {err}")
@@ -116,7 +138,16 @@ class Terrain:
         return tuple(a[0] + self.mix * (a[1] - a[0]) for a in (wind.u, wind.v))
 
     def balance(
-        self, wind, speed_target=None, fraction=0.0, depth=100.0, *, increments=False, tangent=False
+        self,
+        wind,
+        speed_target=None,
+        fraction=0.0,
+        depth=100.0,
+        *,
+        increments=False,
+        tangent=False,
+        boundary="fixed_sides",
+        length_factor=None,
     ):
         u, v, w, rho = (np.asarray(a, dtype=float) for a in (wind.u, wind.v, wind.w, wind.rho))
         if (
@@ -147,12 +178,24 @@ class Terrain:
             u = u + taper * (a * scale)
             v = v + taper * (b * scale)
         mass = rho * self.dz / self.dx
-        mx, my, mz = faces(mass, 2), faces(mass, 1), faces(rho, 0)
+        sx, sy = self.sx, self.sy
+        mz = faces(rho, 0)
+        if length_factor is not None:
+            # Conformal grid sensitivity. Express fluxes per projected cell
+            # area with physical face lengths and slopes. Keep the original
+            # projection norm in transport space for this controlled test.
+            r = np.asarray(length_factor, dtype=float)
+            if r.shape != mass.shape[1:] or not np.isfinite(r).all() or r.min() <= 0:
+                raise ValueError("invalid horizontal scale")
+            mass *= r
+            mz *= r**2
+            sx, sy = sx / r, sy / r
+        mx, my = faces(mass, 2), faces(mass, 1)
         geom_u, geom_v = (original_u, original_v) if tangent else (u, v)
-        fz = mz * (faces(w, 0) - self.sx * faces(geom_u, 0) - self.sy * faces(geom_v, 0))
+        fz = mz * (faces(w, 0) - sx * faces(geom_u, 0) - sy * faces(geom_v, 0))
         fz[0] = 0
         background = Flux(mx * faces(u, 2), my * faces(v, 1), fz)
-        result = project(background, self.dz, self.dx)
+        result = project(background, self.dz, self.dx, boundary=boundary)
         if increments:
             # Reconstruct point velocities by transferring only the pressure
             # correction. Re-averaging the background damps grid-scale changes.
@@ -161,5 +204,5 @@ class Terrain:
         else:
             a = centers(result.x / mx, 2)
             b = centers(result.y / my, 1)
-        c = centers(result.z / mz + self.sx * faces(a, 0) + self.sy * faces(b, 0), 0)
+        c = centers(result.z / mz + sx * faces(a, 0) + sy * faces(b, 0), 0)
         return Wind(a, b, c, rho), result

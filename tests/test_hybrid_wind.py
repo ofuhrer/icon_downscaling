@@ -748,3 +748,72 @@ def test_current_hour_factor_uses_no_future_or_target():
     e[1, 0] = np.nan
     with pytest.raises(ValueError):
         hourly_factor(e, scale, active)
+
+
+@pytest.mark.parametrize("boundary", ["fixed_sides", "open_sides", "uniform_top", "resistive_top"])
+def test_projection_matches_independent_minimum_norm(boundary):
+    # Assemble the divergence of every permitted face change independently.
+    shape = (3, 3, 4)
+    rng = np.random.default_rng(439)
+    dz = rng.uniform(5, 30, shape)
+    dx = 12.0
+    f = Flux(rng.normal(size=(3, 3, 5)), rng.normal(size=(3, 4, 4)), rng.normal(size=(4, 3, 4)))
+    f.z[0] = 0
+    thick = dz.mean(axis=(1, 2))
+    a = thick / dx**2
+    b = np.r_[0, 2 / (thick[1:] + thick[:-1]), 2 / thick[-1]]
+    if boundary == "resistive_top":
+        b[-1] = 2 / (thick[-1] + 4000)
+    columns = []
+
+    def add(axis, ix, weight):
+        change = Flux(*(np.zeros_like(v) for v in (f.x, f.y, f.z)))
+        getattr(change, axis)[ix] = np.sqrt(weight)
+        columns.append(change)
+
+    for k, j, i in np.ndindex(shape):
+        if i:
+            add("x", (k, j, i), a[k])
+        if j:
+            add("y", (k, j, i), a[k])
+        if k:
+            add("z", (k, j, i), b[k])
+        elif boundary != "uniform_top":
+            add("z", (-1, j, i), b[-1])
+        if boundary == "open_sides":
+            if i == 0:
+                for side in (0, -1):
+                    add("x", (k, j, side), 2 * a[k])
+            if j == 0:
+                for side in (0, -1):
+                    add("y", (k, side, i), 2 * a[k])
+    if boundary == "uniform_top":
+        add("z", -1, b[-1] / (shape[1] * shape[2]))
+    matrix = np.column_stack([c.residual().ravel() for c in columns])
+    weights = np.linalg.lstsq(matrix, -f.residual().ravel(), rcond=None)[0]
+    actual = project(f, dz, dx, boundary=boundary)
+    for axis in "xyz":
+        expected = getattr(f, axis) + sum(w * getattr(c, axis) for w, c in zip(weights, columns))
+        np.testing.assert_allclose(getattr(actual, axis), expected, atol=2e-12, rtol=0)
+    np.testing.assert_allclose(actual.residual(), 0, atol=2e-12)
+
+
+def test_physical_face_length_and_unit_metric():
+    k, j, i = np.indices((5, 6, 7))
+    z = k * 25.0 + 3 * i + 2 * j
+    levels = (z[1:] + z[:-1]) / 2
+    mesh = Terrain(z, levels, 250)
+    r = 1.002
+    rng = np.random.default_rng(6)
+    wind = Wind(*(rng.normal(size=levels.shape) for _ in range(3)), np.ones_like(levels))
+    result, flux = mesh.balance(wind, increments=True, length_factor=np.full((6, 7), r))
+    np.testing.assert_allclose(flux.residual(), 0, atol=1e-12)
+    standard, base = mesh.balance(wind, increments=True)
+    unity, one = mesh.balance(wind, increments=True, length_factor=np.ones((6, 7)))
+    for a in "uvw":
+        np.testing.assert_array_equal(getattr(standard, a), getattr(unity, a))
+    np.testing.assert_allclose(flux.x[:, :, [0, -1]], r * base.x[:, :, [0, -1]])
+    np.testing.assert_allclose(one.z, base.z)
+    assert np.isfinite(result.w).all()
+    with pytest.raises(ValueError):
+        mesh.balance(wind, length_factor=np.zeros((6, 7)))
