@@ -86,6 +86,13 @@ def month_data(folder, month, ids):
     return a, digest(path)
 
 
+def compare_reports(test, reference):
+    """Daily and monthly readers differ only in roundoff of rotated components."""
+    np.testing.assert_array_equal(test[..., 0], reference[..., 0])
+    np.testing.assert_allclose(test, reference, rtol=0, atol=1e-12)
+    return np.nanmax(abs(test - reference))
+
+
 def read_year(plan, points, months, pilots):
     if digest(plan) != PLAN or digest(sealed(points, "sample")) != POINT:
         raise ValueError("wrong plan or annual point replay")
@@ -117,11 +124,7 @@ def read_year(plan, points, months, pilots):
         use = (ends - np.timedelta64(1, "h")).astype("datetime64[D]") == np.datetime64(day)
         reference = reported(folder, ids, pd.DatetimeIndex(ends[use]))
         test = data["measured"][use]
-        np.testing.assert_array_equal(test[:, :, 0], reference[:, :, 0])
-        np.testing.assert_allclose(test, reference, rtol=0, atol=1e-12)
-        print(
-            day, "matched", np.isfinite(reference[:, :, 0]).sum(), np.nanmax(abs(test - reference))
-        )
+        print(day, "matched", np.isfinite(reference[:, :, 0]).sum(), compare_reports(test, reference))
     ok = data["good"]
     measured = data["measured"]
     measured[~ok] = np.nan

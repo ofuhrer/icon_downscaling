@@ -157,7 +157,7 @@ def verify(root, samples, selected, *, quarterly=False):
     import pandas as pd
     from .annual import check_folders, join
     from .holdout_score import assemble, score
-    from .vector_reference import POINT
+    from .vector_reference import POINT, compare_reports
 
     sl = hour_rows(selected)
     h = root / "hybrid"
@@ -205,8 +205,10 @@ def verify(root, samples, selected, *, quarterly=False):
                 if set(check) != set(ref_days.files):
                     raise ValueError("different quarterly fields")
                 for k, value in check.items():
-                    np.testing.assert_array_equal(value, ref_days[k])
-            print("exact first-day reference", len(check), "fields")
+                    if k != "measured":
+                        np.testing.assert_array_equal(value, ref_days[k])
+                difference = compare_reports(check["measured"], ref_days["measured"])
+            print("exact first-day predictions and speeds, max measured vector delta", difference)
     print("verified calendar, observations and controls", selected[0][0], len(selected))
     if len(selected) == 365:
         frame = pd.DataFrame(files, columns=["sample", "vectors"]).astype(str)

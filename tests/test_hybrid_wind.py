@@ -1961,6 +1961,20 @@ def test_verified_year_rejects_partial_grids_and_unbound_samples(tmp_path):
         present(grid, folder)
 
 
+def test_daily_monthly_roundoff_only_applies_to_observed_vector_components():
+    from hybrid_wind.vector_reference import compare_reports
+
+    a = np.array([[[1.0, 0.8, 0.6], [np.nan, np.nan, np.nan]]])
+    b = a.copy()
+    b[0, 0, 1] += 4e-15
+    assert 0 < compare_reports(a, b) < 1e-12
+    for component, delta in [(0, 4e-15), (1, 2e-12), (2, np.nan)]:
+        b = a.copy()
+        b[0, 0, component] += delta
+        with pytest.raises(AssertionError):
+            compare_reports(a, b)
+
+
 def test_year_selection_checks_gaps_months_and_checksum(tmp_path):
     from hybrid_wind.year_samples import select, key, DATES, digest, quarters, hour_rows
     import json
