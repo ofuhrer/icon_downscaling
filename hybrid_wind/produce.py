@@ -56,7 +56,7 @@ def validate(path, signature, domain, hours, conditioned):
                 raise ValueError(f"invalid hourly analysis {i}")
 
 
-def write(path, signature, dom, hours, kind, paths, dates, targets):
+def write(path, signature, dom, hours, kind, paths, dates, targets, support):
     with nc.Dataset(path, "w") as f:
         f.signature = signature
         f.conditioning = kind
@@ -86,6 +86,10 @@ def write(path, signature, dom, hours, kind, paths, dates, targets):
         z.positive = "up"
         z.standard_name = "height"
         z.assignValue(10)
+        mask = f.createVariable("station_support", "f4", ("y", "x"), zlib=True, complevel=1)
+        mask.long_name = "local multiplier on the 0.75 statistical speed increment"
+        mask.units = "1"
+        mask[:] = support
         for name, std in FIELDS.items():
             v = f.createVariable(name, "f4", ("time", "y", "x"), zlib=True, complevel=1)
             v.standard_name = std
@@ -101,6 +105,9 @@ def write(path, signature, dom, hours, kind, paths, dates, targets):
             if np.array_equal(left.u, right.u) and np.array_equal(left.v, right.v):
                 raise ValueError("wind input is frozen")
             target = None if targets is None else targets[i]
+            if target is not None and np.any(support < 1):
+                base = (np.hypot(*dom.mesh.at10(left)) + np.hypot(*dom.mesh.at10(right))) * 0.5
+                target = base + support * (target - base)
             out = dom.hour(
                 left, right, target, 0.75 if target is not None else 0.0, increments=True
             )
@@ -126,6 +133,12 @@ def run(source, output, start, n, commit, hicar, target=None, *, diagnostic=Fals
     paths = [source / d.strftime("%Y%m%dT%H%M%S.nc") for d in dates]
     static = source / "domain.nc"
     kind = "diagnostic_only" if diagnostic else "station_speed"
+    if target is not None:
+        with np.load(target) as a:
+            if "conditioning" in a:
+                kind = str(a["conditioning"].item())
+                if kind != "operational_mlwind":
+                    raise ValueError("unrecognized conditioning")
     files = [static, *paths] + ([] if diagnostic else [target])
     sig = json.dumps(
         dict(
@@ -151,6 +164,7 @@ def run(source, output, start, n, commit, hicar, target=None, *, diagnostic=Fals
                     raise ValueError("refuse to mix inputs, versions or conditioning")
             return "verified"
         dom = Domain(static)
+        support = np.full(dom.lat.shape, 0.0 if diagnostic else 1.0)
         targets = None
         if target is not None:
             with np.load(target) as a:
@@ -159,12 +173,20 @@ def run(source, output, start, n, commit, hicar, target=None, *, diagnostic=Fals
                 )
                 if a["domain_sha256"].item() != dom.digest:
                     raise ValueError("target grid mismatch")
+                if kind == "operational_mlwind":
+                    support = a["support"]
+                    if support.shape != dom.lat.shape or not np.all(
+                        (support >= 0) & (support <= 1)
+                    ):
+                        raise ValueError("support")
                 targets = a["speed_m_s"]
+                if not np.isfinite(targets).all() or targets.min() < 0:
+                    raise ValueError("invalid speed")
                 if targets.shape != (n, *dom.lat.shape):
                     raise ValueError("target dimensions")
         if not final.exists():
             tmp = final.with_suffix(".partial.nc")
-            write(tmp, sig, dom, hours, kind, paths, dates, targets)
+            write(tmp, sig, dom, hours, kind, paths, dates, targets, support)
             validate(tmp, sig, dom, hours, kind)
             os.replace(tmp, final)
         else:

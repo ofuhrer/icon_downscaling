@@ -129,3 +129,13 @@ def test_restart(tmp_path, monkeypatch):
     next(out.glob("*.nc")).write_bytes(b"corrupt")
     with pytest.raises(ValueError, match="checksum"):
         produce.run(*args, target)
+
+
+def test_mlwind_footprint():
+    from hybrid_wind.operational import locate
+
+    x = np.arange(125, 1000, 250)
+    for axis in [x, x[::-1]]:
+        i, edge = locate(axis, np.array([-50, 125, 374, 1020]))
+        np.testing.assert_array_equal(axis[i], [125, 125, 375, 875])
+        np.testing.assert_array_equal(edge, [-50, 125, 374, -20])
