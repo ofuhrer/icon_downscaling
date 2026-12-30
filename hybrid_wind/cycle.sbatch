@@ -22,6 +22,11 @@ printf '%s\n' "${COORDINATOR_COMMIT:?}" "${HICAR_COMMIT:?}" "${BEGIN:?}" "${INTE
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 PYTHONPATH=$REPO_ROOT
 export SEK_INPUT=/scratch/mch/illornsj/mlwind/2_operational_input
 py=$s/seasonal_8day_alpha1_sxoff_rrtmgp_v1/venv/bin/python
+unset CYCLE_RESTART_DIR
+if [[ -n ${RESTART_JOB:-} ]]; then
+    [[ $RESTART_JOB =~ ^[0-9]+$ && -n ${STATIONS_SHA:-} ]]
+    export CYCLE_RESTART_DIR=$s/data/cycle-$RESTART_JOB
+fi
 if [[ -n ${STATIONS_SHA:-} ]]; then
     export ICON_EXTPAR=/oprusers/osm/opr.inn/data/ICON_INPUT/ICON-CH1-EPS/external_parameter_icon_grid_0001_R19B08_mch_tuned.nc
     for sha in "$STATIONS_SHA" "${FROZEN_SHA:?}"; do
@@ -30,18 +35,33 @@ if [[ -n ${STATIONS_SHA:-} ]]; then
         echo "$sha  $REPO_ROOT/$sha.npz" | sha256sum -c -
         echo "$sha" >> sources
     done
-    "$py" -m hybrid_wind.history points "$REPO_ROOT/$STATIONS_SHA.npz"
+    if [[ -n ${CYCLE_RESTART_DIR:-} ]]; then
+        cmp sources "$CYCLE_RESTART_DIR/sources"
+        test -f "$CYCLE_RESTART_DIR/cycle.npz.ready"
+        (cd "$CYCLE_RESTART_DIR" && sha256sum -c cycle.sha256)
+        cp "$CYCLE_RESTART_DIR/cycle.npz" cycle.partial.npz
+        expected=$(cut -d" " -f1 "$CYCLE_RESTART_DIR/cycle.sha256")
+        echo "$expected  cycle.partial.npz" | sha256sum -c -
+        mv cycle.partial.npz cycle.npz
+        touch cycle.npz.ready
+    else
+        "$py" -m hybrid_wind.history points "$REPO_ROOT/$STATIONS_SHA.npz"
+    fi
 else
     weights=$s/data/hybrid-6033298/weights.npz
     test -f "$weights.ready"
     ln -s "$weights" weights.npz
 fi
-for stage in fetch decode; do
-    date -u
-    uenv run --view=rea-l-ch1 fdb/5.21:v2 -- python -u -m hybrid_wind.cycle "$stage" "$BEGIN" "$INTERVALS"
-done
+if [[ -z ${CYCLE_RESTART_DIR:-} ]]; then
+    for stage in fetch decode; do
+        date -u
+        uenv run --view=rea-l-ch1 fdb/5.21:v2 -- python -u -m hybrid_wind.cycle "$stage" "$BEGIN" "$INTERVALS"
+    done
+fi
 date -u
 test -f cycle.npz.ready
+sha256sum cycle.npz > cycle.partial.sha256
+mv cycle.partial.sha256 cycle.sha256
 "$py" -m hybrid_wind.history sample cycle.npz
 if [[ -n ${STATIONS_SHA:-} ]]; then
     export BLOSC=$s/terrain-radiation-env-v1/lib/libblosc.so HC=. RESULTS=.
@@ -51,6 +71,11 @@ if [[ -n ${STATIONS_SHA:-} ]]; then
     test -f "$g.ready"
     echo "97ba3b2e9cb22a2cf6b2e18f4c00dd5ae34c312686adfe4cbb01d8102d137f07  $g" | sha256sum -c -
     "$py" -u -m hybrid_wind.history predict cycle.npz "$REPO_ROOT/$STATIONS_SHA.npz" "$REPO_ROOT/$FROZEN_SHA.npz" "$g"
+    if [[ ${STOP_AFTER_GP:-0} != 0 ]]; then
+        test ! -e posterior.npz.ready
+        echo "deliberate checkpoint stop"
+        exit 0
+    fi
     sha256sum posterior.npz > posterior.partial.sha256
     sha256sum -c posterior.partial.sha256
     mv posterior.partial.sha256 posterior.sha256

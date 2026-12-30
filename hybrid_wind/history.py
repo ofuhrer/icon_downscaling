@@ -3,6 +3,8 @@
 from datetime import datetime
 from pathlib import Path
 import sys
+import os
+import hashlib
 from time import monotonic
 
 import numpy as np
@@ -96,12 +98,21 @@ def sample(cycle):
 def predict(file, stations, model, grid):
     from analysis.wind2020.extract import B, chunk
     from .exposure import select
+    from .checkpoint import restore, store
 
     gp = Frozen(model)
     root = B / "full_grid/switzerland/.support/sx_500m.zarr"
     x, y = chunk(root, "x"), chunk(root, "y")
     np.testing.assert_array_equal(chunk(root, "azimuth"), np.arange(0, 360, 5))
     table = chunk(root, "SX_RADIUS500")[:, np.argsort(y)]
+    inputs = [digest(k) for k in (file, stations, model, grid)]
+    prior = os.environ.get("CYCLE_RESTART_DIR")
+    stop_after = int(os.environ.get("STOP_AFTER_GP", "0"))
+    identity = inputs + [
+        hashlib.sha256(np.ascontiguousarray(table)).hexdigest(),
+        digest(Path("sources")),
+        "observed",
+    ]
     with np.load(file) as a, np.load(stations) as c, np.load(grid) as g:
         np.testing.assert_array_equal(g["x"], x)
         np.testing.assert_array_equal(g["y"], np.sort(y))
@@ -133,7 +144,19 @@ def predict(file, stations, model, grid):
         az = sector(a)
         sites[:, :, sx_col] = c["sx"][np.arange(n), az[:, :n]]
         out = np.empty((len(t), len(y), len(x)), dtype="f4")
+        if not 0 <= stop_after < len(t):
+            raise ValueError("invalid checkpoint test limit")
         for h in range(len(t)):
+            if stop_after and h == stop_after:
+                print("checkpoint test stopped before", t[h], flush=True)
+                return
+            if prior:
+                saved = restore(Path(prior) / "maps", t[h], identity, out[h].shape)
+                if saved is not None:
+                    out[h] = saved
+                    store(Path("maps"), t[h], identity, out[h])
+                    print("recovered", t[h], flush=True)
+                    continue
             start = monotonic()
             context = gp.condition(sites[h], obs[h], "observed")
             terrain[sx_col] = select(table, az[h, n:].reshape(265, 370))
@@ -152,6 +175,7 @@ def predict(file, stations, model, grid):
                         mat[:, :, j] = v[h, row // 4 : row // 4 + 8].repeat(4, 0).repeat(4, 1)
                 speed, _, _ = gp.predict(context, mat.reshape(-1, len(gp.names)))
                 out[h, sl] = speed.reshape(shape)
+            store(Path("maps"), t[h], identity, out[h])
             print(
                 t[h],
                 "GP mean max seconds",
@@ -170,7 +194,9 @@ def predict(file, stations, model, grid):
             lag_fill=a["lag_fill"],
             speed=out,
             policy="observed",
-            inputs=[digest(k) for k in (file, stations, model, grid)],
+            inputs=inputs,
+            exposure_sha256=identity[4],
+            sources_sha256=identity[5],
         )
 
 

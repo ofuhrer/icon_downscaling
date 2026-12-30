@@ -485,3 +485,30 @@ def test_interval_score_penalises_misses_in_both_tails():
     )
     with pytest.raises(ValueError):
         evaluate(x, high, low)
+
+
+def test_gp_checkpoint_publication_and_identity(tmp_path):
+    from hybrid_wind.checkpoint import checkpoint, store, restore
+
+    t = np.datetime64("2005-01-01T01:00:00")
+    speed = np.ones((4, 6), dtype="f4")
+    inputs = ["source", "weather", "station", "terrain"]
+
+    def load():
+        return restore(tmp_path, t, inputs, speed.shape)
+
+    assert load() is None
+    store(tmp_path, t, inputs, speed)
+    np.testing.assert_array_equal(load(), speed)
+    with pytest.raises(ValueError, match="identity"):
+        restore(tmp_path, t, inputs + ["change"], speed.shape)
+    with pytest.raises(ValueError, match="invalid"):
+        restore(tmp_path, t, inputs, (6, 4))
+    with pytest.raises(FileExistsError):
+        store(tmp_path, t, inputs, speed)
+    path = checkpoint(tmp_path, t)
+    path.write_bytes(b"corrupt")
+    with pytest.raises(ValueError, match="checksum"):
+        load()
+    path.with_suffix(".npz.ready").unlink()
+    assert load() is None
