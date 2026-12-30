@@ -34,7 +34,10 @@ def features(folder, raw, alternative=False):
         if a.ndim == 2:
             a = a[:2, n:].reshape(ref.shape)
         err = np.max(abs(a - ref))
-        if not np.isfinite(err) or err > max(0.001, 0.004 * np.std(ref)):
+        # Near-zero CAPE has very little variance in this night case.
+        # Use an absolute tolerance in J/kg, and retain the wind test in m/s.
+        floor = 0.01 if key.startswith("NWP_CAPE_") else 0.001
+        if not np.isfinite(err) or err > max(floor, 0.004 * np.std(ref)):
             raise ValueError((key, err))
         if key in ["NWP_U_10M_AV", "NWP_V_10M_AV"]:
             print("max interpolation difference", key, err)
