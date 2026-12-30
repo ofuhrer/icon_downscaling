@@ -512,3 +512,24 @@ def test_gp_checkpoint_publication_and_identity(tmp_path):
         load()
     path.with_suffix(".npz.ready").unlink()
     assert load() is None
+
+
+def test_day_join_checks_both_adjacent_wind_predictors():
+    from hybrid_wind.daily import verify_halo
+
+    a = dict(
+        ending_utc=np.array(["2005-01-02T00"], dtype="datetime64[s]"),
+        ids=["A"],
+        NWP_WSPEED_10M_AV=np.array([[1.0, 2.0]]),
+        NWP_WSPEED_m1h_10M_AV=np.array([[3.0, 4.0]]),
+    )
+    b = dict(
+        ending_utc=a["ending_utc"] + np.timedelta64(1, "h"),
+        ids=["A"],
+        NWP_WSPEED_10M_AV=np.array([[3.0, 4.0]]),
+        NWP_WSPEED_p1h_10M_AV=np.array([[1.0, 2.0]]),
+    )
+    verify_halo(a, b)
+    for k in ("NWP_WSPEED_10M_AV", "NWP_WSPEED_p1h_10M_AV"):
+        with pytest.raises(AssertionError):
+            verify_halo(a, {**b, k: b[k] + 0.01})
