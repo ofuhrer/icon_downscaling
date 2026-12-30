@@ -36,18 +36,18 @@ def prepare(root):
         candidates = np.setdiff1d(context, np.union1d(train, mask["context"]))
         # The documented wind sensor and the GP metadata must agree on both days.
         m = pd.read_csv(folder / "installations.csv")
+        metadata = pd.read_csv(folder / "stations_metadata.csv").set_index(
+            "station", verify_integrity=True
+        )
         m = m[
-            m.nat_abbr.isin(candidates)
+            m.nat_abbr.map(metadata.installation_id).eq(m.installation_id)
+            & m.nat_abbr.isin(candidates)
             & (m.smn | m.spn)
             & m.height_ag.between(6, 15)
             & (m.since_date < "2020-02-11")
             & (m.till_date.fillna("2099") > "2020-07-16")
         ].set_index("nat_abbr", verify_integrity=True)
-        meta = (
-            pd.read_csv(folder / "stations_metadata.csv")
-            .set_index("station", verify_integrity=True)
-            .loc[m.index]
-        )
+        meta = metadata.loc[m.index]
         dx, dy = m.e_coord - meta.x, m.n_coord - meta.y
         cal = meta[np.hypot(dx, dy) < 2]
         e = np.r_[g["sx"][use], cal.x]
