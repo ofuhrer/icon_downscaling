@@ -35,7 +35,7 @@ def scales(lon, lat, dx):
     return (out[0] + out[1]) / 2, abs(out[0] - out[1]).max()
 
 
-def replay(dom, pair, target, variant, scale):
+def replay(dom, pair, target, variant, scale, *, trace=None):
     mesh = dom.mesh
     if variant == "lower":
         mesh = Terrain(dom.interfaces[:17], dom.z[:16], mesh.dx)
@@ -54,6 +54,8 @@ def replay(dom, pair, target, variant, scale):
         )
         uv.append(grid_to_earth_wind(*mesh.at10(result), *dom.rotation))
         errors.append([abs(flux.residual()).max(), abs(result.w).max(), abs(flux.z[-1]).max()])
+        if trace is not None:
+            trace.append(result.w)
         del result, flux
     uv = np.array(uv)
     speed = np.hypot(uv[:, 0], uv[:, 1]).mean(axis=0)
@@ -76,7 +78,7 @@ def summarize(delta, mask):
     )
 
 
-def run(root, area, job, i):
+def run(root, area, job, i, mode="boundary"):
     block = root / "hybrid" / f"block-{job}"
     path, m, _ = published(block)
     if not 0 <= i < m["hours"] or m["hicar"] != os.environ["HICAR_COMMIT"]:
@@ -144,6 +146,14 @@ def run(root, area, job, i):
         length_scale=[scale.min(), scale.max(), difference],
     )
     print("inputs", dates, data["heights"], data["length_scale"], data["counts"])
+    if mode == "vertical":
+        from .vertical_audit import investigate
+
+        investigate(data, dom, pair, paths, target, stored, masks, iy[keep], ix[keep])
+        save(Path("sample.npz"), **data)
+        return
+    if mode != "boundary":
+        raise ValueError("unknown sensitivity mode")
     for variant in CASES:
         tick = monotonic()
         flow, diag = replay(dom, pair, target, variant, scale)
@@ -163,4 +173,4 @@ def run(root, area, job, i):
 
 
 if __name__ == "__main__":
-    run(Path(sys.argv[1]), sys.argv[2], int(sys.argv[3]), int(sys.argv[4]))
+    run(Path(sys.argv[1]), sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), *sys.argv[5:])

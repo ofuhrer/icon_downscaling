@@ -29,8 +29,10 @@ else
 fi
 py=$s/seasonal_8day_alpha1_sxoff_rrtmgp_v1/venv/bin/python
 [[ ${BLOCK_JOB:?} =~ ^[0-9]+$ && ${INDEX:?} =~ ^[0-9]+$ ]]
-printf '%s\n' "$BLOCK_JOB" "$INDEX" >> sources
-"$py" -u -m hybrid_wind.boundary "$s" "$AREA" "$BLOCK_JOB" "$INDEX"
+mode=${MODE:-boundary}
+[[ $mode == boundary || $mode == vertical ]]
+printf '%s\n' "$BLOCK_JOB" "$INDEX" "$mode" >> sources
+"$py" -u -m hybrid_wind.boundary "$s" "$AREA" "$BLOCK_JOB" "$INDEX" "$mode"
 test -f sample.npz.ready
 sha256sum sample.npz > sample.partial.sha256
 mv sample.partial.sha256 sample.sha256
