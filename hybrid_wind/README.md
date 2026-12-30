@@ -168,3 +168,63 @@ an independent estimate.
    The pilot fixture paths in these scripts identify the measured jobs.
    Bind replacements to the correct geometry, grid, dates and source versions
    before repeating. Only the production driver publishes hourly NetCDF.
+
+### Native LV95 analysis
+
+Use a fresh archive of the pushed coordinator revision and its HICAR pin.
+The batch scripts require REPO_ROOT, COORDINATOR_COMMIT and HICAR_COMMIT.
+Live-check pp-short before every submission. For AREA=swiss always override
+the small-case allocation with --exclusive --mem=0 --cpus-per-task=8.
+The initial experiment uses the private grid and posterior files from the
+January comparison above, with both checksums pinned in lv95.sbatch.
+
+1. At ee52908 run lv95.sbatch with AREA=cha. Confirm full support at the
+   centre, vertical levels, scalar/vector consistency, mass residual and
+   the exact match to the corresponding 129 × 129 native GP cells. Then
+   use AREA=swiss. Keep weights.nc, domain.nc, sources and lv95.npz with
+   the published ready markers. Reusing these weights requires identical
+   source and target grids. This is a wind-only geometry, with no land
+   surface model. The national terrain and increment use a cosine taper
+   over 10 km. The small domain uses 8 km.
+2. At 93a02e0 pass the national lv95.npz as an additional fourth path in
+   the score_pair command above. Only the lv95 rows evaluate the aligned
+   diagnostic, surface blend and projected analysis. All scores use the
+   same hour and withheld IDs.
+3. At f1ea93f run block.sbatch in a fresh submission using AREA=cha,
+   STATIC_JOB=6033245, BEGIN=2020-01-13T23 and INTERVALS=2. The start format
+   is YYYY-MM-DDTHH in UTC. With no HELDOUT_SHA this is a delivered-map
+   engineering replay. Use STATIC_JOB=6033247 for AREA=swiss. The job reads
+   an endpoint from the new 00 UTC cycle at midnight, checks both cycle
+   geometries and publishes the results after validation. It verifies the
+   existing block on the second call. If an endpoint or model signature
+   changes, start a separate output directory. Retain private endpoints
+   during qualification. Their digests are part of the restart signature.
+4. For another 2020 evaluation hour set ENDING_HOUR in withhold.sbatch at
+   166ea2d. Transfer the validated grid.npz to an empty private directory.
+   With the same frozen GP environment and obsweatherscale ec7c312, run
+   `python3 -m hybrid_wind.withhold infer SOURCE ENDING_HOUR` with the
+   numeric ending hour. Verify the station posterior replay and transfer
+   withheld.npz under its SHA-256 digest plus .npz to the job snapshot.
+   Validate the temporary copy, rename and create the .npz.ready marker.
+5. Run block.sbatch with AREA=swiss, HELDOUT_SHA equal to that digest,
+   STATIC_JOB=6033247, INTERVALS=1 and BEGIN one hour before the selected
+   ending time. This mode publishes a second, diagnostic-only control.
+   Retrieve both NetCDF products and checksum markers. In a fresh analysis
+   directory at d7a13fc run
+   `python3 -m hybrid_wind.score_block SOURCE WITHHELD PRODUCT CONTROL`.
+   PRODUCT and CONTROL are the two NetCDF paths. The scorer checks the
+   posterior digest, IDs, timestamps, geometry and forcing. A spatial
+   bootstrap is conditional on that weather situation. A single case
+   cannot quantify climate skill or generalization to other years.
+
+Use `python3 -m hybrid_wind.support_check SOURCE GRID WITHHELD STATIONS`
+at 7f3fc5f to separate station and grid contributions. GRID is grid.npz from
+the corresponding predictor job. STATIONS is the stations.csv produced by
+score_pair or score_block. The grid-only blend samples the 1 km REA-L speed
+predictor used at that 250 m cell. The native_cheap row in the earlier
+tables uses station REA-L and a gridded GP. The support comparison records
+the three distinct combinations explicitly.
+
+The 24-hour throughput case uses f1ea93f, AREA=swiss, STATIC_JOB=6033247,
+BEGIN=2020-02-11T00 and INTERVALS=24 with HELDOUT_SHA unset. This tests
+production with a delivered posterior and cannot verify held-out skill.

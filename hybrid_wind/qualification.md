@@ -1,11 +1,11 @@
 # Qualification of the Swiss 250 m wind analysis
 
-**Development decision.** Retain the 24-level solver and incremental reconstruction as
-the research control. A national hour passed publication and restart. The
-[station comparison](#national-station-comparison) identifies a grid sampling
-error at exposed sites. Test a common grid before extending the pilot.
-Speed skill has yet to justify the extra computation over the cheap blend.
-The 20-year production is unqualified.
+**Development decision.** Retain the [native Swiss grid](#native-swiss-grid)
+with the 24-level solver and incremental reconstruction as the research
+control. It removes a second nearest-cell lookup. The [February test](#strong-wind-test)
+exposed large positive ridge errors in the unconditioned background. Investigate
+surface drag and the height of the background wind before increasing the
+statistical correction. The 20-year production remains unqualified.
 
 ## Surface skill and mass closure
 
@@ -307,8 +307,132 @@ loss at CHA. It cannot explain the entire error.
 
 The incremental residual was 6.72 × 10⁻¹⁴ kg m⁻² s⁻¹. Despite similar closure
 the compensated method changed local vertical wind by up to 15.50 m/s
-across the buffered grid. Exclude this variant from production. Test the
-incremental method on the native LV95 lattice or generate the GP predictors
-at the solver centres. Keep site and grid controls separate. Require multiple
+across the buffered grid. Exclude this variant from production. The subsequent native-grid study below tests the
+incremental method on the LV95 lattice. Keep site and grid controls separate. Require multiple
 seasons, independent years, direction, extremes, annual means and network
 sensitivity before choosing the production method.
+
+## Native Swiss grid
+
+At ee52908 the solver used the MLWind predictor terrain on the native
+EPSG 2056 grid. Every statistical prediction is applied at its own cell
+centre. Inputs use U, V, W, HHL and analytic density, with the original
+24-level projection. The small 129 × 129 CHA grid uses an 8 km outer
+terrain and increment taper. The 1,480 × 1,060 Swiss grid uses 10 km.
+All 48 station cells are fully supported. A 250 m centre still differs
+from a station footprint. This experiment changes the DEM, projection,
+perimeter and density together. It measures their combined effect.
+
+Jobs 6033245 and 6033247 on pp-short used exactly the same 14 January
+2020 posterior as job 6033175. At CHA the national hybrid rose from
+5.93 to 10.32 m/s and diagnostic speed from 12.70 to 12.79 m/s against
+15.1 m/s observed. Small and large grid hybrid speeds at CHA differed
+by 0.0011 m/s. Both selected the native GP prediction of 9.93 m/s.
+
+| January speed MAE in m/s | All 48 | Low 13 | High 12 |
+|---|---:|---:|---:|
+| Original hybrid | 1.329 | 1.249 | 2.623 |
+| Native diagnostic | 1.378 | 1.987 | 1.712 |
+| 75% native GP + 25% native diagnostic | 1.230 | 1.336 | 1.844 |
+| Native projected hybrid | 1.190 | 1.318 | 1.945 |
+| 75% station GP + 25% REA-L | 1.226 | 1.254 | 1.897 |
+
+At 93a02e0, hybrid MAE dropped from 1.819 to 1.548 m/s for the 22 sites
+where the original mapping changed the GP cell and from 0.914 to 0.887
+for the other 26. Against the cheap point blend the native hybrid improved
+at 33 sites. Its MAE difference was −0.036 m/s with a 95% spatial bootstrap
+interval of −0.200 to +0.117. The interval against the original hybrid
+was −0.356 to +0.009. Both include zero. Against the native GP alone
+the difference was −0.179 with interval −0.299 to −0.046. All three
+intervals describe this hour only.
+
+The national experiment used an exclusive CPU node for 311 s including
+192.46 s for reusable interpolation weights, 23.23 s for geometry,
+17.36 and 17.38 s for remapping and 9.07 and 9.85 s for the diagnostic
+and hybrid solves. Maximum hybrid face residual was 5.92 × 10⁻¹⁴
+kg m⁻² s⁻¹. The native grid reduces the three-field uncompressed surface
+storage estimate to 3.30 TB before coordinates and metadata.
+
+### Restart and compute on LV95
+
+The direct driver reads only wind and geometry from REA-L. It checks
+the full donor HHL between UTC cycles and rejects a changed geometry.
+Projection uses analytic density and rotates winds into grid coordinates
+and back. The two-hour operational replay from 13 January 2020 at 23 UTC
+used the next cycle at midnight. The CHA run at 56ea44b, job 6033248,
+and national run at f1ea93f, job 6033253, both passed checksum restart,
+local validation and interval audit. There were no missing, overlapping
+or conflicting hours. Neither delivered-map replay is a holdout test.
+
+The national run took 153 s on an exclusive CPU node. The driver used
+95.04 s to compute, validate and publish, then 1.13 s to verify restart.
+The allocation included the delivered-map read, FDB extraction, decoding,
+startup and audit. Repeating the same two-hour blocks would consume
+3,726 CPU node-hours for the archive before GP reconstruction, transfer,
+retries or storage management. Static interpolation weights were reused.
+Treat this single cold run as a scenario. A daily benchmark must check
+the amortized cost. HICAR pin 0294a983 applies to all native-grid jobs.
+
+### Strong-wind test
+
+Hour 986 ends at 02 UTC on 11 February 2020. It maximized mean REA-L
+station speed over the 48 Swiss sites in 2020. This selects for a strong
+forcing case, including potential REA-L overprediction. Job 6033249 at
+166ea2d retrieved predictors. The posterior used 501 reporting sites and
+matched the archived point means to within 9.2 × 10⁻⁷ m/s. Job 6033250 at
+f1ea93f produced the two checked NetCDFs in 175 s, with identical U/V/W,
+terrain, geometry and analytic density. The hybrid file passed restart
+and had a maximum residual of 1.95 × 10⁻¹³ kg m⁻² s⁻¹ or less. The control
+omits station input. The scores at d7a13fc include all 48 sites.
+
+| February speed MAE in m/s | All 48 | Low 13 | High 12 | Observed above 8 m/s (23) |
+|---|---:|---:|---:|---:|
+| REA-L | 4.950 | 4.954 | 6.910 | 4.043 |
+| HICAR | 5.503 | 3.368 | 10.493 | 6.137 |
+| MLWind at station | 2.689 | 2.817 | 3.654 | 3.663 |
+| MLWind native cell | 3.032 | 2.882 | 4.925 | 4.409 |
+| Cheap point blend | 2.518 | 2.413 | 3.169 | 2.775 |
+| Native diagnostic | 6.892 | 3.787 | 15.421 | 6.346 |
+| 75% native GP + 25% diagnostic | 2.763 | 2.245 | 4.151 | 2.926 |
+| Native projected hybrid | 2.802 | 2.215 | 4.314 | 3.092 |
+
+At the 12 high sites, the diagnostic averaged 26.57 m/s and exceeded
+observations at every site. Observations averaged 11.15 m/s and the hybrid
+12.30 m/s. At all 48 sites the hybrid bias was +0.071 m/s. Among the 23
+observations above 8 m/s it was −2.209 m/s. For that threshold the hybrid
+had 17 hits, 6 misses and 7 false alarms (CSI 0.567), versus 18 hits,
+5 misses and 4 false alarms (CSI 0.667) for the cheap point blend.
+Surface drag and ridge exposure are hypotheses for further testing.
+The residual checks do not constrain the amplitude of the surface wind.
+
+### Summer and matched-grid controls
+
+Hour 4718 ends at 14 UTC on 15 July 2020. This is a summer afternoon
+development case with no observed exceedance of 8 m/s. Job 6033254 at
+166ea2d supplied the predictors. With 510 active context sites the GP
+matched archived station predictions to within 1.8 × 10⁻⁷ m/s. Job 6033265
+at f1ea93f produced the checked pair in 169 s. The hybrid passed restart
+with residual 7.19 × 10⁻¹⁴ kg m⁻² s⁻¹ or less. Its MAE was 1.006 m/s at
+low sites and 1.305 at high sites, versus 1.158 and 1.409 for the cheap
+point blend. The overall MAE difference of −0.086 had a spatial interval
+of −0.162 to +0.016 m/s.
+
+For all three cases support_check.py at 7f3fc5f compared the station and
+gridded versions of both predictors. The point blend uses predictors at
+the station. The grid blend uses native GP and its corresponding 1 km
+parent speed, each sampled once at the chosen 250 m cell. Each blend
+assigns 75% to MLWind. Values are MAE in m/s at the same 48 stations.
+
+| 2020 ending UTC | Point blend | Grid blend | Projected hybrid | Hybrid minus grid blend, 95% spatial interval |
+|---|---:|---:|---:|---:|
+| Jan 14, 01 | 1.226 | 1.275 | 1.190 | −0.085 [−0.168, −0.011] |
+| Feb 11, 02 | 2.518 | 2.730 | 2.802 | +0.072 [−0.238, +0.339] |
+| Jul 15, 14 | 1.108 | 1.108 | 1.022 | −0.086 [−0.168, −0.003] |
+
+The February gap relative to the point blend is +0.284 m/s with interval
++0.044 to +0.529. Most of that gap disappears when both methods operate
+on the grid. The independent diagnostic and hybrid comparisons in July
+gave 1.307 and 1.022 m/s, versus 1.173 HICAR, 1.449 REA-L, 1.062 station
+GP and 1.069 native GP. A 75% native GP and 25% diagnostic scalar blend
+gave 1.060. Keep point and map evaluations separate. The three selected
+hours provide no independent annual or directional assessment.

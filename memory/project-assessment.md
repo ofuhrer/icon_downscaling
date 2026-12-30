@@ -54,29 +54,30 @@ See `case_studies/swiss_200m/validation/swiss_200m_linard_11node_20261128.json`.
 ## Hybrid 250 m diagnostic wind analysis
 
 The 2005–2024 objective is 175,320 hourly 10 m speeds and vectors across
-Switzerland within 5,000 GPU node-hours, with CPU and storage counted
-separately. At 35c6032 one national hour on 14 January 2020 passed publication
-and restart in 540 s on a CPU node using delivered MLWind. The direct U/V/W
-reader at d4fff21 changed mean absolute speed by 0.00225 m/s. Shared endpoints
-and analysis alone extrapolate to about 1,978 CPU node-hours. Time a full day
-including inference, validation and output. Exclude the HICAR wind_only mode
-which froze horizontal winds under changing forcing.
+Switzerland within 5,000 GPU node-hours, with CPU and storage separate.
+Use the native 1,480 × 1,060 LV95 predictor grid, analytic density and
+24-level incremental projection. The original two nearest-cell lookups
+changed 22 of 48 samples. Native sampling at ee52908 improved January
+MAE from 1.329 to 1.190 m/s. A national two-hour block at f1ea93f using
+delivered MLWind crossed midnight and passed audit and restart in 153 s
+on one CPU node. Three raw surface fields require 3.30 TB. The daily cost
+and historical inference path still need measurement.
 
-At 62e5a88 a separate 48-site withheld comparison gave 1.329 m/s MAE for the
-incremental hybrid, 1.296 diagnostic, 1.294 HICAR, 1.317 MLWind and 1.226
-for the cheap point blend in that hour. Two successive nearest-cell selections
-changed 22 source cells and severely underestimated wind at CHA. Use one grid
-before scaling. Reject the compensating return flow after a 15.50 m/s local
-change in vertical velocity. In 18 May 2022 development hours at WFJ the
-incremental hybrid gave 0.975 m/s versus 1.117 diagnostic and 0.931 cheap
-blend, without a clear direction advantage.
+The three 2020 development hours gave hybrid MAE of 1.190, 2.802 and
+1.022 m/s versus 1.275, 2.730 and 1.108 for the cheap gridded blend at
+7f3fc5f. In the February storm, diagnostic winds at 12 high sites averaged
+26.57 m/s versus 11.15 observed. Hybrid bias was −2.21 m/s at the 23
+sites exceeding 8 m/s. Test background surface drag and height before
+tuning GP weights. Do not use the compensated return flow (15.50 m/s
+peak change in vertical wind) or HICAR wind_only (frozen horizontal winds).
+The 18-hour WFJ comparison gave no clear direction advantage.
 
 The first two hours of 2005 ran with reconstructed predictors and 20–21
-stations. The final 2024 interval used operational MLWind. Both small-domain
+stations. The last 2024 interval used delivered MLWind. Both small-domain
 samples passed restart and interval checks. The missing first lag changed
 local speeds by up to 0.389 m/s under two replacements. Thinning the 2020
-network from 685 to 25 context sites shifted five predicted annual means by
-more than 0.2 m/s. Require a consistent historical network policy and
+network from 685 to 25 context sites shifted five predicted annual means
+by more than 0.2 m/s. Require a consistent historical network policy and
 independent skill tests before production. See the
 [methods and evidence](../hybrid_wind/qualification.md).
 
