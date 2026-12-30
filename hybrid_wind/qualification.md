@@ -1,20 +1,26 @@
 # Qualification of the Swiss 250 m wind analysis
 
-**Development decision.** Retain the [native Swiss grid](#native-swiss-grid)
-with the 24-level solver and incremental reconstruction as the research
-control. On [four independent days](#four-independent-days), the
-hybrid reduced hourly speed MAE from 1.240 to 1.195 m/s and vector
-error from 2.038 to 1.845 m/s against the matched gridded blend.
-It detected only 18 of 186 strong winds. Much of the vector gain
-came from magnitude. High-site interval coverage was 62.4%.
+**Keep the 24-level solver fixed for independent 2019 evaluation.**
+[All 240 months](#extending-the-inventory) have catalogue entries
+for the inputs to 175,320 hourly analyses. The [station calendar](#historical-pilot)
+also passed the 20-year scheduling check. The archive still needs
+daily decoding and validation. Production remains unqualified.
 
-The [updated cost estimate](#restart-and-verification-across-midnight) is
-within the GPU budget on a CPU-only path. The [annual station
+On [four quarterly days](#four-independent-days), the hybrid reduced
+hourly speed MAE from 1.240 to 1.195 m/s and vector error from 2.038
+to 1.845 m/s against the matched gridded blend. The hybrid detected
+18 of 186 winds above 8 m/s. [Stage comparisons](#which-step-removes-strong-winds)
+show that most lost hits disappear during statistical correction,
+which also removes many false alarms. Even the strongest of 25
+nearby grid cells missed 136 of 186 events.
+
+The [five January days](#five-consecutive-days-in-january) also favour
+the hybrid over the gridded blend, with lower speed MAE for point
+MLWind. The two samples share 1 January. The [annual station
 controls](#independent-2019-point-benchmarks) show that short samples
-can reverse the ranking of site means. [Annual vector controls](#annual-vector-controls-at-19-withheld-swissmetnet-sites)
-also show higher mean error in light winds when rescaling REA-L
-vectors with the dated point blend. Keep the solver fixed for
-the full 2019 comparison. Production remains unqualified.
+can reverse the ranking of site means. Complete the full 2019
+comparison before interpreting annual skill. The [resource
+estimates](#national-compute-and-storage) use CPU allocations only.
 
 ## Surface skill and mass closure
 
@@ -1938,11 +1944,34 @@ with 3.395 and 3.412 TB of listed requests, respectively. The
 2020 inventory covered 8,784 hours with 2,410,456 distinct keys
 and 3.412 TB including repeats. The 2021 inventory covered
 8,760 hours with 2,403,871 distinct keys and 3.408 TB.
-At d4cd13d, job 6033961 reproduced the 2008
-report byte for byte. The full check 6033964 depends on successful
-completion of the array and uses 6033729 and 6033737–6033747 for
-2019. Require a complete, checksum-verified totals.json in the
-private inventory folder before claiming archive coverage.
+The 2022 and 2023 inventories each covered 8,760 hours and
+2,403,871 distinct keys, with 3.409 and 3.401 TB respectively.
+The 2024 inventory covered 8,784 hours, 2,410,456 distinct keys
+and 3.407 TB.
+
+At d4cd13d, job 6033961 reproduced the 2008 report byte for byte.
+All 226 monthly tasks of 6033796 completed. Including the opening,
+closing and 2019 controls, job 6033964 verified 240 sealed inventories
+in 36 seconds. A separate local reconciliation at c077c22 from the
+240 original monthly reports reproduced the full totals.json
+byte for byte. SHA-256 was
+`f563427933ea1a7058c6470573c5f7999d59c4ad87cb131d192e57d705810a0a`.
+
+| 2005–2024 REA-L-CH1 inventory | Count |
+|---|---:|
+| Complete calendar days | 7,305 |
+| Hourly intervals | 175,320 |
+| Listed entries, including overlapping requests | 49,238,373 |
+| Distinct keys under the frozen request rules | 48,103,759 |
+| Listed bytes, including repeats | 68,109,824,201,019 |
+
+All seven request families were present for every required date.
+The horizontal and vertical wind requests account for 39.54 and
+18.48 TB respectively. These are encoded catalogue sizes. Actual
+production reads include daily overlaps and retries. No numerical
+claim follows from a catalogue hit. Retain the daily extraction,
+finite-value, physical-range and overlap checks, including the
+single reviewed July exception.
 
 ## Seasonal pilot design
 
@@ -2526,3 +2555,238 @@ nodes and zero GPUs. It excludes station verification, uncertainty
 fields, setup, exceptions and failed attempts. It does not measure
 sustained throughput, queuing, energy or charges. The earlier
 exclusive scenario remains a separate reference.
+
+### Can sampling a nearby cell recover the strong winds?
+
+Jobs 6034369 and 6034378 at e42027a sampled the closed 27e992e
+products (HICAR 0294a983). The 094543d evaluation reproduced every
+original centre speed and component exactly. Compare nearest,
+bilinear and minimum absolute 2 km TPI mismatch in the 3 × 3
+neighbourhood with distance breaking ties. The terrain rule moved
+26 of 48 samples, up to 477 m from the station. All three rules are
+independent of observed winds.
+
+The 5 × 5 neighbourhood spans 1 km between outer cell centres.
+For observed speeds above 8 m/s at high sites (TPI >50 m), count
+hours when all 25 speeds were ≤8 and when all 25 fell below the
+observation. The last column counts sites whose observed time mean
+fell outside the range of the 25 individual cell means using the
+same reporting hours. These short-window means cannot establish
+annual bias. Speed MAE is in m/s with equal weight per site.
+
+| Window | Nearest | Bilinear | Terrain | All ≤8 at high sites | All below observation at high sites | Mean outside range, all sites |
+|---|---:|---:|---:|---:|---:|---:|
+| 11 February 2020 | 2.527 | 2.551 | 2.591 | 2/143 | 73/143 | 25/48 |
+| 15 July 2020 | 0.887 | 0.902 | 0.891 | 3/3 | 3/3 | 35/48 |
+| First day of each quarter, 2019 | 1.195 | 1.211 | 1.169 | 121/169 | 161/169 | 31/48 |
+| 1–4 January 2019 | 1.691 | 1.683 | 1.660 | 162/275 | 243/275 | 28/46 |
+
+With terrain matching, mean vector errors increased from 3.048 to
+3.118 and 1.442 to 1.455 m/s on the two development days. They
+decreased from 1.845 to 1.794 and 2.203 to 2.128 m/s on the two
+2019 samples. Across all terrain, even choosing the maximum every
+hour would miss 136/186 quarterly and 221/392 January events.
+This rules out a small horizontal displacement alone for those
+misses. It leaves unresolved exposure, height and wind amplitude
+as possible explanations. Keep nearest sampling primary. Do not
+pool the two 2019 windows since both include 1 January.
+
+### Independent month boundary and next seasonal sample
+
+Job 6034231 at cd2d15c checked 2 January against both neighbours.
+The same driver ran 31 March 2019 in reverse order relative to
+1 April. Weather 6034232, shared solve 6034317 and publication
+6034318 used the original solver and HICAR pins. The shared wind
+at 00 UTC matched across the join. The adjacent hourly mean fields
+differed by 0.180 m/s in mean absolute speed. Reconciliation
+6034407 at d4cd13d found 313 distinct hours and 11 complete days
+matching the planned station inputs. Job 6034406 at dcc546d
+verified all 31,104 sampled grid values and four joins over nine
+2019 days. Selection SHA-256 was
+`416cb8a43917b8c87fdd8614b013fbb875f5517c68d54be0aad4c9cbdf40f1e2`.
+
+The 4801bff reader matched both monthly packages, observations and
+annual controls for all 48 hours. Across 2,176 pairs at 47 reporting
+sites the hybrid, gridded blend and point MLWind speed MAEs were
+1.003, 1.060 and 1.094 m/s. They detected 7, 2 and 9 of 46 strong
+winds with 1, 0 and 0 false alarms. At 912 paired vectors, hybrid
+mean vector error was 1.546 vs 1.697 m/s for the blend. Direction
+MAE at ≥1 m/s was 34.81° vs 36.43°. Hybrid 90% interval coverage
+was 82.9%. This comparison shares 1 April with the quarterly sample.
+
+Before examining the remaining second days, extend the frozen
+quarterly sample to the first 48 hours of each calendar quarter in
+2019. Reuse 2 January and add 2 April, 2 July and 2 October. Check
+the original four days exactly before pooling the eight. Report
+the added days separately and avoid double counting overlapping
+windows. Retain the original controls, metrics and nearest cell.
+
+At 4169271 the seasonal reader reproduced all model predictions,
+observed hourly speeds and speed and interval tables exactly.
+Daily and monthly conversion of the ten-minute winds differed
+by up to 3.56 × 10⁻¹⁵ m/s in the measured vector components.
+Use the existing annual 1e−12 m/s absolute tolerance only for this
+cross-reader check. The largest numeric change in the vector table
+was 7.11 × 10⁻¹⁵. At 3c5447f all 28 fields and three tables of the
+March–April comparison remained identical, and the incomplete
+year failed the manifest check as intended.
+
+### Which step removes strong winds?
+
+At 4801bff reconstruct 10 m velocities at the nearest 48 cells
+from the original 27e992e remapping weights, the two lowest mass
+levels and both endpoints. Use the original 75% GP speed update,
+calm damping, 100 m vertical decay and 10 m interpolation. Rotate
+each endpoint separately and average components and speed separately.
+The background is remapped model-level wind. It differs from the
+surface REA-L predictor used in the inexpensive blend. The first
+two stages have no mass-balance constraint. The final stage reads
+the original projected product including velocity reconstruction.
+
+Trial 6034395 reproduced the complete remapping to 3.56 × 10⁻¹⁵ m/s
+or better at both endpoints of 11 February 2020 ending 02 UTC.
+Job 6034400 reproduced that hour exactly in the two development
+days. Job 6034405 read seven distinct days in 2019. Every original
+GP speed, final speed and both components matched the paired samples
+exactly. The rows give remapped → GP-adjusted → final, in m/s for
+errors and means. Strong cases use the same observed >8 m/s hours
+at each step. Hits and false alarms count station-hours.
+
+| Sample | Equal-site speed MAE | Mean vector error | Hits | False alarms | Strong mean observed | Strong mean predicted |
+|---|---|---|---|---|---:|---|
+| 11 February | 5.833 → 2.558 → 2.527 | 4.373 → 3.114 → 3.048 | 241 → 198 → 189 | 398 → 145 → 129 | 12.047 | 16.347 → 9.609 → 9.153 |
+| 15 July | 1.026 → 0.921 → 0.887 | 1.444 → 1.480 → 1.442 | 0 → 0 → 0 | 0 → 0 → 0 | 8.733 | 6.182 → 5.282 → 5.378 |
+| Quarterly 2019 | 1.514 → 1.209 → 1.195 | 1.807 → 1.870 → 1.845 | 91 → 28 → 18 | 186 → 23 → 18 | 9.958 | 7.959 → 5.439 → 5.335 |
+| 1–4 January | 2.867 → 1.687 → 1.691 | 2.390 → 2.235 → 2.203 | 305 → 88 → 79 | 730 → 185 → 143 | 10.768 | 11.660 → 6.409 → 6.158 |
+
+Of 186 quarterly events, the remapped wind already missed 95.
+The station update lost another 63 hits and removed 163 false
+alarms. The final step lost 10 more hits and removed five false
+alarms. At high sites detections fell from 86 to 28 to 18 of 169.
+In the January sample the station update removed 217 hits and 545
+false alarms. The final step lost 15 hits and added six, while
+removing 43 false alarms and adding one. Direction MAE at ≥1 m/s
+fell in this step from 44.49° to 43.95° on quarterly dates and
+35.85° to 34.98° in January. The two samples share 1 January.
+These are transitions along a single calculation. A different
+update would also change the subsequent projection.
+
+### Can a weaker statistical correction retain extremes?
+
+At 3c5447f screen the two 2020 days before projection. Scaling
+the existing increment by a fraction between 0 and 1 divided by
+0.75 exactly reproduces a direct update at that fraction, up to
+roundoff. Both endpoint changes are parallel to the incoming wind
+and neither reverses it. As a fourth experiment, for a background
+B above the GP speed G only, reduce the fraction from 0.75 by
+0.25 times (R − G)/(B − G) clipped to [0,1], where R is the surface
+REA-L speed. This eases a downward correction only where the
+surface wind supports a higher speed. Use the same factor at both
+endpoints. Report errors in m/s. Strong MAE pools the 286 storm
+hours above 8 m/s across reporting stations.
+
+| Fraction | February MAE | Strong MAE | February vector error | Hits | False alarms | CSI | July MAE |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 0.75 | 2.558 | 3.154 | 3.114 | 198 | 145 | 0.459 | 0.921 |
+| 0.50 | 3.350 | 3.128 | 3.260 | 219 | 273 | 0.392 | 0.920 |
+| 1.00 | 2.498 | 4.826 | 3.340 | 112 | 38 | 0.346 | 0.960 |
+| With surface support | 3.002 | 2.790 | 3.172 | 219 | 259 | 0.402 | 0.948 |
+
+Surface support recovered 21 detections and added 114 false alarms.
+It worsened overall speed and vector errors on both days. None of
+the four adjustments detected any of the three July events. Retain
+0.75 for the frozen evaluation. These alternatives were screened
+only before projection, with no new national solves or 2019 tuning.
+
+### Five consecutive days in January
+
+For 5 January 2019 the e3dfd87 driver used 6034205, 6034206 and
+6034207 with the same numerical sources as 4 January. The three
+stages took 626 s on four CPUs, 889 s on an exclusive node and
+155 s on four CPUs. Adjacent predictor and wind hashes agreed.
+Mean absolute speed change at midnight was 0.255 m/s. Maximum
+residual was 1.398 × 10⁻¹³ kg m⁻² s⁻¹ or less.
+
+At d4cd13d reconciliation 6034462 found 337 distinct hours,
+12 eligible days, two days with earlier station packages and the
+partial last hour. At dcc546d job 6034461 verified 34,560 grid
+values across ten independent 2019 days, with five midnight joins.
+Selection SHA-256 was
+`9f084e9d7c291f085391dbc92882ecebc2880951851154e2edee44d99b1e8fd2`.
+At c077c22 the first 96 hours of the new 120-hour comparison
+reproduced all 28 arrays of the 1–4 January benchmark exactly.
+
+The 5,289 matched reports come from 46 sites. Speed MAE gives
+each site equal weight. There were 473 observations over 8 m/s.
+The vector comparison uses 2,280 paired hours and direction uses
+1,722 with observed speed ≥1 m/s. Wind errors are in m/s.
+
+| Method | Speed MAE | High | Valley | Hits | False alarms | Vector error | Direction MAE |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Point MLWind | 1.587 | 2.754 | 1.617 | 63 | 108 | — | — |
+| Gridded blend | 1.670 | 3.005 | 1.630 | 69 | 141 | 2.435 | 36.31° |
+| Hybrid | 1.647 | 3.011 | 1.609 | 103 | 152 | 2.205 | 35.00° |
+
+Without CHA the hybrid gain over the blend falls from 0.023 to
+0.014 m/s. On 5 January alone it scored 1.484 vs 1.547 for the
+blend and 1.513 for MLWind. Across all five days the experimental
+90% interval covered 80.7% overall and 54.7% at high sites. The
+hybrid detected only 6/99 valley events with 52 false alarms.
+Keep the intervals experimental. Do not count overlapping samples
+twice or infer annual performance from these five days.
+
+### National compute and storage
+
+The 14 full grid files in 6034462 total 5,811,658,583 bytes, or
+3.03 TB extrapolated to 7,305 days. Allow about 16 GB of scratch per
+active day including intermediate files. Scratch would exceed 100 TB
+if retained for the entire archive. Confirm successful publication,
+restart and retention checks before any cleanup.
+
+Fourteen weather and GP allocations averaged 436.71 s on four CPUs.
+The 13 exclusive solves averaged 895.15 s per day. The 3 January
+and 31 March shared solves took 1,194 and 1,082 s on eight CPUs.
+With the standalone nine-day publication estimate of 28.3 s on
+two CPUs the two scenarios are approximately 1,816 exclusive CPU
+node-hours plus 3,660 shared CPU-hours, or 22,130 shared CPU-hours
+alone. Both use zero GPUs. These extrapolations omit verification
+extracts, uncertainty, exceptional retries, setup and queue time.
+The standalone publication estimate omits the integrated driver's
+additional checks. Treat shared throughput as provisional.
+
+### Integrated historical cost
+
+The first calendar day at 297e0a6 used the 27e992e solver and
+0294a983 HICAR pin. Jobs 6034304, 6034339 and 6034340 ran the
+three stages on shared CPUs. Solver peak batch RSS was 13.47 GiB
+within a 24 GiB request. The last stage includes input checks,
+publication, repeat publication, readback and predictor receipt.
+The historical mode omits verification station extraction. The
+24-hour grid occupied 417,413,370 bytes.
+
+| Stage | Allocated CPUs | Opening day elapsed (s) | Planning sample | Mean elapsed (s) | 20-year CPU-hours |
+|---|---:|---:|---|---:|---:|
+| Input and GP | 4 | 342 | 14 complete pilot days | 436.71 | 3,545 |
+| National solution | 8 | 1,259 | 3 January, 31 March 2019 and 1 January 2005 | 1,178.33 | 19,128 |
+| Historical publication and checks | 4 | 64 | Opening day only | 64 | 519 |
+
+The opening day alone used 3.249 allocated CPU-hours, equivalent
+to about 23,733 CPU-hours for 7,305 days at that rate. Using the
+stage averages above gives **23,192 shared CPU-hours and zero GPU
+node-hours**. Scaling the fastest and slowest shared solves with
+the other two rates fixed gives 21,629–24,502 CPU-hours. This range
+shows sensitivity to solver timing only. It is not a confidence
+interval. These figures exclude queue time, one-time preparation,
+independent verification, uncertainty fields and failure recovery.
+The historical publication rate rests on one day. Recheck it on
+a consecutive window before committing resources.
+
+Job 6034348 verified both predictor boundaries and all 14 NetCDF
+variables against the original 6033457 result. Maximum absolute
+flux residual was 7.95 × 10⁻¹⁴ kg m⁻² s⁻¹ or less. Reconciliation
+found exactly one compatible complete day in the separate historical
+destination. At c077c22 job 6034443 rechecked the grid, calendar,
+receipt bindings and directory contents in 21 s on two CPUs. It
+identified 2 January 2005 at 00 UTC as the first gap. No adjacent
+pair exists yet in this destination. The station verification
+archive and its incompatible pilot days remain separate.

@@ -894,6 +894,22 @@ receipt and the predictor hashes. Repeat the archive reconciliation
 against days.jsonl. Never add the earlier, incompatible pilots to
 this destination.
 
+At c077c22 or later run this additional check on a closed historical
+pilot between publications. Use the solver environment on pp-short.
+
+```sh
+python -m hybrid_wind.restart_check DURABLE_HYBRID_ROOT DAYS.jsonl
+```
+
+The reader checks the pinned calendar and runs the full grid audit
+once. It expects exactly five files per accepted day plus optional
+locks. It verifies both predictor receipts at every adjacent pair
+and reports the earliest missing start without submitting work.
+If a transfer or partial publication remains, inspect the original
+jobs and recover with the original inputs. The window generator
+checks all five destination paths before issuing fresh weather or
+solve commands. The finish mode can reuse an identical closed grid.
+
 For an existing verified grid without a predictor receipt, use
 `python3 -m hybrid_wind.edges ARCHIVE CYCLE_DIR YYYY-MM-DDT00`
 on a validated CPU allocation with the original closed cycle.
@@ -937,6 +953,19 @@ Only a complete year generates annual.csv for the second command.
 ```sh
 python3 -m hybrid_wind.year_samples verify ROOT selection.json SAMPLES
 python3 -m hybrid_wind.annual ROOT ROOT/hybrid/quality-reserved-747e56d/plan-2019.npz annual.csv
+```
+
+To verify the seasonal pilot at 4169271 or later, use separate
+folders for each of the following selections. Use first as a
+control before examining second or both. The first and combined
+checks require the original quarter-a7e3f15/quarter.npz. They
+check all model values and measured speeds exactly and use the
+annual reader's 1e−12 m/s tolerance for rotated observations.
+
+```sh
+python3 -m hybrid_wind.year_samples quarter ROOT selection.json SAMPLES first
+python3 -m hybrid_wind.year_samples quarter ROOT selection.json SAMPLES second
+python3 -m hybrid_wind.year_samples quarter ROOT selection.json SAMPLES both
 ```
 
 ### Ten-minute turning control on development days
@@ -998,3 +1027,71 @@ to point controls. In bias.csv, positive means overprediction. Group
 position index. The complete flag applies the monthly threshold to
 the intersection of the two years. Never use the target station's
 residuals from this check as predictors for held-out verification.
+
+### Is the wind maximum displaced relative to the mast?
+
+Use the validated private archive as input on a CPU allocation. At
+e42027a use one private working directory per extraction. Export the
+pushed snapshot on PYTHONPATH. Supply distinct UTC day starts in
+chronological order. The output has 25 cells per site and three fields
+per cell (speed, eastward and northward wind). It requires the intact
+retained 1 January 2019 coordinates and closed products.
+
+```sh
+python -m hybrid_wind.neighbourhood DURABLE_HYBRID_ROOT 2020-02-11 2020-07-15
+test -f sample.npz.ready
+sha256sum sample.npz > sample.partial.sha256
+sha256sum -c sample.partial.sha256 && mv sample.partial.sha256 sample.sha256
+```
+
+Test the two development days first. Then use 1–4 January and
+1 April, 1 July and 1 October 2019. Transfer the sealed sample and
+sources privately. At 094543d or later, use one local output folder
+per comparison. GRID points to withhold-97fcc84/grid.npz. PAIRED is
+the exact daily, consecutive or quarterly paired reference.
+
+```sh
+python3 -m hybrid_wind.neighbourhood_score GRID SAMPLE_FOLDER PAIRED
+```
+
+The reader verifies the cell coordinates, time and all three original
+nearest-cell series. In bounds.csv, unresolved counts observed speeds
+above 8 m/s when no cell exceeds 8. Too_weak counts the strong winds
+that exceed every cell's speed. The two mean columns compare the
+observed mean with the range of individual cell means over matched
+hours. These are model ranges, without probabilistic interpretation.
+
+### Where does the wind speed change?
+
+Use 4801bff with the original 27e992e scratch blocks and the same
+private archive. On pp-short use eight shared CPUs, 24 GiB, one BLAS
+thread, eight remap threads and one private folder per invocation.
+The trial compares the sparse station columns with a full national
+remap at both endpoints of the hour ending 02 UTC. Use the same
+sealing and transfer checks as for the neighbourhood extraction.
+
+```sh
+python -m hybrid_wind.stages "$SCRATCH/icon_hicar" "$DURABLE_HYBRID_ROOT" trial 6033543
+# In a fresh folder, after checking the trial
+python -m hybrid_wind.stages "$SCRATCH/icon_hicar" "$DURABLE_HYBRID_ROOT" days 6033543 6033544
+# In another folder after validating both development days
+python -m hybrid_wind.stages "$SCRATCH/icon_hicar" "$DURABLE_HYBRID_ROOT" days 6033681 6034069 6034086 6034203 6033789 6033879 6033791
+```
+
+For each paired reference run locally in a new folder.
+
+```sh
+python3 -m hybrid_wind.stage_score SAMPLE_FOLDER PAIRED
+```
+
+The reader checks the GP targets and all three final fields exactly.
+The first two stages reconstruct the remapped and adjusted winds
+before mass balancing. The last reads the published result. In
+steps.csv hit and false alarm transitions refer to the previous row
+in the same group. Strong-wind means use observed speeds above 8 m/s.
+
+For the pre-projection sensitivity screen at 3c5447f, from a fresh
+local folder run `python3 -m hybrid_wind.relaxation ROOT/hybrid`.
+The reader requires development trace 6034400 and the original
+paired references in febdaily-fe5b925 and juldaily-be8b520.
+It writes sensitivity.csv. None of the alternatives is projected.
