@@ -2259,3 +2259,20 @@ def test_hicar_comparison_keeps_cold_start_separate():
     ends[7] = ends[6]
     with pytest.raises(AssertionError):
         attach(d, h)
+
+
+def test_hicar_initial_record_is_never_an_hourly_average():
+    from hybrid_wind.dense import segment_rows, WIND_FIELDS
+
+    t = np.arange(-48, -35)
+    fields = {k: np.ma.masked_all((13, 2)) for k in WIND_FIELDS}
+    rows = segment_rows(t, -48, True, fields)
+    np.testing.assert_array_equal(t[rows], np.arange(-47, -35))
+    with pytest.raises(AssertionError):
+        segment_rows(t[1:], -48, True, fields)
+    with pytest.raises(AssertionError):
+        segment_rows(t, -48, False, fields)
+    fields[WIND_FIELDS[-1]][0, 0] = 0
+    with pytest.raises(ValueError, match="empty initial"):
+        segment_rows(t, -48, True, fields)
+    np.testing.assert_array_equal(segment_rows(t[1:], -48, False, fields), np.arange(12))

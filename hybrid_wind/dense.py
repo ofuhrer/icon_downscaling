@@ -26,6 +26,17 @@ def hicar_segments(start):
     return start.strftime("%Y-%m"), 4 + (start.day - 1) * 2, False
 
 
+WIND_FIELDS = ("wind_speed_10m_mean_1h", "u10m_mean_1h", "v10m_mean_1h")
+
+
+def segment_rows(t, first, cold, fields):
+    """Validate the initialization slot separately from the twelve ending hours."""
+    np.testing.assert_array_equal(t, np.arange(first if cold else first + 1, first + 13))
+    if cold and not all(np.ma.getmaskarray(fields[k][0]).all() for k in WIND_FIELDS):
+        raise ValueError("expected empty initial wind averages")
+    return np.arange(int(cold), len(t))
+
+
 def hicar_day(grid, ends, cols):
     from analysis.wind2020.extract import hfile, hours
 
@@ -45,12 +56,13 @@ def hicar_day(grid, ends, cols):
         record = archive["files"][path.name]
         sha = digest(info)
         t0 = start + timedelta(hours=12 * part)
+        cold = segment + part == 0
         if (
             meta["hicar_commit"] != os.environ["HICAR_COMMIT"]
             or meta["status"] != "complete"
             or meta["start"] != t0.isoformat()
             or meta["end"] != (t0 + timedelta(hours=12)).isoformat()
-            or meta["output_times"] != 12
+            or meta["output_times"] != 12 + int(cold)
             or archive["options"]["segment_report_sha256"] != sha
             or record["archive_sha256"] != digest(path)
             or record["archive_bytes"] != path.stat().st_size
@@ -61,15 +73,16 @@ def hicar_day(grid, ends, cols):
         with nc.Dataset(path) as f:
             t = hours(f["time"][:], f["time"].units)
             first = (t0 - datetime(2020, 1, 1)) // timedelta(hours=1)
-            np.testing.assert_array_equal(t, np.arange(first + 1, first + 13))
+            rows = segment_rows(t, first, cold, f)
             lat, lon = [np.asarray(f[k][:].squeeze()) for k in ("lat", "lon")]
             for k, v in [("lat", lat), ("lon", lon)]:
                 np.testing.assert_allclose(grid[k], v, atol=5e-5, rtol=0)
             angles = [v.ravel()[loc][None] for v in hicar_grid_rotation(lat, lon, dx_m=200)]
-            for h in range(12 * part, 12 * part + 12):
+            for h, row in enumerate(rows, start=12 * part):
                 target = (ends[h] - datetime(2020, 1, 1)) // timedelta(hours=1)
-                (row,) = np.flatnonzero(t == target)
-                for j, key in enumerate(["wind_speed_10m_mean_1h", "u10m_mean_1h", "v10m_mean_1h"]):
+                if t[row] != target:
+                    raise ValueError("wrong HICAR ending hour")
+                for j, key in enumerate(WIND_FIELDS):
                     v = f[key][row].squeeze()
                     if v.shape != lat.shape or np.ma.is_masked(v.ravel()[loc]):
                         raise ValueError("missing HICAR sample")
