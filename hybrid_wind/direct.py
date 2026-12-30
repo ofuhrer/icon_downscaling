@@ -30,7 +30,7 @@ from preprocessing.hicarprep.vertical import (
 DATE = datetime(2020, 1, 14)
 
 
-def extract(weights, start_time=DATE, intervals=1, *, pack=False):
+def extract(weights, start_time=DATE, intervals=1, *, pack=False, scoped=False):
     op = RBFWeights.read(weights)
     donors = np.unique(op.donor_index)
     with nc.Dataset(os.environ["ICON_EXTPAR"]) as f:
@@ -77,10 +77,17 @@ def extract(weights, start_time=DATE, intervals=1, *, pack=False):
             expected_uuid=uuid,
         )
         for spec in specs:
+            # In the explicit scoped mode only, quarantine out-of-range W
+            # columns for the exact target-support test before publication.
+            limit = spec
+            if scoped and spec.name == "W":
+                from dataclasses import replace
+
+                limit = replace(spec, minimum=-np.inf, maximum=np.inf)
             x = np.empty((spec.levels, len(donors)))
             for k in range(spec.levels):
                 x[k] = decode_values(
-                    inv[spec.name][spec.levels - k], spec, lat.size, range_support_indices=donors
+                    inv[spec.name][spec.levels - k], limit, lat.size, range_support_indices=donors
                 )[donors]
             if h is None:
                 if tag == "terrain":
@@ -102,12 +109,14 @@ def extract(weights, start_time=DATE, intervals=1, *, pack=False):
         if pack and tag.startswith("vertical"):
             if set(fields) != {"U", "V", "W"}:
                 raise ValueError("missing endpoint components")
-            save(
-                Path(valid.strftime("%Y%m%dT%H%M%S.npz")),
-                valid=valid.isoformat(),
-                **fields,
-                **provenance,
-            )
+            dest = Path(valid.strftime("%Y%m%dT%H%M%S.npz"))
+            values = dict(valid=valid.isoformat(), **fields, **provenance)
+            if scoped and np.any(np.abs(fields["W"]) > 100):
+                with dest.with_suffix(".quarantine").open("xb") as f:
+                    np.savez(f, **values)
+                print("quarantined", dest, flush=True)
+            else:
+                save(dest, **values)
             fields.clear()
         print(tag, len(donors), monotonic() - start, flush=True)
 
@@ -246,7 +255,15 @@ def compare(weights, reference, backend="numpy"):
 
 
 if __name__ == "__main__":
-    if sys.argv[1] == "block":
+    if sys.argv[1] == "scoped":
+        extract(
+            Path(sys.argv[2]),
+            datetime.fromisoformat(sys.argv[3]),
+            int(sys.argv[4]),
+            pack=True,
+            scoped=True,
+        )
+    elif sys.argv[1] == "block":
         extract(Path(sys.argv[2]), datetime.fromisoformat(sys.argv[3]), int(sys.argv[4]), pack=True)
     elif sys.argv[1] == "extract":
         extract(Path(sys.argv[2]))

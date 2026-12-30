@@ -1346,3 +1346,30 @@ def test_vector_decomposition_without_hicar(tmp_path, capsys):
         and "direction pooled -1.414" in text
         and "vs_hicar" not in text
     )
+
+
+def test_vertical_scope_rejects_influence_and_never_alters_input():
+    from hybrid_wind.vertical_support import check
+
+    z = np.arange(6.0)[:, None, None]
+    target = z[:3] + 0.5
+    raw = np.arange(6.0)[:, None]
+    raw[-1] = 105.0
+    copy = raw.copy()
+
+    def column(v):
+        return v[:, :, None]
+
+    summary = check(z, target, raw, column)
+    assert summary["count"] == 1 and summary["clearance_m"] == 1.5 and summary["levels"] == [1]
+    np.testing.assert_array_equal(raw, copy)
+    with pytest.raises(ValueError, match="stencil"):
+        check(z, z[:5], raw, column)
+    with pytest.raises(AssertionError):
+        check(z, target, raw, lambda v: column(v) + v[-1])
+    raw[0] = -111.0
+    with pytest.raises(ValueError, match="low level"):
+        check(z, target, raw, column)
+    raw[0] = np.nan
+    with pytest.raises(ValueError, match="invalid vertical"):
+        check(z, target, raw, column)

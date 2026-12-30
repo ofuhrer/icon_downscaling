@@ -18,6 +18,14 @@ s=$SCRATCH/icon_hicar
 work=$s/hybrid/block-$SLURM_JOB_ID
 mkdir "$work"
 cd "$work"
+if [[ ${SCOPED_FROZEN:-0} == 1 ]]; then
+    [[ ${HISTORY_JOB:?} =~ ^[0-9]+$ && ${WIND_WORKERS:-1} == 1 && $AREA == swiss ]]
+    prep_root=$REPO_ROOT
+    prep_commit=${COORDINATOR_COMMIT:?}
+    COORDINATOR_COMMIT=27e992e375b83fc085d659046c4973e984ca584c
+    REPO_ROOT=$s/hybrid-27e992e
+    [[ $(head -n1 "$s/data/cycle-$HISTORY_JOB/sources") == "$COORDINATOR_COMMIT" ]]
+fi
 printf '%s\n' "${COORDINATOR_COMMIT:?}" "${HICAR_COMMIT:?}" "${AREA:?}" > sources
 export PYTHONPATH=$REPO_ROOT OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 export ICON_EXTPAR=/oprusers/osm/opr.inn/data/ICON_INPUT/ICON-CH1-EPS/external_parameter_icon_grid_0001_R19B08_mch_tuned.nc
@@ -76,10 +84,17 @@ else
     "$py" -u -m hybrid_wind.operational domain.nc /store_new/mch/msclim/mlwind/1_deliverables/output-dataset "$BEGIN" "$INTERVALS" target.npz
 fi
 date -u
-uenv run --view=rea-l-ch1 fdb/5.21:v2 -- python -u -m hybrid_wind.direct block weights.nc "$BEGIN" "$INTERVALS"
+if [[ ${SCOPED_FROZEN:-0} == 1 ]]; then
+    PYTHONPATH=$prep_root uenv run --view=rea-l-ch1 fdb/5.21:v2 -- python -u -m hybrid_wind.direct scoped weights.nc "$BEGIN" "$INTERVALS"
+    "$py" -u "$prep_root/hybrid_wind/vertical_support.py" "$BEGIN" "$INTERVALS" "$prep_commit" "$COORDINATOR_COMMIT"
+else
+    uenv run --view=rea-l-ch1 fdb/5.21:v2 -- python -u -m hybrid_wind.direct block weights.nc "$BEGIN" "$INTERVALS"
+fi
 date -u
+worker_args=()
+if [[ $workers != 1 ]]; then worker_args=(--workers "$workers"); fi
 for pass in write verify; do
-    "$py" -u -m hybrid_wind.produce . result "$BEGIN" "$INTERVALS" --direct --target target.npz --commit "$COORDINATOR_COMMIT" --hicar "$HICAR_COMMIT" --workers "$workers"
+    "$py" -u -m hybrid_wind.produce . result "$BEGIN" "$INTERVALS" --direct --target target.npz --commit "$COORDINATOR_COMMIT" --hicar "$HICAR_COMMIT" "${worker_args[@]}"
 done
 end=$(date -u -d "${BEGIN}:00Z + $INTERVALS hours" +%FT%T)
 "$py" -m hybrid_wind.audit result --start "$BEGIN" --stop "$end"
