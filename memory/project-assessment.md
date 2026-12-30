@@ -56,11 +56,11 @@ See `case_studies/swiss_200m/validation/swiss_200m_linard_11node_20261128.json`.
 The 2005–2024 objective is 175,320 hourly 10 m speeds and vectors across
 Switzerland within 5,000 GPU node-hours, with CPU and storage separate.
 Use the native 1,480 × 1,060 LV95 predictor grid, analytic density and
-24-level incremental projection. Ten serial national days at 27e992e
-averaged about 896 s per exclusive CPU node and 398 s on four CPUs
+24-level incremental projection. Eleven serial national days at 27e992e
+averaged about 895 s per exclusive CPU node and 402 s on four CPUs
 for weather and GP. Nine standalone publications averaged 28.3 s
-on two CPUs including retry. This gives about 1,818 exclusive CPU
-node-hours, 3,343 shared CPU-hours, zero GPU time and 3.03 TB for
+on two CPUs including retry. This gives about 1,817 exclusive CPU
+node-hours, 3,376 shared CPU-hours, zero GPU time and 3.03 TB for
 7,305 days. It excludes station checks, uncertainty fields and
 exceptional retries. Allow about 16 GB scratch per active day.
 
@@ -73,8 +73,8 @@ for 20 years. Keep this estimate separate from the shared costs above.
 The faster mode remains an engineering test.
 
 The private pilot under the durable root in
-`hybrid_wind/pilot_27e992e` passed reconciliation in 6034115 with 241
-distinct hours and eight complete days matching the station calendar.
+`hybrid_wind/pilot_27e992e` passed reconciliation in 6034201 with 265
+distinct hours and nine complete days matching the station calendar.
 The 2005 opening days use an earlier package. The last hour of 2024 is
 a partial day. Keep those three products out of the daily release.
 Additional one-hour tests on leap day 2008 and either side of midnight
@@ -168,6 +168,22 @@ the opening 48 hours, 82.3% on the February day and 88.9% on the July
 day. Storm coverage at high sites was 73.7%. Keep all intervals
 experimental.
 
+At 787ce63 a full storm-day width replay matched all GP cells.
+Packing added 39.6 MB and changed none of 1,145 interval inclusion
+decisions. At 1fbb78a conditioning widths on terrain improved
+high-site coverage from 72.8% to 80.0% on the matched 2020 point
+blend. At 1e01c99 storm hybrid coverage there fell from 73.7% to
+72.6%. Keep widths experimental and time them with shared inference.
+
+At 0e2a8e3 translating GP probabilities to the point blend lowered
+annual Brier scores for speeds above 8 m/s in 2019 and 2020, but
+increased mean absolute site-frequency error in both. In 2019
+high sites had 14.80% observed versus 9.25% expected and valleys
+2.27% versus 3.00%. At 646154e, 26 of 28 sites with ≥90% common
+monthly coverage kept the same sign of mean speed bias across
+years, 27 of 28 for event frequency. Check whether the gridded
+hybrid reduces these persistent errors. Do not fit to these sites.
+
 At 3f3200b opening the sides and varying map scale had little effect
 on the two Swiss development hours. In the storm, lowering the model
 top from 24 to 16 levels changed mean absolute speed by 0.090 m/s
@@ -197,7 +213,7 @@ masts. The historical 10 km buffer leaves 98 of 121 candidates,
 with 90–98 simultaneous reports in 2019. At 19851ae a separate
 10 km exclusion increased annual GP hourly MAE by 0.024 m/s in 2020.
 
-At 5dd2f10 the REA-L catalogue covered 2005–2013, including both
+At 5dd2f10 the REA-L catalogue covered 2005–2016, including three
 leap days. At e764794 the 2019 inventory also passed. Array 6033796
 continues the other months. Check the dependent archive summary
 6033964 at d4cd13d and the checksum in hybrid/inventory-6033964.
@@ -240,15 +256,21 @@ for six ten-minute REA-L winds cut blend error by 0.008 and 0.066
 m/s on the February and July development days. The hybrid remained
 ahead on both, HICAR led in July. Keep the frozen comparison.
 
-The 1–2 January 2019 join matched the MLWind and station REA-L
-replays and 912 measured vectors. The e3dfd87 driver checks both
-shifted predictors from archived receipts without prior scratch.
-Use the private holdout_27e992e extracts, which match the grid
-exactly. Check
-the 3 January f20e2ae sequence 6034085/6034086/6034088 and
-e3dfd87 check 6034119 before the next bounded test. The 365-day
-grid comparison remains open. Prioritize independent annual skill,
-exposed-site extremes and uncertainty before release.
+The 1–3 January 2019 join agreed exactly with both annual point
+controls (MLWind and REA-L) and 1,368 measured vectors. The
+e3dfd87 driver checked both midnight joins in 6034119. Of 3,133
+speed pairs the hybrid MAE was 1.712 vs 1.726 for the gridded
+blend and 1.645 m/s for MLWind. Hybrid mean vector error was
+2.217 vs 2.431 m/s for the blend. It detected 60 of 295 strong
+winds with 125 false alarms. Keep this overlap with 1 January
+separate from the frozen quarterly sample.
+
+For the e3dfd87 four-day extension check 6034202–6034213 in
+order. Each UTC start from 4 through 7 January has weather,
+solver and finish stages with success dependencies. Validate
+the private holdout_27e992e samples and reconcile the archive
+before any extension. The 365-day grid comparison remains open.
+Prioritize annual skill, exposed-site extremes and uncertainty.
 See the [methods and evidence](../hybrid_wind/qualification.md).
 
 ## 2020 Swiss wind campaign

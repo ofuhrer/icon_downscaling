@@ -1928,9 +1928,11 @@ of a preceding hour removes 12 ten-minute component requests,
 leaving 2,403,859 distinct keys. In 2006 and 2007 there were
 2,403,871 per year. The leap year 2008 passed with 8,784 hours,
 2,410,456 keys and 3.415 TB. The 2009 check found the same counts
-as 2006 and 3.412 TB. Monthly checks through 2013 passed with
+as 2006 and 3.412 TB. Monthly checks through 2016 passed with
 the same key counts for ordinary and leap years. The 2010–2013
 listed volumes were 3.411, 3.416, 3.398 and 3.393 TB respectively.
+The 2014–2016 volumes were 3.403, 3.395 and 3.401 TB. All 8,784
+hours in 2016 were covered, with 2,410,456 distinct keys.
 At d4cd13d, job 6033961 reproduced the 2008
 report byte for byte. The full check 6033964 depends on successful
 completion of the array and uses 6033729 and 6033737–6033747 for
@@ -2276,25 +2278,137 @@ five receipts. The two adjacent receipts agreed without using the
 previous day's scratch. Jobs 6034102 and 6034108 repeated the
 preflight and completed-block checks. The raw shared wind hash
 agreed and mean absolute national speed change across midnight was
-0.337 m/s in both implementations. The 3 January trial uses the
-earlier f20e2ae driver (6034085, 6034086, 6034088) with a separate
-e3dfd87 join and receipt check 6034119. Require terminal success
-before extending this sequence.
+0.337 m/s in both implementations. The 3 January trial used the
+f20e2ae driver with 27e992e and HICAR 0294a983. Jobs 6034085,
+6034086 and 6034088 took 442 s, 888 s and 111 s. There were
+118–119 simultaneous reports and the maximum flux residual was
+1.316 × 10⁻¹³ kg m⁻² s⁻¹ or less. Readback matched all 3,456
+station values. The e3dfd87 check 6034119 verified both midnight
+joins. National speed changed by 0.255 m/s on average in absolute
+value across the second midnight.
 
-At e60eec8, 1–2 January joined exactly to the annual point replay
-and measured vectors. These two days overlap the original quarterly
-sample. Keep their results separate. On 2,084 speed pairs the
-equal-site hourly MAEs were 1.785 hybrid, 1.797 gridded blend
-and 1.695 MLWind. On 912 vectors the corresponding hybrid and
-gridded blend errors were 2.206 and 2.399 m/s. The hybrid detected
-26 of 187 winds above 8 m/s with 105 false alarms. Its nominal
-90% interval covered 79.5% of the speed pairs.
+At 646154e, assemble and join extracts 6033682, 6034071 and
+6034088 with the January vector archive 6033974_1. The 72 hours
+matched the annual MLWind and station REA-L replays exactly, as
+did the 1,368 measured vectors. Keep this window separate from
+the quarterly sample as both contain 1 January. At 46 reporting
+sites (3,133 speed pairs), equal-site hourly MAE was 1.712 m/s
+for the hybrid, 1.726 for the gridded blend and 1.645 for MLWind.
+Mean vector error was 2.217 m/s for the hybrid and 2.431 for
+the gridded blend. Direction MAE for the 1,088 observations at
+or above 1 m/s was 33.52° versus 35.05°. The hybrid detected 60
+of 295 winds above 8 m/s with 125 false alarms. Its nominal 90%
+interval covered 81.07% of the speed pairs.
 
-At d4cd13d job 6034115 reconciled 241 distinct pilot hours and
-eight calendar-compatible days. The two earlier station packages
-and final partial day remain outside the release. Ten complete
-days total 4,148,952,105 bytes, equivalent to 3.03 TB over 7,305
-days. Including 2 January gives approximately 1,818 exclusive CPU
-node-hours and 3,228 shared CPU-hours for weather and GP. Keep the
-nine-day baseline above for publication costs. The new finish stage
-includes additional checks and cannot be timed as publication alone.
+At d4cd13d job 6034201 reconciled 265 distinct pilot hours and
+nine calendar-compatible days. The two earlier station packages
+and final partial day remain outside the release. Eleven complete
+days total 4,563,889,413 bytes, equivalent to 3.03 TB over 7,305
+days. The solver averaged 895.3 s per exclusive CPU node, weather
+and GP 401.7 s on four shared CPUs. This implies 1,817 CPU
+node-hours plus 3,261 shared CPU-hours. Retain the nine-day
+115 CPU-hour publication estimate. The 3 January finish included
+station extraction and checks so cannot time publication alone.
+
+## Can we store and calibrate the uncertainty in speed?
+
+At 787ce63 with HICAR 0294a983, replay the GP and scale its half
+5th–95th percentile range by the higher 90th percentile of absolute
+normalized leave-one-out errors among simultaneous reporting stations.
+Centre the interval at the archived hybrid speed and clip its lower end
+at zero. Store half-widths in steps of 0.005 m/s on the 1,372,000
+supported cells per hour. Leave the outer buffer masked.
+
+On 11 February 2020 job 6034139 reproduced all 37,651,200 GP speed
+values exactly. Before packing, 2,136 widths at 89 locations agreed
+with the independent reader to 0.000003 m/s. A separate run of the
+hour ending 02 UTC (6034136) matched those widths and packed values
+exactly. The maximum packing error across the grid was 0.0025 m/s.
+No observation changed inclusion among 1,145 held-out pairs. Coverage
+was 82.27% overall and 73.67% at high sites for a nominal 90% range.
+Checks on 1 January 2005 ending 01 UTC (6034140, four sites) and
+15 July 2020 ending 14 UTC (6034141, 89 sites) also passed.
+
+The storm day took 452 s on four shared CPUs and 39,632,512 bytes.
+Repeating this separate replay for 7,305 days at the same rate would
+add 3,669 CPU-hours and 290 GB. This is a single-day extrapolation.
+The replay includes the full GP prediction. Measure incremental cost
+with shared inference before adding uncertainty to production.
+
+### Does conditioning on terrain help?
+
+At 1fbb78a we held the 2020 weather fixed and varied the reporting
+network over 8,760 hours excluding intervals starting on 29 February.
+The sparse experiment intersects dated reports with the 2005 mask.
+It represents 17–33 simultaneous reports versus 109–120 in the dated
+network. These are simulated network changes in 2020. The 48-hour
+pilot agreed with the annual replay. At each hour mix the empirical
+rank distributions of the local terrain class and all reporters, with
+weights equal to the local count and 20 respectively. The latter is
+an exploratory stabilization choice. Fall back to all reporters for
+fewer than two local values. Classes use 2 km TPI above 50 m, below
+−50 m and the intervening band.
+
+On 402,681 held-out point pairs, the dated 75/25 blend gave 85.20%
+coverage with pooled scaling and 85.62% with terrain scaling. High-site
+coverage rose from 72.80% to 79.95%. With sparse conditioning the
+changes were 87.16% to 87.96% and 76.19% to 80.29%. The paired
+equal-site 90% interval score changes were −0.314 [−0.598, −0.080]
+and −0.204 [−0.379, −0.064] m/s, respectively, with lower better.
+These are 95% block bootstrap intervals using 18 spatial tiles and
+circular seven-day blocks, 5,000 draws and seed 2020. Pooled scores
+with terrain scaling were 6.844 and 6.945. The unscaled symmetric
+control gave 6.825 and 6.862 with about 93% coverage.
+
+At 1e01c99, use the terrain class of the grid cell for scaling and
+the mast class for reporting. They differ at two of 48 sites. No
+target observations enter the scale estimate.
+
+| National hybrid sample | Pairs | Coverage, pooled → terrain | Interval score, pooled → terrain (m/s) |
+|---|---:|---:|---:|
+| 1–2 January 2005 | 192 | 93.23% → 94.27% | 5.373 → 5.480 |
+| 11 February 2020 | 1,145 | 82.27% → 81.48% | 16.447 → 16.164 |
+| 15 July 2020 | 1,123 | 88.87% → 89.23% | 4.410 → 4.369 |
+
+For high sites, storm coverage fell from 73.67% to 72.60% while
+July improved from 81.18% to 85.37%. Keep the widths experimental.
+
+## Do probabilities recover strong-wind frequency?
+
+At 0e2a8e3 compare a binary threshold on the modelled mean hourly
+speed with the GP probability of exceeding 8 m/s after translating
+the distribution by the candidate minus GP speed. For the annual
+2019 points, invert the two stored GP quantiles and verify that the
+reconstructed mean agrees within 1e−8 m/s. No observation is used to
+fit this translation. It does not describe uncertainty in direction.
+
+| Sample | Observed events | Binary positives | Sum of probabilities | Pooled Brier score, binary → probability | Site frequency MAE (percentage points) |
+|---|---:|---:|---:|---:|---:|
+| 2019 hybrid, four quarterly days | 186 | 36 | 136.8 | 0.04244 → 0.03397 | 4.30 → 4.98 |
+| 2020 hybrid, two development days | 289 | 318 | 354.0 | 0.10097 → 0.06932 | 8.84 → 9.49 |
+| 2019 point blend, 396,835 pairs | 19,053 | 7,738 | 18,189.7 | 0.04135 → 0.03240 | 3.26 → 3.91 |
+| 2020 point blend, 402,681 pairs | 15,464 | 5,662 | 15,755.0 | 0.03202 → 0.02572 | 2.68 → 3.39 |
+
+Of the 36 binary positives in the quarterly sample, 18 were hits.
+The translated distribution assigned only 71.4 expected events to
+high sites with 169 observed. At the annual 2019 points the high-site
+rate was 9.25% predicted versus 14.80% observed, and the valley rate
+3.00% versus 2.27%. Opposite errors partly cancel. Equal-site Brier
+score improved by 0.00901 [0.00445, 0.01416] in 2019. Absolute site
+frequency error increased by 0.64 [−0.02, 1.26] percentage points
+in 2019 and by 0.71 [0.16, 1.27] in 2020, with the same block design
+and seed equal to the year. Treat these probabilities as exploratory.
+
+At 646154e match by station ID, UTC interval start month, day and
+hour with valid data in both years. Of 48 withheld sites, 28 had
+≥90% common coverage **every month** (242,981 paired hours, six
+high, six valley and 16 intermediate sites). The point blend's mean
+bias kept its sign at 26 of 28. Pearson r across site biases was
+0.986, Spearman r 0.910. Subtracting each year's class means left
+r = 0.981, or 0.969 without CHA. The strong-wind probability bias
+kept its sign at 27 sites. Station REA-L and the GP also showed
+persistent mean bias (r = 0.989 and 0.985). Possible explanations
+include exposure, unresolved flow and measurement differences. These
+two years cannot identify the cause. Check the gridded hybrid on
+the same sites before claiming better local climatology. Leave the
+frozen model and holdout design unchanged.

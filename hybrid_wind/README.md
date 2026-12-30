@@ -897,3 +897,46 @@ sha256sum sample.npz > sample.partial.sha256
 sha256sum -c sample.partial.sha256 && mv sample.partial.sha256 sample.sha256
 python3 -m hybrid_wind.turning score SAMPLE_DIR PAIRED.npz
 ```
+
+### Experimental speed uncertainty and station bias
+
+For a national width check, deploy 787ce63 with HICAR 0294a983 as
+for the historical cycle. Use the two source IDs and REPO_ROOT with
+`hybrid_wind/spread.sbatch` on live-checked pp-short. Set DAY to a
+supported control date, FIRST to a zero-based hour and COUNT to the
+number of consecutive intervals within the day. Start with 2020-02-11,
+1, 1, then 0, 24. Other single-hour controls are 2005-01-01, 0, 1 and
+2020-07-15, 13, 1. Check the log, sources, sample digest and ready
+marker in `$SCRATCH/icon_hicar/hybrid/spread-JOB`. The private
+spread.nc is valid only with the indicated product SHA. Mask unsupported
+cells. For scalar speed v and half-width w use [max(0, v − w), v + w].
+Do not apply this range to direction or vector components.
+
+For the local checks, ROOT is the absolute private tmp directory with
+the retained references above. Use a new private working directory for
+each block, with the stated source on PYTHONPATH. Both network commands
+share one directory. Retain its year.npz under
+`ROOT/hybrid/network-width-1fbb78a` for the later checks. For the grid
+test copy the sources, sample.npz and ready marker of cycles 6033440,
+6033441, 6033494 and 6033541 to `ROOT/hybrid/inputs-spread/cycle-JOB`.
+The reader checks their hashes against the four archived inputs.
+
+```sh
+# 1fbb78a
+python3 -m hybrid_wind.network_spread "$ROOT" pilot
+python3 -m hybrid_wind.network_spread "$ROOT" year
+# 1e01c99
+python3 -m hybrid_wind.grid_spread "$ROOT/hybrid"
+# 0e2a8e3, one folder per year
+python3 -m hybrid_wind.exceedance "$ROOT/hybrid" 2020
+python3 -m hybrid_wind.exceedance "$ROOT/hybrid" 2019
+# 646154e
+python3 -m hybrid_wind.persistence "$ROOT/hybrid"
+```
+
+In exceedance outputs, days refers to national grid samples and year
+to point controls. In bias.csv, positive means overprediction. Group
+0 is intermediate, 1 high and 2 valley using the 2 km topographic
+position index. The complete flag applies the monthly threshold to
+the intersection of the two years. Never use the target station's
+residuals from this check as predictors for held-out verification.
