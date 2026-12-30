@@ -53,6 +53,96 @@ def extract():
     Path("grid.npz.ready").touch()
 
 
+def infer(source):
+    import pickle
+    import torch
+    import yaml
+    import gpytorch
+    from analysis.wind2020.predict import model, ows
+    from .replay import save
+
+    torch.set_num_threads(4)
+    torch.manual_seed(123)
+    folder = source / "prod"
+    cfg = yaml.safe_load((folder / "model_config.yaml").read_text())
+    names = cfg["features"]["all"]
+    with (folder / "x_transformer.pkl").open("rb") as f:
+        scaler = pickle.load(f)
+    c = np.load(source / "annual-context.npz")
+    g = np.load("grid.npz")
+    i = HOUR - 1
+    ids = c["ids"]
+    n = len(c["context"])
+    assert n == 685 and len(ids) == 83 and c["t"][i] == g["hour"] == HOUR
+    assert not set(ids) & set(c["context"])
+    shape = (len(g["y"]), len(g["x"]))
+
+    def row(k):
+        a = c[k]
+        return a[0 if len(a) == 1 else i]
+
+    sites = {k: row(k) for k in names}
+    X = torch.from_numpy(
+        np.stack([np.broadcast_to(sites[k], (n + len(ids),)) for k in names], axis=-1).astype("f4")
+    )[None]
+    X = scaler.transform(X)
+    params = cfg["data_transformations"]["obs_transform_params"]
+    tr = ows.QuantileFittedTransformer(**params)
+    y = tr.transform(torch.from_numpy(c["y"][i : i + 1]))
+    gp = model(folder, X[:, :n], y, cfg, tr)
+    q, weights = np.polynomial.hermite.hermgauss(40)
+    a, b, d = [params[k] for k in "abc"]
+
+    def predict(xt):
+        p = gp.predict_posterior(X[:, :n], y, xt)
+        mu, sd = p.mean.numpy(), p.stddev.numpy()
+        return sum(
+            w * a / (d + np.exp(-b * (mu + np.sqrt(2) * z * sd))) for z, w in zip(q, weights)
+        ) / np.sqrt(np.pi)
+
+    with (
+        torch.no_grad(),
+        gpytorch.settings.memory_efficient(True),
+        gpytorch.settings.max_cholesky_size(700),
+    ):
+        ref = np.load(source / "annual-prod.npz")
+        np.testing.assert_array_equal(ids, ref["ids"])
+        assert ref["t"][i] == HOUR
+        diff = abs(predict(X[:, n:])[0] - ref["pred"][i])
+        print("station posterior replay max difference", diff.max(), flush=True)
+        assert diff.max() < 0.001
+        mat = np.empty((*shape, len(names)), dtype="f4")
+        for j, k in enumerate(names):
+            if k.startswith(("WRI_", "TIME_")):
+                assert sites[k].size == 1
+                mat[:, :, j] = sites[k][0]
+            else:
+                v = g[k]
+                if v.shape != shape:
+                    v = v.repeat(4, 0).repeat(4, 1)
+                mat[:, :, j] = v
+        out = np.empty(shape, dtype="f4")
+        flat = mat.reshape(-1, len(names))
+        for j in range(0, len(flat), 1024):
+            sl = slice(j, j + 1024)
+            out.ravel()[sl] = predict(scaler.transform(torch.from_numpy(flat[sl])[None]))[0]
+            if j % 262144 == 0:
+                print(j, flush=True)
+    assert np.isfinite(out).all() and out.min() >= 0
+    print("speed", out.min(), out.mean(), out.max())
+    save(
+        Path("withheld.npz"),
+        speed=out,
+        x=g["x"],
+        y=g["y"],
+        hour=HOUR,
+        excluded=ids,
+        context=c["context"],
+    )
+
+
 if __name__ == "__main__":
     if sys.argv[1] == "extract":
         extract()
+    elif sys.argv[1] == "infer":
+        infer(Path(sys.argv[2]))
