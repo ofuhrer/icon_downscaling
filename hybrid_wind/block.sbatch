@@ -39,7 +39,15 @@ done
 py=$s/seasonal_8day_alpha1_sxoff_rrtmgp_v1/venv/bin/python
 "$py" -V
 date -u
-"$py" -u -m hybrid_wind.operational domain.nc /store_new/mch/msclim/mlwind/1_deliverables/output-dataset "$BEGIN" "$INTERVALS" target.npz
+if [[ -n ${HELDOUT_SHA:-} ]]; then
+    [[ $AREA == swiss && $INTERVALS == 1 ]]
+    file="$REPO_ROOT/$HELDOUT_SHA.npz"
+    test -f "$file.ready"
+    echo "$HELDOUT_SHA  $file" | sha256sum -c -
+    "$py" -m hybrid_wind.holdout_target "$file" "$BEGIN"
+else
+    "$py" -u -m hybrid_wind.operational domain.nc /store_new/mch/msclim/mlwind/1_deliverables/output-dataset "$BEGIN" "$INTERVALS" target.npz
+fi
 date -u
 uenv run --view=rea-l-ch1 fdb/5.21:v2 -- python -u -m hybrid_wind.direct block weights.nc "$BEGIN" "$INTERVALS"
 date -u
@@ -50,3 +58,6 @@ end=$(date -u -d "${BEGIN}:00Z + $INTERVALS hours" +%FT%T)
 "$py" -m hybrid_wind.audit result --start "$BEGIN" --stop "$end"
 du -sh result
 date -u
+if [[ -n ${HELDOUT_SHA:-} ]]; then
+    "$py" -u -m hybrid_wind.produce . diagnostic "$BEGIN" 1 --direct --diagnostic --commit "$COORDINATOR_COMMIT" --hicar "$HICAR_COMMIT"
+fi

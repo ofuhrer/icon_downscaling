@@ -40,7 +40,7 @@ def digest(path):
 def quality(kind, target, hours):
     lag = np.zeros(len(hours), dtype="i1")
     counts = np.full(len(hours), 0 if kind == "diagnostic_only" else -1, dtype="i4")
-    if kind == "historical_mlwind":
+    if kind in {"historical_mlwind", "withheld_mlwind"}:
         with np.load(target) as a:
             lag, counts = a["lag_fill"], a["context_count"]
             if (
@@ -54,6 +54,20 @@ def quality(kind, target, hours):
             ):
                 raise ValueError("invalid historical station or lag metadata")
     return dict(lag_fill=lag.tolist(), context_count=counts.tolist())
+
+
+def withheld_hash(target):
+    with np.load(target) as a:
+        if (
+            len(np.unique(a["excluded"])) != 83
+            or len(np.unique(a["context"])) != 685
+            or set(a["excluded"]) & set(a["context"])
+        ):
+            raise ValueError("invalid exclusion")
+        sha = str(a["withheld_sha256"])
+        if not re.fullmatch("[0-9a-f]{64}", sha):
+            raise ValueError("invalid withheld hash")
+        return sha
 
 
 def validate(path, signature, domain, hours, conditioned):
@@ -177,7 +191,9 @@ def run(source, output, start, n, commit, hicar, target=None, *, diagnostic=Fals
         with np.load(target) as a:
             if "conditioning" in a:
                 kind = str(a["conditioning"].item())
-                if kind not in {"operational_mlwind", "historical_mlwind"}:
+                if kind == "withheld_mlwind" and (not direct or n != 1 or "support" not in a):
+                    raise ValueError("withheld targets require one aligned direct hour")
+                if kind not in {"operational_mlwind", "historical_mlwind", "withheld_mlwind"}:
                     raise ValueError("unrecognized conditioning")
     files = [static, *paths] + ([] if diagnostic else [target])
     if direct:
@@ -185,6 +201,7 @@ def run(source, output, start, n, commit, hicar, target=None, *, diagnostic=Fals
     sig = json.dumps(
         dict(
             **({"forcing": "direct"} if direct else {}),
+            **({"withheld_sha256": withheld_hash(target)} if kind == "withheld_mlwind" else {}),
             coordinator=commit,
             hicar=hicar,
             inputs=[digest(p) for p in files],

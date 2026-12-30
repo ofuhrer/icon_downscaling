@@ -279,3 +279,42 @@ def test_direct_midnight_provenance(tmp_path, monkeypatch):
     dom.provenance["hhl"] = "changed"
     with pytest.raises(ValueError, match="endpoint"):
         dom.load(path, when)
+
+
+def test_withheld_grid_identity_and_time(tmp_path):
+    from hybrid_wind.holdout_target import build
+    from hybrid_wind.produce import digest, quality, withheld_hash
+    from datetime import datetime
+    import netCDF4 as nc
+
+    domain, ml, target = [tmp_path / k for k in ("domain.nc", "gp.npz", "target.npz")]
+    x = np.array([2474125, 2474375])
+    y = np.array([1059125, 1059375])
+    with nc.Dataset(domain, "w") as f:
+        f.epsg = 2056
+        for k, a in [("x", x), ("y", y)]:
+            f.createDimension(k, 2)
+            f.createVariable(k, "f8", k)[:] = a
+        f.createVariable("support", "f4", ("y", "x"))[:] = 1
+    args = dict(
+        x=x,
+        y=y,
+        context=np.arange(685),
+        excluded=np.arange(685, 768),
+        hour=986,
+        context_count=490,
+        speed=np.ones((2, 2)),
+    )
+    np.savez(ml, **args)
+    with pytest.raises(ValueError, match="interval"):
+        build(domain, ml, datetime(2020, 2, 11, 0), target)
+    start = datetime(2020, 2, 11, 1)
+    build(domain, ml, start, target)
+    assert withheld_hash(target) == digest(ml)
+    assert quality("withheld_mlwind", target, np.array([88634]))["context_count"] == [490]
+    np.savez(ml, **dict(args, excluded=np.arange(83)))
+    with pytest.raises(ValueError, match="exclusion"):
+        build(domain, ml, start, target)
+    np.savez(ml, **dict(args, x=x + 1))
+    with pytest.raises(AssertionError):
+        build(domain, ml, start, target)
