@@ -280,3 +280,44 @@ For an independent local readback of the daily engineering product run
 d686a10 with both NetCDF checksum markers. HELDOUTFILE is the February
 hour from job 6033250. The code checks identical driving winds, geometry
 and method before computing differences associated with the GP inputs.
+
+### Reconstruct the opening hours and test the predictor boundary
+
+Use pushed snapshots and private working directories for each stage. ROOT
+contains sek2020, gg22 and hybrid as in the preceding experiments. RAW and
+MAPS are the absolute working directories for the first two stages. Preserve
+the 2020 grid.npz from hour 986, both lv95.npz files from jobs 6033245 and
+6033247, and the dated station files. Do not publish raw observations.
+
+1. At 537dc40 run `python3 -m hybrid_wind.replay national ROOT` in RAW.
+   Stage points.npz in REPO_ROOT with checksum validation and a ready
+   marker. Submit replay.sbatch on pp-short with PROBE_DATE=20200211 and
+   POINTS_SHA set to its SHA-256. This uses the existing 2005 extraction
+   from job 6033129. Transfer the four validated NPZs named by date from
+   data/hybrid-JOB to RAW. The SX table comes from the MLWind grid support.
+2. At 7a9969e use the frozen GP environment in MAPS. Run
+   `python3 -m hybrid_wind.hindcast ROOT RAW check`, inspect the matched
+   storm-hour discrepancies, then repeat with `early`. Only the static
+   predictors and sector lookup use the 2020 tables in the early case.
+   Use the dated installation screen and the same GP station coordinates
+   throughout. This experiment supports only the two specified dates.
+3. Stage cha.npz and swiss.npz by SHA-256 with ready markers as for the
+   held-out blocks. At 7a9969e submit block.sbatch on pp-short with
+   BEGIN=2005-01-01T00, INTERVALS=2, HISTORICAL_SHA set to the corresponding
+   digest and HELDOUT_SHA unset. First run AREA=cha with STATIC_JOB=6033245.
+   Require successful audit before AREA=swiss with STATIC_JOB=6033247 on
+   one exclusive CPU node with eight threads and full memory. At fd00137
+   use `python3 -m hybrid_wind.hindcast_check ROOT RAW MAPS PRODUCT` with
+   the national NetCDF and its checksum marker. Omit PRODUCT for the
+   terrain-sector attribution alone.
+4. At 9c923dd run `python3 -m hybrid_wind.early_network ROOT` with the
+   saved availability inventory from 6033272. Retain early-mask.npz as
+   MASK. At a7af130 run transition.sbatch on pp-short. Use its week.npz
+   as WEEK. In separate private directories with the frozen GP environment
+   run `python3 -m hybrid_wind.transition ROOT WEEK MASK 1` and then
+   repeat with 168. The experiment changes the available stations at
+   identical dates and weather. It never uses target observations.
+
+For the seasonal extension at f259134 set SEASONAL=1 in transition.sbatch.
+Run the same command with the new WEEK file and 672 in a fresh directory.
+Check that the first 168 predictions at every site reproduce the pilot.

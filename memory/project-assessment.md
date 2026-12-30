@@ -73,11 +73,22 @@ MAE was 16.68 degrees on 31 cases above the speed threshold. Do not use
 the compensated return flow (15.50 m/s peak vertical change) or HICAR
 wind_only (frozen horizontal winds).
 
-At aa46e2a station and grid time axes started in 2010. The first 43,823
-ending hours need reconstructed predictors. Only the first two hours
-of 2005 have been tested on a small grid with 20–21 context stations.
-The first lag choice changed local speeds by up to 0.389 m/s. Thinning
-the 2020 network to 25 sites changed five annual means by over 0.2 m/s.
+For the 43,823 pre-2010 hours with missing predictors, the dated station
+screen at 9c923dd found 17–77 reporting sites per hour. Job 6033377 at
+7a9969e ran the first two hours of 2005 nationally with reconstructed
+GP speeds and 20–21 reports. The solver job including direct wind retrieval,
+restart and audit took 148 s. Only eight station-hours were available for
+verification. In a matched 2020 storm replay the mean absolute GP speed
+difference from using rebuilt predictors was 0.00016 m/s. It reached
+0.446 m/s locally where the terrain exposure sector changed.
+
+At f259134 expanding the 76-site network at the 2010 boundary to all
+archived context sites shifted station-week means by −0.230 to +0.343 m/s
+in four seasonal samples. Test a consistent conditioning policy over
+full years before interpreting trends. Thinning the 2020 network to 25
+sites changed five annual means by over 0.2 m/s. Test daylight predictors,
+lag handling across cycles and restart on consecutive historical blocks.
+
 At 19851ae a separate 10 km context exclusion around all 48 target sites
 increased annual GP hourly MAE by 0.024 m/s. Reserve 2019 for independent
 annual verification after freezing the method. In 2023 exclude the last

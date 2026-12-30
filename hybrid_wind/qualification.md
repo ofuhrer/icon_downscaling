@@ -596,3 +596,125 @@ and 1.147 m/s and maximum 10.228 m/s. This measures sensitivity to using
 the operational versus replayed GP inputs. It is neither an error against
 observations nor an uncertainty bound. Keep the engineering day separate
 from held-out skill evaluation.
+
+## Reconstructing the pre-2010 national inputs
+
+### Matched storm-hour comparison
+
+At 537dc40, pp-short job 6033298 retrieved REA-L for 11 February 2020 and
+reused the opening 2005 GRIB files from 6033129. The 45 s job computed
+UTM 32N barycentric weights for 98,050 LV95 parent cells and 21 GP sites,
+reconstructed both sets of meteorological predictors and selected the
+directional exposure at 250 m. This time includes one new retrieval, two
+decodes and station and grid interpolation. It excludes GP inference.
+Static topography came from the existing MLWind predictors. The station
+coordinates were those of the GP, after screening the installations for
+displacements below 50 m.
+
+At 7a9969e, two frozen GP predictions for 11 February 2020 at 02 UTC used
+the same 21 contemporary reports. One used the archived predictors and one
+the reconstructed predictors. The 10 m hourly REA-L speed predictor differed
+by 0.000375 m/s on average and at most 0.01378 m/s. Over 1,568,800 cells
+the absolute GP speed difference averaged 0.000163 m/s, with percentiles
+95 and 99 of 0.000529 and 0.000939 m/s. The maximum was 0.446 m/s.
+
+Readback at fd00137 identified 42 parent cells where the nearest five-degree
+sector changed. Of 600 child cells with changed terrain exposure, 249 had
+absolute speed changes above 0.01 m/s and 46 above 0.1 m/s. Maximum difference
+elsewhere was 0.00589 m/s. This is a reconstruction check with one weather
+situation and a sparse network. It does not establish observed accuracy or
+equivalence of individual maps. Retain the sector convention for comparability
+and test daylight, calm conditions and the boundary between archived and
+reconstructed predictors before adopting it.
+
+### Observation support and the 2010 boundary
+
+At 9c923dd the corrected SwissMetNet series was intersected with GP context
+IDs and dated 6–15 m installations less than 50 m from the GP coordinates.
+Exclude change dates, zero and invalid reports and all test IDs. This screen
+is stricter than the earlier coverage inventory. Across all 43,823 missing
+predictor hours there were 17–77 eligible observations, averaging 48.76.
+All 77 candidate stations had unambiguous terrain values in all 72 sectors
+of the 2020 lookup. The median and 95th percentile below are distances from
+the 48 Swiss evaluation locations to the closest reporting context site,
+pooling site-hours. These distances measure observation coverage alone.
+
+| Year | Hours | Minimum reporting | Mean reporting | Median km | 95th percentile km |
+|---|---:|---:|---:|---:|---:|
+| 2005 | 8,760 | 17 | 23.50 | 23.20 | 39.76 |
+| 2006 | 8,760 | 22 | 37.50 | 18.31 | 33.40 |
+| 2007 | 8,760 | 45 | 50.52 | 15.28 | 28.24 |
+| 2008 | 8,784 | 51 | 61.35 | 14.26 | 25.14 |
+| 2009 to 31 December 23 UTC | 8,759 | 60 | 70.88 | 13.81 | 25.14 |
+
+The first archived timestamp is 1 January 2010 at 00 UTC. All 76 stations
+passing the historical rule at that instant were among the 218 reporting in
+the archived context. At a7af130 job 6033378 extracted 168 hours of archived
+station predictors and conditioning data starting at that timestamp. The
+frozen GP used either the fixed 76 IDs or all available context stations
+with identical archived predictors and identical values for common reports.
+The first hour reproduced the single-hour pilot exactly. It gave a mean
+absolute difference of 0.033 m/s across the 48 Swiss evaluation locations.
+
+Over 168 hours the available station counts averaged 75.60 and 224.62.
+Across 8,064 predictions the larger network changed speed by +0.00253 m/s
+on average. The absolute changes averaged 0.0857 m/s with a 95th percentile
+of 0.405 m/s and a maximum of 3.366 m/s. Site mean changes ranged from
+−0.136 to +0.283 m/s. This isolates network sensitivity without evaluating
+observations, replaying the 3D solver or establishing a long-term bias.
+
+At f259134 job 6033387 extended this comparison to the first 168 hourly
+timestamps of January, April, July and October 2010. Both January series
+matched the pilot exactly. The two networks averaged 74.94 and 233.21
+reporting stations. Across 32,256 site-hours the mean change was −0.00193 m/s.
+The absolute change averaged 0.0892 m/s with a 95th percentile of 0.418 m/s
+and a maximum of 3.398 m/s.
+
+| Month | Mean absolute change in m/s | Range of site mean changes in m/s |
+|---|---:|---:|
+| January | 0.086 | −0.136 to +0.283 |
+| April | 0.107 | −0.165 to +0.326 |
+| July | 0.081 | −0.230 to +0.070 |
+| October | 0.083 | −0.160 to +0.343 |
+
+The small pooled change conceals local shifts in every sampled season.
+Test a consistent network policy over complete years before combining
+the two sources for trend analysis. Compare changes in climatology with
+hourly skill and include the 3D adjustment.
+
+### National opening block
+
+At 7a9969e the frozen GP used corrected station reports from 1 January 2005
+and the reconstructed meteorological inputs. The two national GP inference
+calls took 16.43 and 11.66 s on the local CPU with four PyTorch threads,
+excluding predictor assembly. The first interval repeats its own REA-L
+speed for the missing previous hour and carries lag_fill=1. The second
+has its actual lag. Neither hour used 2020 station observations.
+
+After the 32 km check in pp-short job 6033311, job 6033377 used the national
+LV95 geometry from 6033247, HICAR pin 0294a983 and one exclusive CPU node.
+The 148 s elapsed includes direct retrieval of three wind endpoints, 98.70 s
+to write the block, 1.11 s to verify the restart and an interval audit.
+It excludes GP inference, reconstruction of its inputs and transfers.
+The hourly loops took 28.35 and 27.64 s. The audit recorded two historical
+hours, one filled lag and no gaps or overlaps.
+
+Readback at fd00137 verified the 57,926,358-byte NetCDF checksum, exact
+target and geometry hashes, station counts of 20 and 21, time bounds,
+support, grid and finite wind fields. The scalar speeds were consistent
+with the hourly vectors. Speed ranged from 0.036 to 16.036 m/s, with
+domain means of 2.228 and 2.175 m/s. The average absolute map change
+was 0.269 m/s. The maximum mass residual was 7.86 × 10⁻¹⁴ kg m⁻² s⁻¹.
+
+Four SwissMetNet test IDs (BRL, BUF, GRE, SCM) had eligible dated masts
+and observations for both hours in fully supported cells. The table uses
+the nearest 250 m cell and its own 1 km REA-L parent. Positive bias means
+overprediction. Eight station-hours provide a check of the evaluation
+path only. There was no matched HICAR run on this date.
+
+| Method | Speed MAE in m/s | Bias in m/s |
+|---|---:|---:|
+| REA-L hourly mean components converted to speed | 1.230 | +1.044 |
+| GP with historical inputs | 1.546 | +1.433 |
+| 75% GP + 25% REA-L | 1.467 | +1.336 |
+| Hybrid | 1.334 | +1.169 |
