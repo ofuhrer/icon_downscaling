@@ -2276,3 +2276,25 @@ def test_hicar_initial_record_is_never_an_hourly_average():
     with pytest.raises(ValueError, match="empty initial"):
         segment_rows(t, -48, True, fields)
     np.testing.assert_array_equal(segment_rows(t[1:], -48, False, fields), np.arange(12))
+
+
+def test_reserved_comparison_preserves_hour_gaps_and_monthly_rule():
+    from hybrid_wind.paired_years import common
+
+    first = dict(ids=["a", "b"], e=[2, 3], n=[4, 5], tpi=[0, 0], model_sha="x", excluded=["a", "b"],
+                 ending_utc=np.datetime64("2019-01-01T01") + np.arange(8760))
+    second = dict(first, ending_utc=np.datetime64("2023-01-01T01") + np.arange(8758))
+    left, right = np.ones((8760, 2), bool), np.ones((8758, 2), bool)
+    left[-74:-38, 1] = False
+    right[-36:, 1] = False
+    right[30, 0] = False
+    mask, keep = common(first, second, left, right)
+    np.testing.assert_array_equal(mask.sum(0), [8757, 8686])
+    np.testing.assert_array_equal(keep, [True, True])
+    # There are now 73 unavailable hours plus the two excluded end hours in December.
+    left[-75, 1] = False
+    np.testing.assert_array_equal(common(first, second, left, right)[1], [True, False])
+    with pytest.raises(AssertionError):
+        common(first, dict(second, ids=["b", "a"]), left, right)
+    with pytest.raises(AssertionError):
+        common(first, dict(second, ending_utc=second["ending_utc"] + 1), left, right)
