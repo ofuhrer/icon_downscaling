@@ -1653,3 +1653,67 @@ The experimental hybrid interval covered 72 of 85 reports (84.7%),
 including 12 of 22 at high sites (54.5%). Mean width was 2.73 m/s.
 The native GP interval covered 89.4% with mean width 5.22 m/s.
 These two hours cannot estimate annual performance or calibration.
+
+## Annual score control and uncertainty
+
+At ba25313 the annual reader requires the frozen 2019 plan, 365
+complete days of predictions and the exact reporting mask. For each
+site use the same reporting hours for observations and all methods.
+Calculate errors before averaging stations. Report both the mean
+absolute hourly error and the absolute difference between paired
+annual means. Repeat over sites with ≥90% annual coverage and ≥90%
+coverage in every month.
+
+For each of 5,000 draws resample occupied 50 km LV95 squares with
+replacement and independently resample seven-day circular time blocks,
+truncating the last block to the year length. Use the same sampled dates
+at all sites and for both methods. Recompute each site's paired means
+within each draw, then weight each site by the number of draws of its
+square. Intervals are the 2.5 and 97.5 percentiles. These describe
+sensitivity to the observed site and weather sample within one year.
+They omit interannual variability, systematic measurement error,
+missing-station bias and tuning uncertainty.
+
+A development check used all 8,784 hours of 2020 and 403,919 available
+pairs at 48 Swiss sites in 18 squares. Use the boolean union of smn and
+spn in annual-target.npz, the aligned annual-prod.npz predictions,
+nearest HICAR station column 0 from annualH.npz and grid.npz locations.
+The three annual means bracketed 20 observations. Another 15 lay below
+and 13 above the range. The simple blends use 75% point MLWind and
+25% of the named model. Each entry gives the change in equal-site MAE
+in m/s with its paired interval. Negative favours the first method.
+
+| Comparison | Hourly speed | Annual mean |
+|---|---:|---:|
+| REA-L blend minus MLWind | −0.042 [−0.076, −0.011] | −0.010 [−0.043, +0.023] |
+| HICAR blend minus REA-L blend | −0.036 [−0.062, −0.010] | −0.082 [−0.141, −0.029] |
+
+The HICAR blend improved annual means at 36 of 48 sites compared with
+the REA-L blend. These point controls provide a benchmark. No annual
+projected-hybrid scores have been calculated.
+
+## Parallel CPU qualification
+
+At e777d37, with HICAR pinned to 0294a983, job 6033692 reproduced
+both CHA intervals from 6033411 with two workers. Six workers on one
+exclusive CPU node then replayed national job 6033543 for 11 February
+2020. Job 6033693 took 248 s including comparison. Computing, writing
+and validating the NetCDF from retained inputs took 216.53 s versus
+706.50 s serial, a 3.26-fold speedup. Restart verification took
+4.00 s. The grid, inputs and all 14 variables agreed exactly including
+closure with peak residual 1.48 × 10⁻¹³ kg m⁻² s⁻¹ or less. The source
+and worker-count metadata differ. This timing excludes input retrieval.
+
+## Matching the final day of 2019 to HICAR
+
+At the evaluation freeze there was no known 2019 HICAR year. The
+January 2020 Swiss campaign includes two days of initialization.
+At 72b7989, with HICAR pin 0294a983, job 6033686 recovered all
+speeds and vector components exactly from the previous 11 February
+2020 development sample. Job 6033688 read the second day of spin-up
+from segments 002 and 003. They contained 24 consecutive hours
+ending 31 December 2019 at 01 UTC through 1 January 2020 at 00 UTC,
+with finite values at all 48 locations. The archive is from a
+different 200 m simulation. Treat this as a supplementary comparison
+at 24–48 hours since initialization. It cannot stand in for a fully
+spun-up independent season.

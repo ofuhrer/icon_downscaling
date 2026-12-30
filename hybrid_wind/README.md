@@ -635,3 +635,46 @@ python3 -m hybrid_wind.holdout_score ROOT PLAN2019 SHORT_SAMPLE SHORT_OBS
    sample with the first two rows of the full day. Count these hours
    once. Keep both jobs out of the production archive until the
    calendar and publication checks pass.
+
+### Overlap and HICAR checks
+
+At 72b7989 use the following commands in separate empty folders. The
+first checks all target rows against the two-hour pilot. For the second,
+run dense.sbatch without a cycle or block, using the target IDs from
+the plan in TEST_SITES. It samples two 12-hour segments of 200 m HICAR.
+Validate against the previous 11 February 2020 sample by adding
+`--control FEB_SCORE` for that case only. For 31 December 2019 use
+the December station package, the same 27e992e solver, holdout.sbatch
+at 72b7989 and the January 2020 HICAR spin-up segments. Keep the
+spin-up flag when reporting results.
+
+```sh
+python3 -m hybrid_wind.independent_check ROOT PLAN SAMPLE OBS --prefix SHORT_SCORE
+python3 -m hybrid_wind.independent_check ROOT PLAN SAMPLE OBS --hicar DENSE
+```
+
+At ba25313, `python3 -m hybrid_wind.annual ROOT PLAN2019 FILES.csv`
+requires all 365 verified days. The two CSV columns are sample and
+vectors with paths to private holdout and ten-minute observation
+folders in UTC order. The command checks the frozen split, sources,
+reporting masks and times. It writes equal-site scores, matched site
+means, two coverage sensitivities and paired uncertainty for the
+hybrid minus gridded blend. The annual command schedules no jobs.
+The pilot extraction still limits which dates can be requested.
+
+### Parallel execution checks
+
+At e777d37 replay a retained serial block with parallel_day.sbatch,
+using BLOCK_JOB and AREA=cha (two hours) or AREA=swiss (24 hours).
+Use two workers on four CPUs for CHA or six workers on one exclusive
+CPU node with 48 requested CPUs and all memory for Switzerland.
+The check includes restart, input signatures, grid and every output
+variable. It excludes the cost of retrieving the original inputs.
+
+At a795396 block.sbatch defaults to one worker. For the parallel
+national engineering check set WIND_WORKERS=6, HISTORY_JOB to the
+original cycle, and SERIAL_REFERENCE_JOB to the original solver job.
+Request the same exclusive resources as for the six-worker replay.
+Each worker reads its contiguous endpoints. One parent writes, validates
+and marks the NetCDF. Retain the worker count in the signature. Keep
+these tests separate from the frozen 27e992e verification and archive.
