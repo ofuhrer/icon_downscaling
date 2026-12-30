@@ -202,3 +202,13 @@ def test_compensated_column_transport():
         np.testing.assert_allclose(
             (getattr(f, name) - getattr(base.flux, name)).sum(0), 0, atol=1e-12
         )
+
+
+def test_spatial_difference_uses_site_weighting():
+    from hybrid_wind.score_pair import spatial_difference
+
+    e = np.array([0, 1, 100000.0])
+    zero = np.zeros(3)
+    a = spatial_difference(e, zero, zero, np.array([1.0, 1.0, 4.0]), zero)
+    assert a["blocks"] == 2 and a["mae_change"] == 2
+    assert a["low"] == 1 and a["high"] == 4

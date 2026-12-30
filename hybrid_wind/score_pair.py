@@ -9,6 +9,27 @@ from .withhold import HOUR
 from .produce import digest
 
 
+def spatial_difference(e, n, observed, candidate, control):
+    """One-hour sensitivity to site sampling in 50 km blocks, conditional on the weather."""
+    coords = np.floor(np.column_stack([e, n]) / 50000).astype(int)
+    blocks, idx = np.unique(coords, axis=0, return_inverse=True)
+    idx = idx.ravel()
+    if len(blocks) < 2:
+        raise ValueError("insufficient blocks")
+    diff = abs(candidate - observed) - abs(control - observed)
+    numer = np.bincount(idx, weights=diff)
+    denom = np.bincount(idx)
+    sample = np.random.default_rng(2020).integers(len(blocks), size=(5000, len(blocks)))
+    ratio = numer[sample].sum(1) / denom[sample].sum(1)
+    return dict(
+        blocks=len(blocks),
+        sites_better=int((diff < 0).sum()),
+        mae_change=float(diff.mean()),
+        low=float(np.quantile(ratio, 0.025)),
+        high=float(np.quantile(ratio, 0.975)),
+    )
+
+
 def score(source, withheld, comparison):
     a = np.load(source / "annual-target.npz")
     grid = np.load(source / "grid.npz")
@@ -54,6 +75,7 @@ def score(source, withheld, comparison):
         station_gp=point,
         cheap=0.75 * point + 0.25 * raw,
         cell_gp=cell,
+        cell_cheap=0.75 * cell + 0.25 * raw,
         diagnostic=diag,
         blend=0.75 * cell + 0.25 * diag,
         hybrid=p["hybrid_speed"].ravel()[j],
@@ -90,6 +112,17 @@ def score(source, withheld, comparison):
         "max delta W",
         p["comp_dw_peak"],
     )
+    sensitivity = []
+    for name in ["hybrid", "compensated"]:
+        for reference in ["station_gp", "cheap", "cell_cheap", "diagnostic", "hicar"]:
+            sensitivity.append(
+                dict(
+                    method=name,
+                    reference=reference,
+                    **spatial_difference(e, n, obs, methods[name], methods[reference]),
+                )
+            )
+    pd.DataFrame(sensitivity).to_csv("sensitivity.csv", index=False, mode="x")
     sites.to_csv("stations.csv", index=False, mode="x")
     stats.to_csv("metrics.csv", index=False, mode="x")
 
