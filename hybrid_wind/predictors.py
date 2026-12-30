@@ -19,8 +19,10 @@ def main():
         if int(k) >= 500000
     }
     params["asob_s"] = 500078
-    day = datetime(2005, 1, 1)
-    base = "retrieve,class=rd,stream=reanl,expver=r001,model=icon-rea-l-ch1,type=cf,date=20050101,time=0000"
+    day = datetime.strptime(os.environ.get("PROBE_DATE", "20050101"), "%Y%m%d")
+    if day not in (datetime(2005, 1, 1), datetime(2022, 5, 2)):
+        raise ValueError("unsupported probe date")
+    base = f"retrieve,class=rd,stream=reanl,expver=r001,model=icon-rea-l-ch1,type=cf,date={day:%Y%m%d},time=0000"
     records = {}
     categories = [
         ("averages", "sfc", [], list(range(10, 181, 10)), ["u_10m_av", "v_10m_av"]),
@@ -70,10 +72,10 @@ def main():
                     valid = datetime.strptime(
                         f"{r['validityDate']}{r['validityTime']:04d}", "%Y%m%d%H%M"
                     )
-                    minute = int((valid - day).total_seconds() / 60)
+                    minute = (valid - day) // timedelta(minutes=1)
                     expected.remove((r["paramId"], r["level"] if levels else None, minute))
                     if (
-                        r["dataDate"] != 20050101
+                        r["dataDate"] != int(day.strftime("%Y%m%d"))
                         or r["dataTime"] != 0
                         or r["uuidOfHGrid"].replace("-", "").lower()
                         != "17643da2574959b644d254a3cd6e2bc0"
