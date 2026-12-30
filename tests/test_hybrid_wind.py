@@ -240,3 +240,23 @@ def test_direct_remap_matches_target_column_rules():
                 lower_gradient_bounds=(-bound, bound),
             )
             np.testing.assert_allclose(out[:, j, i], ref, atol=1e-13)
+
+
+def test_native_lattice_and_support():
+    from hybrid_wind.lv95 import lattice, taper
+
+    s = dict(x=np.arange(2474125, 2844000, 250), y=np.arange(1059125, 1324000, 250))
+    x, y, cut = lattice(s, "cha")
+    assert (x[64], y[64]) == (2570875, 1220125)
+    np.testing.assert_array_equal(s["x"][cut[1]], x)
+    np.testing.assert_array_equal(s["y"][cut[0]], y)
+    f = taper(x, y, 8000)
+    assert f.shape == (129, 129)
+    assert f[64, 64] == 1 and f[:, 0].max() == f[-1].max() == 0
+    assert f[16, 64] == pytest.approx(0.5)
+    with pytest.raises(ValueError):
+        taper(x, y, 20000)
+    with pytest.raises(AssertionError):
+        lattice(dict(s, x=s["x"] + 1), "swiss")
+    with pytest.raises(AssertionError):
+        lattice(dict(s, y=s["y"][::-1]), "cha")

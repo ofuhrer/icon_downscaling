@@ -119,9 +119,38 @@ def interpolate(height, values, target, wind):
     return out
 
 
+def remap_wind(dom, geom, op, hhl, hfl, h, backend):
+    """Remap donor winds using the native HHL and three extra boundary levels."""
+    from .solver import Wind
+
+    u, v = [
+        interpolate(
+            geom,
+            op.apply(np.load(f"{key}{h}.npy"), monotone=True, backend=backend),
+            np.concatenate((hhl[:1], hfl)),
+            True,
+        )
+        for key in ("U", "V")
+    ]
+    w = interpolate(geom, op.apply(np.load(f"W{h}.npy"), backend=backend), hhl, False)
+    w = adjust_vertical_velocity(
+        target_hhl_m=hhl,
+        interpolated_w_ms=w,
+        u_ms=u,
+        v_ms=v,
+        grid_sintheta=dom.rotation[0],
+        grid_costheta=dom.rotation[1],
+        x_m=dom.x,
+        y_m=dom.y,
+        target_hfl_m=hfl,
+    )
+    w = interpolate_interface_w_to_hfl(target_hhl_m=hhl, target_hfl_m=hfl, interface_w_ms=w)
+    u, v = earth_to_grid_wind(u[:24], v[:24], *dom.rotation)
+    return Wind(u, v, w[:24], 1.225 * np.exp(-dom.z / 8500.0))
+
+
 def compare(weights, reference, backend="numpy"):
     from .analysis import Domain
-    from .solver import Wind
 
     t0 = monotonic()
     dom = Domain(reference / "domain.nc")
@@ -141,30 +170,7 @@ def compare(weights, reference, backend="numpy"):
     truth = []
     for h in [0, 1]:
         t0 = monotonic()
-        u, v = [
-            interpolate(
-                geom,
-                op.apply(np.load(f"{key}{h}.npy"), monotone=True, backend=backend),
-                np.concatenate((hhl[:1], hfl)),
-                True,
-            )
-            for key in ("U", "V")
-        ]
-        w = interpolate(geom, op.apply(np.load(f"W{h}.npy"), backend=backend), hhl, False)
-        w = adjust_vertical_velocity(
-            target_hhl_m=hhl,
-            interpolated_w_ms=w,
-            u_ms=u,
-            v_ms=v,
-            grid_sintheta=dom.rotation[0],
-            grid_costheta=dom.rotation[1],
-            x_m=dom.x,
-            y_m=dom.y,
-            target_hfl_m=hfl,
-        )
-        w = interpolate_interface_w_to_hfl(target_hhl_m=hhl, target_hfl_m=hfl, interface_w_ms=w)
-        u, v = earth_to_grid_wind(u[:24], v[:24], *dom.rotation)
-        states.append(Wind(u, v, w[:24], 1.225 * np.exp(-dom.z / 8500.0)))
+        states.append(remap_wind(dom, geom, op, hhl, hfl, h, backend))
         print("remap", h, monotonic() - t0)
         dt = DATE + timedelta(hours=h)
         t0 = monotonic()
