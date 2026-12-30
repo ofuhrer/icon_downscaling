@@ -442,3 +442,71 @@ Run `python3 -m hybrid_wind.opening score observed.npz samples.npz` locally.
 At 41cc9f1 run `python3 -m hybrid_wind.vector_control opening observed.npz samples.npz`
 and `python3 -m hybrid_wind.vector_control development SHEAR`, where
 SHEAR holds the paired vectors and site tables for job 6033270.
+
+### Dense-network development days
+
+These instructions reproduce the 11 February and 15 July 2020 checks.
+Use private empty output folders, pushed snapshots, the project module
+initialization and a live pp-short authorization check before each job.
+The January, February and July development windows are excluded from
+the empirical interval fit. Keep the two independent years closed.
+
+1. At 27e992e, run the historical cycle and Swiss solver steps above for
+   each day (24 intervals from 00 UTC) using its calendar month and the
+   same frozen model. Use the matching cycle ID as HISTORY_JOB.
+2. At 704b7a9, retrieve 24 hours of ten-minute observations with
+   directions.sbatch. Use the 19 SMN IDs in annual-target.npz as
+   SAMPLE_SITES and the closing midnight as SAMPLE_END. Transfer the CSV
+   and samples.sha256. Retain only complete, quality-checked sextets
+   for vectors. Score corrected hourly observations separately.
+3. At 9d0a4e2 use dense.sbatch with BEGIN and TEST_SITES (comma-separated
+   Swiss target IDs in annual-target order). Export these variables by
+   name. Leave CYCLE_JOB and BLOCK_JOB unset for HICAR. Set CYCLE_JOB
+   for GP and REA-L. Set both to include the verified hybrid product.
+   Transfer each sample.npz with the ready marker and sample.sha256.
+   With local private data under ROOT, run at d555fe5
+   `python3 -m hybrid_wind.dense_score ROOT OBS_FOLDER HC_FOLDER WIND_FOLDER`.
+   The output contains private station pairs and summary CSVs.
+4. At d1b7f5d run `python3 -m hybrid_wind.calibration_sites ROOT` in CAL.
+   Stage only locations.npz with the digest and marker convention.
+   At c136d60 use intervals.sbatch with LOCATIONS_SHA and CYCLE_JOB
+   to reproduce the GP uncertainty. Repeat with BLOCK_JOB to sample
+   the matching hybrid. Transfer and verify as in step 3.
+5. At 6f49a34 use `python3 -m hybrid_wind.crossday CAL FEB_GP JUL_GP`
+   for the GP control. Append FEB_WIND JUL_WIND FEB_SCORE JUL_SCORE
+   in a separate output folder for the hybrid check. The first four
+   sample folders come from step 4, and the score folders from step 3.
+   At 77d58d9 run `python3 -m hybrid_wind.weather_intervals pilot ROOT CAL`
+   then repeat with year. In that folder run
+   `python3 -m hybrid_wind.weather_intervals verify CAL FEB_GP JUL_GP FEB_WIND JUL_WIND`.
+   The empirical multipliers are experimental.
+
+### Pilot storage and reconciliation
+
+At baf4821 use publish.sbatch with the completed BLOCK_JOB and CYCLE_JOB
+from 27e992e. It checks the historical binding, copies the closed product
+to private project storage, reads it back and repeats the transfer check.
+The receipt preserves identification of the GP inputs. A conflict fails
+closed. Use another directory for a changed product.
+
+At fe5b925 run the following command on a CPU node. ARCHIVE is the root
+of the YYYY/MM layout, PLAN is days.jsonl with the adjacent .ready marker,
+and the remaining arguments are full hashes of the frozen model, solver
+coordinator and HICAR pin. This command only inspects files.
+
+```sh
+python -m hybrid_wind.reconcile ARCHIVE PLAN FROZEN_SHA COORDINATOR_COMMIT HICAR_COMMIT
+```
+
+The audit distinguishes time coverage from full days whose calendar
+package, source versions, model and grid are compatible. Partial days and
+the earlier two-day station package remain useful pilot evidence. Keep
+them out of the daily production destination. Never fill a partial day
+by writing an overlapping block.
+
+At be8b520 use `python3 -m hybrid_wind.vector_effect FEB_SCORE JUL_SCORE`
+to separate magnitude and orientation effects. Repeating crossday at
+45314f3 adds the simultaneous residual calculation. Run
+`python3 -m hybrid_wind.calibration_coverage ROOT CAL` at d459bec
+to check historical availability of the calibration network using
+finite flags without accessing reserved verification outcomes.

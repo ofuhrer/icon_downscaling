@@ -56,11 +56,31 @@ See `case_studies/swiss_200m/validation/swiss_200m_linard_11node_20261128.json`.
 The 2005–2024 objective is 175,320 hourly 10 m speeds and vectors across
 Switzerland within 5,000 GPU node-hours, with CPU and storage separate.
 Use the native 1,480 × 1,060 LV95 predictor grid, analytic density and
-24-level incremental projection. Job 6033266 at f1ea93f processed a national
-day with the delivered MLWind map, passed validation and verified restart
-in 915 s on one exclusive CPU node. A linear scenario is 1,857 CPU
-node-hours for the archive. Three uncompressed float32 fields require
-3.30 TB. Rebuilding predictors and GP inference are separate costs.
+24-level incremental projection. At 27e992e two additional national days
+used monthly packages with 118–120 reporting sites. Jobs 6033494 and
+6033541 took 359 and 335 s on four CPUs. Solvers 6033543 and 6033544
+took 890 and 885 s on exclusive CPU nodes. The four-day extrapolation
+for 7,305 days is 1,799 exclusive CPU node-hours, 2,916 shared CPU-hours
+for predictors and GP, 117 shared CPU-hours for publication and retry
+checks, zero GPU time and 3.02 TB of NetCDF. It excludes uncertainty
+fields and exceptional retries. Plan about 16 GB scratch per active day.
+
+At fe5b925 the private archive under the durable root in
+`hybrid_wind/pilot_27e992e` passed readback and retry checks for 97
+hours. Only the February and July 2020 daily products have matching
+monthly input receipts. Keep earlier-package and partial-day pilots
+separate from a future release. No production allocation is authorized
+by this pilot.
+
+At d555fe5 the 11 February and 15 July 2020 hybrid speed MAEs were
+2.527 and 0.887 m/s versus 2.499 and 0.980 for the gridded blend.
+Point MLWind led in February. HICAR and the hybrid were close in July.
+The storm hybrid detected nine additional >8 m/s events at the cost
+of 37 extra false alarms relative to the blend. Hybrid mean vector errors
+were 3.048 and 1.442 m/s vs 3.328 and 1.662 for the blend. HICAR led
+in July at 1.268. At be8b520 magnitude accounted for 87–88% of the
+pooled vector gains over the blend. Direction gains were uncertain.
+Keep the original solver as a candidate for independent evaluation.
 
 The three 2020 development hours gave hybrid MAE of 1.190, 2.802 and
 1.022 m/s versus 1.275, 2.730 and 1.108 for the cheap gridded blend.
@@ -86,11 +106,8 @@ At 27e992e two independent Swiss daily runs for 1–2 January 2005
 passed all 48 GP checkpoints and the midnight predictor and wind joins.
 At 76992c5 both vector components and speed matched the four-hour
 reference exactly. Jobs 6033457 and 6033458 took 892 and 880 s on one
-exclusive CPU node each. The two-day linear scenario for 20 years is
-1,798 exclusive CPU node-hours plus 3,015 shared CPU-hours for predictor
-and GP work, zero GPU time and 3.02 TB of NetCDF. Each day used about
-15.8 GB scratch including intermediate files. Verify dense-network daily
-costs, archive transfer and retention before scaling.
+exclusive CPU node each. Their combined
+daily scratch use was about 15.8 GB per day including intermediate files.
 
 At four opening holdouts, hybrid speed MAE was 1.078 vs 1.204 m/s
 for the blend (192 station-hours). The gain fell to 0.045 m/s
@@ -128,10 +145,17 @@ speed control. At 41cc9f1 the 2020 hybrid beat a native speed blend
 retaining REA-L direction on mean vector error in all three development
 hours (pooled 2.197 vs 2.465 m/s).
 
-The nominal GP 90% interval covered 89.75% averaged across 48 sites in
-2020 but 85.17% at 12 high sites. Shifting it to the hybrid speed covered
-only 5 of 12 high sites in the February storm at 723d3d3. Calibrate hybrid
-residuals separately before publishing uncertainty.
+The original nominal GP 90% interval covered 89.75% on average
+across 48 sites in 2020 and 85.17% at 12 high sites. Transferring
+the dated GP interval to the hybrid covered 70.9% of the storm day.
+The GP weather and terrain adjustment at 77d58d9 reached 74.9%.
+Scaling by simultaneous hybrid residuals on 41 separate partner
+sites at 45314f3 reached 91.9% in February (12.62 m/s mean width)
+and 95.5% in July (3.93 m/s). Transferring July's scale to February
+failed at 66.4%. At d459bec the partner data had no support for the
+first 43,823 timestamps. Keep intervals experimental. Test a fallback
+using only information available throughout the period. Check physical
+boundary and metric sensitivities before freezing annual evaluations.
 
 At 19851ae a separate 10 km context exclusion around all 48 target sites
 increased annual GP hourly MAE by 0.024 m/s. Reserve 2019 for independent

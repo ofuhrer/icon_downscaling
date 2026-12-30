@@ -1074,3 +1074,208 @@ and retries. The next timing test should use a full dense-network day
 with the same inputs for both vector controls. Independent annual
 qualification still requires frozen parameters and a separate decision
 on scaling beyond pilots.
+
+## Dense-network days and independent archive readback
+
+### Protocol
+
+Two additional Swiss development days extend the storm and summer
+single-hour checks to every hour of 11 February and 15 July 2020 UTC.
+The comparison holds out the same 48 Swiss targets from the station
+correction. The 19 SwissMetNet sites have ten-minute vectors. The other
+29 are partner sites used for speed only. The broader 83 target IDs
+are excluded from all statistical conditioning. These selected weather
+days are development evidence. Neither 2019 nor 2023 scores informed
+the model or the calibration test.
+
+At 27e992e, HICAR pin 0294a983, both cases use LV95 static 6033247,
+24 levels, direct REA-L U/V/W, exponential density, reporting-only GP
+covariance, the dated SwissMetNet rule and the original 0.75, 100 m
+increment. Two exclusive pp-short solver jobs each requested eight
+threads. Preparation jobs requested four CPUs and 16 GiB of memory.
+Both used the monthly files from 0494f83, which contain no target winds.
+
+| Case | Reports per hour | GP job, seconds | Solver job, seconds | Publication, seconds | Restart check, seconds |
+|---|---:|---:|---:|---:|---:|
+| February | 118–119 | 6033494, 359 | 6033543, 890 | 706.50 | 4.16 |
+| July | 118–120 | 6033541, 335 | 6033544, 885 | 710.38 | 4.15 |
+
+At 704b7a9 jobs 6033495 and 6033499 retrieved the 19 station records
+by abbreviation. Five February station-hours had an incomplete set of
+ten-minute speeds. The vector sample uses complete sextets with both
+quality indicators at least 4. The 451 and 456 valid hourly vectors
+are means of the six meteorological vectors. For paired observations,
+the six-report speed means matched corrected hourly speeds to within
+0.051 m/s. Corrected speeds are scored on the full available sample.
+Twelve installations are non-rooftop masts at 10 m.
+
+At 9d0a4e2 jobs 6033542 and 6033545 used the archived 200 m HICAR
+winds rotated to east and north. Each hourly speed was checked against
+the annual extraction, with the original vector examples at hours 986
+and 4718 checked separately. Jobs 6033546 and 6033549 sampled the
+GP and 1 km controls. Jobs 6033553 and 6033554 add the daily solver
+outputs. At d555fe5 the verification matches grid hashes, station and
+time coordinates, model and station packages, reporting counts and
+prior checks. Speed MAE gives stations equal weight. Vector errors
+and direction errors pool the valid pairs.
+
+### Speed and event skill
+
+Errors are in m/s. The first two rows use the original station-specific
+posterior with the full eligible context and the archived point REA-L
+predictors. The gridded GP uses the dated subset of the network and the
+reconstructed predictors. Its blend uses the 1 km parent wind magnitude.
+Consequently the point versus grid comparison includes differences in
+station support and conditioning. The gridded blend is the matched
+control for the cost of the projected method.
+
+| Method | February MAE | February CSI >8 m/s | July MAE |
+|---|---:|---:|---:|
+| MLWind at stations | 2.171 | 0.456 | 0.980 |
+| 75/25 point blend | 2.365 | 0.504 | 0.942 |
+| HICAR | 4.352 | 0.319 | 0.896 |
+| 1 km REA-L parent | 4.210 | 0.364 | 1.064 |
+| Dated gridded GP | 2.506 | 0.337 | 1.022 |
+| 75/25 gridded blend | 2.499 | 0.476 | 0.980 |
+| Projected hybrid | 2.527 | 0.455 | 0.887 |
+
+February had 1,145 observed site-hours and 286 events above 8 m/s.
+The hybrid detected 189 with 129 false alarms, against 180 and 92 for
+the gridded blend. July had 1,123 observed site-hours and only three
+events. All methods missed those three. Hybrid speed biases were
++0.532 and +0.319 m/s respectively.
+
+| Terrain or instrument subset | February blend | February hybrid | July blend | July hybrid |
+|---|---:|---:|---:|---:|
+| 12 high sites, TPI >50 m | 3.472 | 3.653 | 1.186 | 1.086 |
+| 13 valley sites, TPI <−50 m | 2.734 | 2.661 | 1.006 | 0.854 |
+| 12 non-roof 10 m SwissMetNet sites | 1.734 | 1.612 | 0.821 | 0.741 |
+
+In February the hybrid improved speed MAE at 24 of 48 sites relative
+to the gridded blend. The equal-site difference was +0.028 m/s (95%
+spatial interval −0.138 to +0.191). In July 38 sites improved and
+the difference was −0.093 m/s (−0.138 to −0.047). The July hybrid
+and HICAR speed difference was −0.009 m/s (−0.114 to +0.084).
+Paired resampling at 6f49a34 draws 18 occupied 50 km blocks with
+replacement 5,000 times, keeping each site's entire daily record
+together. These intervals describe variation across locations within
+the selected weather. They do not address year-to-year variability.
+
+### Vectors and direction
+
+| Method | February vector error | July vector error | February direction MAE | July direction MAE |
+|---|---:|---:|---:|---:|
+| 1 km REA-L | 3.839 | 1.512 | 20.05° | 24.58° |
+| GP speed with REA-L direction | 3.413 | 1.752 | 20.05° | 24.58° |
+| Gridded blend with REA-L direction | 3.328 | 1.662 | 20.05° | 24.58° |
+| HICAR | 3.433 | 1.268 | 19.87° | 25.08° |
+| Projected hybrid | 3.048 | 1.442 | 19.47° | 23.25° |
+
+Mean vector error uses m/s. Direction uses observed scalar speed ≥2.5 m/s,
+370 cases in February and 119 in July. At ≥1 m/s the hybrid scored
+27.45° and 37.81° versus 28.17° and 37.97° for the matched blend.
+On the 12 non-rooftop 10 m masts the hybrid's vector errors were
+2.551 and 1.419 m/s versus 2.772 and 1.610 for the blend, and 2.785
+and 1.231 for HICAR.
+
+At be8b520, substituting the hybrid vector magnitude and orientation
+into the gridded blend in both orders and averaging the two contributions
+assigned 0.244 of the 0.280 m/s pooled February improvement to magnitude.
+In July the magnitude contribution was 0.193 of 0.220 m/s. For the
+19 sites, resampling the 15 occupied spatial blocks gave equal-site
+hybrid-minus-blend vector-error differences of −0.283 (−0.456 to −0.114)
+and −0.220 (−0.315 to −0.138) m/s. The corresponding orientation
+contributions were −0.039 (−0.148 to +0.053) and −0.026 (−0.071 to
++0.016). The hybrid lost to HICAR in July by 0.175 m/s (+0.039 to
++0.300). The vector gains over a speed-only correction are encouraging.
+There is little evidence for a systematic improvement in direction.
+
+### Calibration transfer
+
+At d1b7f5d the 41 eligible partner installations were chosen from
+validation sites outside the 529 training IDs, the 121 conditioning IDs
+and the 83 test IDs. Mast identity, position and dated availability were
+checked. These sites are separate from the 48 scores. They are a
+development calibration set, since they participated in the original
+model validation split. Each day 39 sites provided reports, giving
+915 February and 909 July calibration pairs. At c136d60 jobs 6033552
+and 6033555 rebuilt posterior distributions at all 89 native cells.
+Expected speeds matched the GP maps within 0.000006 m/s. Jobs 6033556
+and 6033557 sampled the paired hybrid fields.
+
+The 90% GP interval translated to the hybrid speed failed in the storm.
+A separate experiment at 77d58d9 used GP predictions at the calibration
+stations for 7,702 hours in 2020. It excluded all three development
+days and seven days on either side of each, plus the training and
+validation time margin. The 24-hour control reproduced the earlier
+GP replay. The fit used 292,982 calibration reports and took the 90th
+percentile of absolute errors normalized by the corresponding upper
+or lower distance from the GP mean. For REA-L speeds ≤8 and >8 m/s
+the scale factors were 0.999 and 1.223 at TPI ≤50 m and 1.040 and
+1.458 above 50 m. This improved storm GP coverage from 76.4% to
+84.0% but transferred poorly to the hybrid.
+
+| Hybrid interval test | February coverage | Width in m/s | July coverage | Width in m/s |
+|---|---:|---:|---:|---:|
+| Translated GP interval | 70.9% | 7.26 | 94.6% | 5.02 |
+| GP weather and terrain adjustment | 74.9% | 8.64 | 94.7% | 5.06 |
+| Opposite day hybrid residuals | 66.4% | 5.83 | 99.7% | 6.59 |
+| Same day hybrid residuals | 91.5% | 12.25 | 94.3% | 3.79 |
+| Same hour hybrid residuals | 91.9% | 12.62 | 95.5% | 3.93 |
+
+The last three methods at 6f49a34 and 45314f3 use the empirical
+90th percentile of absolute hybrid error divided by GP half-width on
+the 41 separate sites. The resulting symmetric interval is truncated
+at zero. Same-day calibration uses the entire day including future
+reports. Same-hour calibration uses only simultaneous reports and
+covered 87.2% at high sites and 90.7% in valleys during the storm.
+Its average interval score (width plus 20 times distance outside)
+was 15.26 vs 19.60 for the simple translated interval in February,
+and 4.47 vs 5.43 in July. The large storm widths matter for usability.
+
+At d459bec an outcome-blind audit verified both days' calibration
+counts. This partner archive lacks the first 43,823 ending timestamps.
+Of the remaining 131,497, 169 had fewer than 20 eligible reports
+and 25 had fewer than ten. Historical counts after the screen reached
+as low as four. Keep this method experimental. It requires additional
+contemporaneous data, a sparse-network fallback and independent
+seasonal validation before any nominal coverage claim.
+
+### Durable transfer, restart and cost
+
+The private pilot is under
+`/store_new/mch/msopr/olifu/icon_downscaling/hybrid_wind/pilot_27e992e/YYYY/MM`.
+At baf4821 job 6033558 copied and rechecked the final hour, jobs
+6033561–6033562 the opening days and jobs 6033563–6033564 the two
+dense days. Each second pass verified the receipt and existing data
+without recopying. Daily copy times including checksum verification
+were 0.87–1.09 s. First readback took 0.32–0.50 s per day. Each
+two-CPU publication allocation, including startup, source verification,
+transfer, readback and retry, lasted 27–30 s. These short transfers
+may benefit from caching.
+
+The final audit at fe5b925 (6033568) found 97 distinct hours in five
+files totalling 1,696,725,503 NetCDF bytes, one grid and source version,
+no overlaps and no conflicting shared endpoints. The only substituted
+lag is at the first interval. Both dense days match the monthly calendar.
+The opening pair used the earlier two-day station package and the final
+hour is a partial day. These three products should remain pilot evidence.
+The calendar has 7,303 further daily items, subject to a production
+decision and a compatible release. The pilot is not a continuous archive.
+
+The February and July jobs passed the vector constraint, GP binding
+and full-field checks. Peak flux residuals were 1.48 × 10⁻¹³ and
+8.34 × 10⁻¹⁴ kg m⁻² s⁻¹ or less. Job 6033569 measured combined
+scratch use of 15.76 and 16.02 GB including output, excluding linked
+statics. NetCDF bytes were 410,918,293 and 416,237,595.
+
+A flat 7,305-day extrapolation of all four daily jobs gives **1,799
+exclusive CPU node-hours**, **2,916 shared CPU-hours** for predictors
+and GP, **117 shared CPU-hours** for private publication including
+one retry check, **zero GPU hours** and **3.02 TB** of NetCDF. At
+one full node for each preparation and publication job with unchanged
+timings, the total would be about 2,587 CPU node-hours. This second
+figure is a reservation scenario. Actual shared CPU accounting differs.
+The extrapolation excludes static preparation, queueing, exceptional
+retries, independent evaluation and generation of any uncertainty
+fields. Four days establish feasibility of the tested path only.
