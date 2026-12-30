@@ -8,6 +8,7 @@ import pandas as pd
 
 from .annual import join, paired_changes
 from .daily import sealed
+from .day_sampling import sampling_table
 from .dense_score import speed_metrics
 from .holdout import MODEL, PLAN, SOURCE
 from .holdout_score import assemble, score
@@ -184,6 +185,11 @@ def year(root, inputs, folder, short):
             dict(group=name, **evaluate(obs[use], data["lower"][use], data["upper"][use]))
         )
     pd.DataFrame(metrics).to_csv("dated_intervals.csv", index=False, mode="x")
+    # Fixed comparison for the sampling check. No hybrid forecasts are imputed.
+    mask = groups["monthly90"]
+    sampling_table(
+        data["ending_utc"], obs[:, mask], methods["dated_blend"][:, mask], methods["dated"][:, mask]
+    ).to_csv("sampling.csv", index=False, mode="x")
 
 
 if __name__ == "__main__":

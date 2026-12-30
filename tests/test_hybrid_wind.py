@@ -1425,3 +1425,30 @@ def test_scoped_receipt_must_bind_the_correct_endpoint(tmp_path):
     row.update(sha256="right", clearance_m=0)
     with pytest.raises(ValueError, match="exception"):
         bind()
+
+
+def test_station_day_sampling_keeps_calendar_and_common_site_weights():
+    from hybrid_wind.day_sampling import designs, changes
+
+    days = np.arange("2019", "2020", dtype="datetime64[D]")
+    sample = dict(designs(days, draws=12))
+    np.testing.assert_array_equal(np.flatnonzero(sample["first_days"]), [0, 90, 181, 273])
+    for name, k in (("quarterly", 4), ("monthly", 12), ("four_per_month", 48)):
+        w = sample[name]
+        np.testing.assert_array_equal((w > 0).sum(1), [k] * 12)
+        np.testing.assert_allclose(w.sum(1), 365)
+        for ix in np.array_split(np.arange(12), 4):
+            month = (days.astype("datetime64[M]") - np.datetime64("2019-01")).astype(int)
+            subset = np.isin(month, ix)
+            np.testing.assert_allclose(w[:, subset].sum(1), subset.sum())
+
+    obs = np.zeros((48, 2))
+    obs[:24, 1] = np.nan
+    a = np.ones_like(obs)
+    a[:24, 0] = -1
+    b = np.full_like(obs, 0.75)
+    result = changes(obs, a, b, np.array([[1, 1], [1, 0], [0, 1]]))
+    np.testing.assert_allclose(result["hourly_mae"], [0.25, 0.25])
+    np.testing.assert_allclose(result["mean_mae"], [-0.25, 0.25])
+    with pytest.raises(ValueError, match="complete draw"):
+        changes(obs, a, b, np.array([[1, 0]]))
