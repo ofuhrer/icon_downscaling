@@ -626,3 +626,15 @@ def test_vector_control_keeps_direction():
     np.testing.assert_allclose(m["blend"], [[-1.2], [1.6]])
     with pytest.raises(ValueError):
         controls(1.0, 0.0, 0.0)
+
+
+def test_daily_skill_uses_equal_sites_and_matched_events():
+    from hybrid_wind.dense_score import speed_metrics
+
+    obs = np.array([[10.0, 8.0], [np.nan, 5.0]])
+    pred = np.array([[9.0, 10.0], [20.0, 9.0]])
+    s = speed_metrics(obs, pred)
+    assert (s["mae"], s["bias"], s["mean_error"]) == (2.0, 1.0, 2.0)
+    assert (s["n"], s["hits"], s["miss"], s["false"]) == (3, 1, 0, 2)
+    with pytest.raises(ValueError):
+        speed_metrics(obs, pred * np.nan)
