@@ -8,8 +8,7 @@ import os
 import subprocess
 
 
-def retrieve(day, averages, hours):
-    import eccodes as ec
+def parameter_ids():
     import yaml
 
     table = Path("/user-environment/env/rea-l-ch1/share/metkit/paramids.yaml")
@@ -19,9 +18,11 @@ def retrieve(day, averages, hours):
         if int(k) >= 500000
     }
     params["asob_s"] = 500078
-    base = f"retrieve,class=rd,stream=reanl,expver=r001,model=icon-rea-l-ch1,type=cf,date={day:%Y%m%d},time=0000"
-    records = {}
-    categories = [
+    return params
+
+
+def categories(averages, hours):
+    return [
         ("averages", "sfc", [], averages, ["u_10m_av", "v_10m_av"]),
         (
             "surface",
@@ -33,7 +34,15 @@ def retrieve(day, averages, hours):
         ("model", "ml", [71, 80], hours, ["u", "v", "t", "w"]),
         ("pressure", "pl", [700, 850], hours, ["u", "v", "t"]),
     ]
-    for tag, family, levels, steps, names in categories:
+
+
+def retrieve(day, averages, hours):
+    import eccodes as ec
+
+    params = parameter_ids()
+    base = f"retrieve,class=rd,stream=reanl,expver=r001,model=icon-rea-l-ch1,type=cf,date={day:%Y%m%d},time=0000"
+    records = {}
+    for tag, family, levels, steps, names in categories(averages, hours):
         if not steps:
             continue
         ids = {params[k]: k for k in names}

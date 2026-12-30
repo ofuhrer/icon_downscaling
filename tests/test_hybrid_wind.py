@@ -1099,3 +1099,55 @@ def test_annual_shape_and_duplicates():
             join([a, broken], ends, good)
     with pytest.raises(ValueError, match="invalid daily"):
         join([a, dict(b, hybrid=speed * np.nan)], ends, good)
+
+
+def test_rea_catalogue_counts_and_edges():
+    from datetime import datetime
+    from hybrid_wind.catalogue import groups, cycles
+    from hybrid_wind.predictors import categories
+
+    params = {
+        k: i for i, k in enumerate(sorted({x for *_, names in categories([], []) for x in names}))
+    }
+    for start, expected in [
+        (datetime(2020, 2, 11), 7075),
+        (datetime(2005, 1, 1), 7063),
+        (datetime(2024, 12, 31), 7075),
+    ]:
+        result = cycles(start, 1)
+        assert (
+            sum(
+                len(ids) * max(1, len(lev)) * len(steps)
+                for _, times in result
+                for _, _, lev, steps, ids in groups(times, params)
+            )
+            == expected
+        )
+        assert result[-1][1] == [set(range(10, 61, 10)), {0}, {0}]
+    first = cycles(datetime(2019, 12, 31), 2)
+    assert first[2][0] == datetime(2020, 1, 1)
+    assert list(map(len, first[2][1])) == [144, 24, 24]
+    with pytest.raises(ValueError):
+        cycles(datetime(2020, 2, 11), 32)
+
+
+def test_rea_catalogue_gap_and_duplicate():
+    from datetime import datetime
+    from hybrid_wind.catalogue import inventory, minutes
+
+    assert [minutes(k) for k in ["24", "10m", "1h10m"]] == [1440, 10, 70]
+
+    class Store:
+        def list(self, req, keys):
+            assert keys and req["step"] == ["10m", "1", "70m"]
+            for s in self.steps:
+                yield {"keys": dict(req, step=s, param="503743"), "length": 1000}
+
+    db = Store()
+    db.steps = ["1", "1h10m"]
+    args = db, datetime(2020, 2, 11), "sfc", [], {10, 60, 70}, [503743]
+    out, gaps = inventory(*args)
+    assert len(out) == 2 and gaps == [(503743, None, 10)]
+    db.steps = ["1", "1"]
+    with pytest.raises(ValueError, match="unexpected catalogue"):
+        inventory(*args)
