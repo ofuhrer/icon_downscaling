@@ -1214,3 +1214,45 @@ def test_reserved_windows_are_complete_utc_days():
             planned_window(start + timedelta(hours=hours), n)
     with pytest.raises(ValueError):
         planned_window(start + timedelta(minutes=1), 24)
+
+
+def test_point_year_calendar():
+    from hybrid_wind.point_year import selection
+
+    ends = np.arange("2019-01-01T01", "2020-01-01T01", dtype="datetime64[h]")
+    (ix,) = selection(ends, "pilot")
+    assert len(ix) == 120
+    assert ix[0] == 0 and ix[-1] == 8759
+    full = selection(ends, "year")
+    assert list(map(len, full)) == [
+        d * 24 for d in (31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
+    ]
+    np.testing.assert_array_equal(np.concatenate(full), np.arange(8760))
+    with pytest.raises(AssertionError):
+        selection(ends[:-1], "year")
+
+
+def test_station_replay_uses_dated_context_and_excludes_targets(monkeypatch):
+    from hybrid_wind import holdout
+
+    class GP:
+        names = ["NWP_WSPEED_10M_AV", "TOPO_TPI_2000M"]
+
+        def condition(self, x, y, policy):
+            assert len(y) == len(x)
+            assert np.max(x[:, 0]) < 9
+            return np.nansum(x[:, 0] * y)
+
+        def predict(self, z, x):
+            return (np.full(len(x), z),)
+
+    f = np.array([[[2.0, 0], [3.0, 1], [4.0, 2], [9.0, 3]]])
+    obs = np.array([[1.0, 2.0, 3.0, 99.0]])
+    monkeypatch.setattr(holdout, "station_inputs", lambda *args: (f, obs, ["A", "B", "C"]))
+    dated = (["C", "A"], np.array([[3.0, 1.0]]), np.array([False, True]))
+    res = holdout.station_control(GP(), {}, [0], dated=dated)
+    assert res["mlwind"].item() == 20 and res["obs"].item() == 99
+    assert res["dated"].item() == 14 and res["buffered"].item() == 2
+    assert res["different"].item() == 0
+    with pytest.raises(ValueError):
+        holdout.station_control(GP(), {}, [0], dated=(["C", "C"], *dated[1:]))

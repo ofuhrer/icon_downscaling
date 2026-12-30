@@ -49,7 +49,7 @@ def station_values(folder, key, read, rows, cols):
     return result
 
 
-def station_control(model, coords, ends):
+def station_inputs(model, coords, ends):
     from analysis.wind2020.extract import B, chunk
 
     folder = B / "stations"
@@ -79,23 +79,52 @@ def station_control(model, coords, ends):
             _, safe = split_masks(requested, axis(data, chunk))
             if not safe.all() or set(coords["excluded"]) & set(chunk(data, "station")):
                 raise ValueError("training or validation overlap")
-    n = len(context)
     cols = np.array([list(stations).index(s) for s in np.r_[context, coords["ids"]]])
     f = np.stack([station_values(x, k, chunk, rows, cols) for k in model.names], axis=-1)
     obs = station_values(y, "WmeanH", chunk, rows, cols)
     if not np.isfinite(f).all() or np.isinf(obs).any():
         raise ValueError("invalid predictors or reports")
+    return f, obs, context
+
+
+def station_control(model, coords, ends, *, dated=None):
+    f, obs, context = station_inputs(model, coords, ends)
+    n = len(context)
     # Match the published MLWind point comparison including its noise convention.
     point = np.stack(
         [model.predict(model.condition(a[:n], b[:n], "replay"), a[n:])[0] for a, b in zip(f, obs)]
     )
-    return dict(
+    result = dict(
         mlwind=point,
         obs=obs[:, n:],
         station_rea=f[:, n:, model.names.index("NWP_WSPEED_10M_AV")],
         tpi=f[0, n:, model.names.index("TOPO_TPI_2000M")],
         point_count=np.isfinite(obs[:, :n]).sum(1),
     )
+
+    if dated is not None:
+        ids, measurements, keep = dated
+        cols = np.array([list(context).index(k) for k in ids])
+        if (
+            len(set(cols)) != len(cols)
+            or measurements.shape != (len(ends), len(ids))
+            or keep.shape != (len(ids),)
+            or keep.dtype != bool
+        ):
+            raise ValueError("invalid dated point inputs")
+        for name, mask in (("dated", np.ones_like(keep)), ("buffered", keep)):
+            result[name] = np.stack(
+                [
+                    model.predict(
+                        model.condition(row[cols[mask]], reports[mask], "observed"), row[n:]
+                    )[0]
+                    for row, reports in zip(f, measurements, strict=True)
+                ]
+            )
+        result["dated_count"] = np.isfinite(measurements).sum(1)
+        result["buffered_count"] = np.isfinite(measurements[:, keep]).sum(1)
+        result["different"] = (np.isfinite(measurements) & (measurements != obs[:, cols])).sum(1)
+    return result
 
 
 def planned_window(start, n):
