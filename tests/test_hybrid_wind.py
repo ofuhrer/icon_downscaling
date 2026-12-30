@@ -1035,3 +1035,67 @@ def test_worker_endpoints_and_order(monkeypatch):
     monkeypatch.setattr(produce, "direct_chunk", lambda *args: worker(*args)[::-1])
     with pytest.raises(ValueError, match="analysis hour"):
         list(produce.hourly_fields(*args))
+
+
+def test_paired_bootstrap_preserves_sites_and_recomputes_mean_wind():
+    from hybrid_wind.annual import paired_changes, sampling_weights
+
+    e = np.array([100, 120, 60000])
+    n = np.zeros(3)
+    s, t, k = sampling_weights(e, n, 15, 200, 1)
+    assert k == 2 and (s[:, 0] == s[:, 1]).all() and ((s[:, 0] + s[:, 2]) == 2).all()
+    assert (t.sum(1) == 15).all()
+    y = np.ones((15 * 24, 3)) * 3
+    y[::2, 1] = np.nan
+    pred = np.full_like(y, 3.0)
+    pred[::2, 0] += 2
+    pred[1::2, 0] -= 2
+    pred[:, 1] += 1
+    control = np.full_like(y, 3.0)
+    out = paired_changes(y, pred, control, e, n, draws=200)
+    np.testing.assert_allclose(out.change, [1, 1 / 3])
+    np.testing.assert_allclose(out.low, [0, 0])
+    np.testing.assert_allclose(out.high, [1.5, 0.5])
+    pred[1, 0] = np.nan
+    with pytest.raises(ValueError, match="incomplete"):
+        paired_changes(y, pred, control, e, n, draws=20)
+
+
+def test_annual_shape_and_duplicates():
+    from hybrid_wind.annual import join, METHODS
+
+    ends = np.arange("2019-12-30T01", "2020-01-01T01", dtype="datetime64[h]")
+    good = np.ones((48, 3), bool)
+    shared = dict(
+        ids=np.arange(3),
+        excluded=np.arange(4),
+        e=np.arange(3),
+        n=np.arange(3),
+        tpi=np.zeros(3),
+        ground=np.ones(3),
+        ground_all=np.ones(3),
+        smn=np.ones(3),
+        model_sha="a",
+        plan_sha="b",
+        source="c",
+    )
+    speed = np.ones((24, 3))
+    static = dict(
+        shared,
+        **{
+            k: speed
+            for k in (*METHODS, "obs", "rea_u", "rea_v", "hybrid_u", "hybrid_v", "upper", "lower")
+        },
+        loo_factor=np.ones(24),
+        measured=np.ones((24, 3, 3)),
+    )
+    a, b = [dict(static, ending_utc=ends[i : i + 24]) for i in (0, 24)]
+    out = join([a, b], ends, good)
+    assert out["measured"].shape == (48, 3, 3)
+    with pytest.raises(ValueError, match="missing"):
+        join([a], ends, good)
+    for broken in [a, dict(b, ids=np.arange(3)[::-1]), dict(b, obs=speed * np.nan)]:
+        with pytest.raises(AssertionError):
+            join([a, broken], ends, good)
+    with pytest.raises(ValueError, match="invalid daily"):
+        join([a, dict(b, hybrid=speed * np.nan)], ends, good)
