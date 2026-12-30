@@ -928,3 +928,38 @@ def test_terrain_comparison_keeps_station_hours_together():
     assert pooled["low"] == 0 and pooled["high"] == 4
     with pytest.raises(ValueError):
         compare(*args[:2], ~valid, *args[3:])
+
+
+@pytest.mark.parametrize(
+    "dims", [("time", "station"), ("station", "time"), ("station",), ("time",)]
+)
+def test_parent_station_read_matches_across_time_chunks(tmp_path, dims):
+    import json
+    from hybrid_wind.holdout import station_values
+
+    shape = {"time": 6, "station": 4}
+    sizes = {"time": 3, "station": 4}
+    meta = {
+        "shape": [shape[k] for k in dims],
+        "dimension_names": list(dims),
+        "chunk_grid": {"configuration": {"chunk_shape": [sizes[k] for k in dims]}},
+        "data_type": "float32",
+    }
+    (tmp_path / "var").mkdir()
+    (tmp_path / "var" / "zarr.json").write_text(json.dumps(meta))
+    array = np.arange(np.prod(meta["shape"])).reshape(meta["shape"])
+
+    def read(folder, key, *index):
+        if "time" not in dims:
+            return array
+        d = dims.index("time")
+        return np.split(array, 2, axis=d)[index[d]]
+
+    rows = np.array([2, 3, 5])
+    cols = np.array([3, 1])
+    actual = station_values(tmp_path, "var", read, rows, cols)
+    expected = np.empty((3, 2))
+    for i, t in enumerate(rows):
+        for j, s in enumerate(cols):
+            expected[i, j] = array[tuple(t if name == "time" else s for name in dims)]
+    np.testing.assert_array_equal(actual, expected)
