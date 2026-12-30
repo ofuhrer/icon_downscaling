@@ -9,6 +9,7 @@ import os
 import numpy as np
 from pyproj import Transformer
 from hybrid_wind.analysis import Domain
+from hybrid_wind import column
 
 BASE = datetime(2022, 5, 2)
 EPOCH = datetime(2020, 1, 1)
@@ -32,7 +33,9 @@ def remap(x, y, lon, lat):
     return cell(north, n) * len(east) + cell(east, e)
 
 
-def run(folder, archive, out, pilot, increments, tangent):
+def run(folder, archive, out, pilot, increments, tangent, compensate=False):
+    if compensate and (not increments or tangent or pilot):
+        raise ValueError("use --compensate with --increments only")
     domain = Domain(folder / "domain.nc")
 
     def load(h):
@@ -75,8 +78,20 @@ def run(folder, archive, out, pilot, increments, tangent):
         right = load(h)
         if np.array_equal(left.u, right.u) and np.array_equal(left.v, right.v):
             raise ValueError("unchanged input")
-        diag = domain.hour(left, right, increments=increments)
-        hybrid = domain.hour(left, right, mlspeed, 0.75, increments=increments, tangent=tangent)
+        if compensate:
+            if last != h - 1:
+                base = column.prepare(domain.mesh, left)
+            other = column.prepare(domain.mesh, right)
+            hybrid = column.analyze(domain, base, other, mlspeed)
+            base = other
+            diag = dict(
+                speed=hybrid.pop("diagnostic"),
+                u=hybrid.pop("diagnostic_u"),
+                v=hybrid.pop("diagnostic_v"),
+            )
+        else:
+            diag = domain.hour(left, right, increments=increments)
+            hybrid = domain.hour(left, right, mlspeed, 0.75, increments=increments, tangent=tangent)
         last, left = h, right
         for name, pt in points.items():
             r = stations[h, name]
@@ -106,6 +121,7 @@ def run(folder, archive, out, pilot, increments, tangent):
             diagnostic_v=diag["v"],
             increments=increments,
             tangent=tangent,
+            compensate=compensate,
             ml=mlspeed,
             end_hour=h,
             static_sha256=domain.digest,
@@ -137,7 +153,16 @@ if __name__ == "__main__":
     p.add_argument("archive", type=Path)
     p.add_argument("out", type=Path)
     p.add_argument("--increments", action="store_true")
+    p.add_argument("--compensate", action="store_true")
     p.add_argument("--tangent", action="store_true")
     p.add_argument("--pilot", action="store_true")
     args = p.parse_args()
-    run(args.forcing, args.archive, args.out, args.pilot, args.increments, args.tangent)
+    run(
+        args.forcing,
+        args.archive,
+        args.out,
+        args.pilot,
+        args.increments,
+        args.tangent,
+        args.compensate,
+    )

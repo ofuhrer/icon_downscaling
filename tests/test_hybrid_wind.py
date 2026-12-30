@@ -176,3 +176,29 @@ def test_early_metadata(tmp_path):
         else:
             with pytest.raises(ValueError):
                 quality(*args)
+
+
+def test_compensated_column_transport():
+    from hybrid_wind.column import prepare, adjust
+
+    k, j, i = np.indices((25, 7, 11))
+    z = k * (20 + k * 1.7) + i * 50 + j * 20 * np.exp(-k * 0.1)
+    mesh = Terrain(z, (z[:-1] + z[1:]) / 2, 250)
+    rng = np.random.default_rng(10)
+    a = rng.normal(size=mesh.dz.shape)
+    w = Wind(a + 3, a + 1, a * 0.2, 1 + 0.05 * a)
+    base = prepare(mesh, w)
+    scale = rng.uniform(-0.8, 2, (7, 11))
+    scale[[0, -1]] = 0
+    scale[:, [0, -1]] = 0
+    out, f = adjust(mesh, base, scale)
+    np.testing.assert_allclose(f.residual(), 0, atol=1e-11)
+    for v, b in zip(mesh.at10(out), mesh.at10(base.wind)):
+        np.testing.assert_allclose(v, b * (1 + scale), atol=1e-12)
+    np.testing.assert_array_equal(f.z[[0, -1]], base.flux.z[[0, -1]])
+    np.testing.assert_array_equal(f.x[:, :, [0, -1]], base.flux.x[:, :, [0, -1]])
+    np.testing.assert_array_equal(f.y[:, [0, -1]], base.flux.y[:, [0, -1]])
+    for name in ("x", "y"):
+        np.testing.assert_allclose(
+            (getattr(f, name) - getattr(base.flux, name)).sum(0), 0, atol=1e-12
+        )
