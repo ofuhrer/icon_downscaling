@@ -56,29 +56,32 @@ See `case_studies/swiss_200m/validation/swiss_200m_linard_11node_20261128.json`.
 The 2005–2024 objective is 175,320 hourly 10 m speeds and vectors across
 Switzerland within 5,000 GPU node-hours, with CPU and storage separate.
 Use the native 1,480 × 1,060 LV95 predictor grid, analytic density and
-24-level incremental projection. The original two nearest-cell lookups
-changed 22 of 48 samples. Native sampling at ee52908 improved January
-MAE from 1.329 to 1.190 m/s. A national two-hour block at f1ea93f using
-delivered MLWind crossed midnight and passed audit and restart in 153 s
-on one CPU node. Three raw surface fields require 3.30 TB. The daily cost
-and historical inference path still need measurement.
+24-level incremental projection. Job 6033266 at f1ea93f processed a national
+day with the delivered MLWind map, passed validation and verified restart
+in 915 s on one exclusive CPU node. A linear scenario is 1,857 CPU
+node-hours for the archive. Three uncompressed float32 fields require
+3.30 TB. Rebuilding predictors and GP inference are separate costs.
 
 The three 2020 development hours gave hybrid MAE of 1.190, 2.802 and
-1.022 m/s versus 1.275, 2.730 and 1.108 for the cheap gridded blend at
-7f3fc5f. In the February storm, diagnostic winds at 12 high sites averaged
-26.57 m/s versus 11.15 observed. Hybrid bias was −2.21 m/s at the 23
-sites exceeding 8 m/s. Test background surface drag and height before
-tuning GP weights. Do not use the compensated return flow (15.50 m/s
-peak change in vertical wind) or HICAR wind_only (frozen horizontal winds).
-The 18-hour WFJ comparison gave no clear direction advantage.
+1.022 m/s versus 1.275, 2.730 and 1.108 for the cheap gridded blend.
+At 11c4b9b a neutral shear adjustment reduced storm diagnostic errors at
+12 high sites from 15.42 to 6.77 m/s. It increased hybrid MAE in January
+and February. Keep it out of production. At 1154e00 the original hybrid
+gave 2.20 m/s mean vector error over 57 SwissMetNet station-hours versus
+2.65 HICAR and 2.77 REA-L, driven by the single storm hour. Direction
+MAE was 16.68 degrees on 31 cases above the speed threshold. Do not use
+the compensated return flow (15.50 m/s peak vertical change) or HICAR
+wind_only (frozen horizontal winds).
 
-The first two hours of 2005 ran with reconstructed predictors and 20–21
-stations. The last 2024 interval used delivered MLWind. Both small-domain
-samples passed restart and interval checks. The missing first lag changed
-local speeds by up to 0.389 m/s under two replacements. Thinning the 2020
-network from 685 to 25 context sites shifted five predicted annual means
-by more than 0.2 m/s. Require a consistent historical network policy and
-independent skill tests before production. See the
+At aa46e2a station and grid time axes started in 2010. The first 43,823
+ending hours need reconstructed predictors. Only the first two hours
+of 2005 have been tested on a small grid with 20–21 context stations.
+The first lag choice changed local speeds by up to 0.389 m/s. Thinning
+the 2020 network to 25 sites changed five annual means by over 0.2 m/s.
+At 19851ae a separate 10 km context exclusion around all 48 target sites
+increased annual GP hourly MAE by 0.024 m/s. Reserve 2019 for independent
+annual verification after freezing the method. In 2023 exclude the last
+two ending hours for training overlap and adjacent predictors. See the
 [methods and evidence](../hybrid_wind/qualification.md).
 
 ## 2020 Swiss wind campaign

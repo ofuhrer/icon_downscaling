@@ -3,9 +3,10 @@
 **Development decision.** Retain the [native Swiss grid](#native-swiss-grid)
 with the 24-level solver and incremental reconstruction as the research
 control. It removes a second nearest-cell lookup. The [February test](#strong-wind-test)
-exposed large positive ridge errors in the unconditioned background. Investigate
-surface drag and the height of the background wind before increasing the
-statistical correction. The 20-year production remains unqualified.
+exposed large positive ridge errors in the unconditioned background. The [surface shear sensitivity](#surface-shear-sensitivity)
+reduced those background errors but worsened hybrid speed MAE in two of
+three cases. Keep the original hybrid. Reserve 2019 for full-year assessment
+after the historical predictor strategy is frozen. Production remains unqualified.
 
 ## Surface skill and mass closure
 
@@ -436,3 +437,162 @@ gave 1.307 and 1.022 m/s, versus 1.173 HICAR, 1.449 REA-L, 1.062 station
 GP and 1.069 native GP. A 75% native GP and 25% diagnostic scalar blend
 gave 1.060. Keep point and map evaluations separate. The three selected
 hours provide no independent annual or directional assessment.
+
+## Surface shear sensitivity
+
+The original horizontal interpolation takes winds near fine terrain that
+can be far above the coarser ICON surface. At the 12 high sites, the mean
+terrain difference was +171 m. For the February storm the raw estimate
+averaged 26.87 m/s there and the projected estimate 26.57, compared with
+11.15 observed. Most of this discrepancy is already present before projection.
+
+At 11c4b9b, job 6033267 first reproduced the 129 × 129 CHA control. Job
+6033270 repeated the comparison on the Swiss grid for the same three hours
+with the same 83 exclusions. For each level at height z above local terrain,
+r is the positive part of the terrain rise above remapped ICON HHL and z0
+is the corresponding 1 km ICON roughness predictor. Multiply the background
+horizontal components by
+
+```text
+1 + [log(1 + z/z0) / log(1 + (z+r)/z0) − 1] exp(−max(z−10,0)/100).
+```
+
+Lengths are metres. This neutral log-profile sensitivity holds input W and
+density fixed and leaves lower terrain unchanged before projection. The
+100 m decay and use of coarse z0 are assumptions. A neutral surface profile
+need not extend to the inferred reference height. All six national reference
+maps reproduced prior speed and component samples at the 48 stations within
+0.00002 m/s. Every output passed the scalar/vector and face residual checks.
+
+| 2020 speed MAE in m/s | Diagnostic | With shear | Hybrid | With shear | Hybrid MAE change, 95% spatial interval |
+|---|---:|---:|---:|---:|---:|
+| Jan 14, 01 UTC | 1.378 | 1.458 | 1.190 | 1.294 | +0.104 [+0.043, +0.179] |
+| Feb 11, 02 UTC | 6.892 | 4.601 | 2.802 | 2.817 | +0.015 [−0.303, +0.375] |
+| Jul 15, 14 UTC | 1.307 | 1.142 | 1.022 | 0.999 | −0.022 [−0.087, +0.057] |
+
+February high-site diagnostic MAE fell from 15.42 to 6.77 m/s. The change
+in the hybrid at the 23 sites above 8 m/s was adverse. MAE rose from 3.09
+to 3.53 m/s as mean speed fell from 10.32 to 9.44 m/s against 12.53 observed.
+Retain the original hybrid. Calibrating an isolated projection does not
+ensure better station-conditioned winds. Full-grid peak diagnostic speeds of
+77.31 and 68.39 m/s also warrant an audit of exposed grid cells.
+
+## Vector verification
+
+At 8efcedf job 6033271 retrieved ten-minute SwissMetNet speed and direction
+for the same three hours and rotated the original HICAR 200 m vector means
+into east and north components. At 1154e00 the 19 SwissMetNet target stations
+each supplied six distinct, consecutive observations per hour with both quality
+flags at least 4. Arithmetic mean speed agreed with the matched station target
+within 0.051 m/s. Wind installation coordinates agreed to within 2 m. Generic
+station coordinates can differ by hundreds of metres. The reference vector
+is the average of the six vectors derived using meteorological direction.
+It cannot capture variability within each ten-minute interval.
+
+| Method | Mean vector error in m/s | Vector RMSE in m/s | Direction MAE in degrees | Direction RMSE in degrees |
+|---|---:|---:|---:|---:|
+| REA-L | 2.771 | 3.840 | 18.24 | 32.41 |
+| HICAR | 2.648 | 4.228 | 19.12 | 31.93 |
+| Diagnostic | 2.901 | 4.906 | 17.01 | 29.16 |
+| Hybrid | 2.197 | 2.756 | 16.68 | 28.31 |
+| Diagnostic with shear | 2.394 | 3.202 | 16.89 | 29.09 |
+| Hybrid with shear | 2.323 | 2.941 | 16.66 | 28.37 |
+
+Mean vector error averages the magnitude of the two-component error over
+57 station-hours. Circular errors use the 31 with observed scalar mean at
+least 2.5 m/s. HICAR had the lowest vector error in January and July. The
+hybrid's pooled advantage came from February. Restricting to 12 non-roof
+10 m installations gave mean vector errors of 2.008 hybrid, 2.290 HICAR
+and 2.288 REA-L across 36 station-hours. Small directional differences on
+three selected hours provide insufficient evidence for a general ranking.
+
+## Independent test design and network dependence
+
+At aa46e2a, pp-short job 6033272 checked current MLWind station and grid
+time coordinates. The station training partition contains 529 IDs, with
+no overlap among 83 test targets. Validation uses 529 context and 156
+target IDs, disjoint from the test targets. Ending timestamps run from
+January 1 at 00 UTC through December 31 at 00 UTC in training years 2018,
+2022 and 2024. Validation years are 2017, 2021 and partial 2025. The
+retained partitions support this audit. The original training dataset
+has since moved, so exact historical training identity remains a limitation.
+
+The available station and grid predictors both start at 2010-01-01 00 UTC.
+They have continuous time axes through the end of 2024. This leaves
+43,823 requested ending hours to reconstruct, starting at 2005-01-01 01 UTC
+through 2009-12-31 23 UTC. Checking coordinates does not verify that every
+data chunk is readable. No extrapolation of the delivered GP maps across
+the missing years has been qualified.
+
+The design at 19851ae uses full parent arrays and the same site split.
+Temporal exclusions refer to wind intervals by their ending UTC timestamp.
+All 8,760 hours in 2019 avoid the training and validation timestamps even
+with a one-hour margin, yielding 396,835 available Swiss station-hours.
+In 2023 the hour ending 2024-01-01 00 UTC overlaps training. Omitting that
+hour and the preceding one for adjacent predictors leaves 8,758 hours
+and 396,534 station-hours. Keep 2019 as the complete independent year.
+The same audit finds one validation timestamp at the end of the 2020
+development year. No 2019 or 2023 skill scores enter development.
+
+The closest eligible context site to a Swiss test station is 530 m away.
+Six of 48 targets have a context neighbour within 1 km and 41 within
+10 km. Excluding all 109 IDs within 10 km of any Swiss test station
+leaves 576 possible context sites. The 2020 simultaneous exclusion replay
+used the frozen GP, same targets, same weather and a mean of 398.47
+reporting context sites per hour. The first 24 hours of the annual replay
+matched the pilot exactly. This tests posterior conditioning, without
+retraining the GP or running the 3D solver for a year.
+
+| 2020 equal-site result | Hourly MAE in m/s | MAE of annual means in m/s | Pooled CSI above 8 m/s |
+|---|---:|---:|---:|
+| GP, full | 1.2032 | 0.7436 | 0.2294 |
+| GP, 10 km exclusion | 1.2272 | 0.7397 | 0.2192 |
+| Cheap point blend, full | 1.1615 | 0.7337 | 0.2466 |
+| Cheap point blend, 10 km exclusion | 1.1801 | 0.7298 | 0.2415 |
+
+The GP hourly MAE rose at 37 sites. The change averaged +0.0240 m/s,
+with 95% temporal interval +0.0209 to +0.0267 for the 48 sites using
+2,000 paired seven-day circular block resamples. Predicted full-year site
+means changed by −0.154 to +0.356 m/s. Only SLFZNZ shifted by more than
+0.2 m/s in absolute value. A slight improvement in aggregate annual MAE
+therefore coexists with a local sensitivity to conditioning.
+
+## Daily national throughput
+
+Balfrin pp-short job 6033266 at f1ea93f with HICAR pin 0294a983 used
+one exclusive CPU node, eight requested CPU threads, the grid from
+6033247 and the delivered hourly MLWind product on 11 February 2020.
+It processed 25 endpoints using the next day's 00 UTC cycle at midnight
+and published a single 24-hour NetCDF. The Slurm elapsed time was 915 s.
+The measured extraction and decoding steps totalled 149.66 s. The driver
+took 702.32 s to publish, including 653.98 s in the hourly loop. The loop
+averaged 27.25 s per interval. The second invocation verified restart in
+4.34 s. The audit confirmed 24 distinct intervals without omissions,
+overlap or conflicting inputs. No GPU work was needed for this replay.
+
+A flat extrapolation of 915 s × 7,305 days gives 1,857 CPU node-hours.
+This includes cold starts, delivered target mapping, original wind retrieval,
+remapping, projection, scratch publication, restart and audit. It excludes
+predictor reconstruction, GP inference, static preparation, archive transfers,
+retries and queue time. Cache conditions and strong-wind file compression may
+differ across days. No throughput claim for the full historical chain follows
+from this one day.
+
+Local readback at d686a10 verified the transferred checksum, exact LV95
+coordinates, support, time bounds, nonnegative speeds and consistency with
+both vector components across the full day. Speed ranged from 0.039 to
+43.288 m/s. The maximum was at E 2632125, N 1103625 at 07 UTC. Minimum
+mean absolute change between consecutive maps was 0.370 m/s. Maximum
+residual was 1.73 × 10⁻¹³ kg m⁻² s⁻¹ or less. At 410,946,940 bytes per
+day including coordinates, compression and metadata, the corresponding
+storage scenario is 3.00 decimal TB. This excludes intermediates, replicas
+and any future uncertainty fields.
+
+The 02 UTC comparison with the separately withheld job 6033250 verified
+matching domain, source revisions, both forcing endpoints, weights, geometry
+and support. Across 1,372,000 fully supported cells the absolute speed
+difference averaged 0.100 m/s, with 95th and 99th percentiles of 0.380
+and 1.147 m/s and maximum 10.228 m/s. This measures sensitivity to using
+the operational versus replayed GP inputs. It is neither an error against
+observations nor an uncertainty bound. Keep the engineering day separate
+from held-out skill evaluation.

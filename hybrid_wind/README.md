@@ -228,3 +228,55 @@ the three distinct combinations explicitly.
 The 24-hour throughput case uses f1ea93f, AREA=swiss, STATIC_JOB=6033247,
 BEGIN=2020-02-11T00 and INTERVALS=24 with HELDOUT_SHA unset. This tests
 production with a delivered posterior and cannot verify held-out skill.
+
+### Surface shear, vector checks and evaluation masks
+
+From pushed snapshots with the standard partition and provenance checks,
+run shear.sbatch at 11c4b9b with AREA=cha, then AREA=swiss on one exclusive
+CPU node. These replays use the retained endpoint blocks, predictor grids
+and hash-checked held-out maps listed in shear.py. Check files.sha256 after
+transfer. Score each national case at 1154e00 in a private working directory.
+Use the 313 station table from score_pair with lv95.npz, and the 986 and
+4718 tables from score_block. The scalar and vector controls must reproduce
+the earlier answers to within 0.00002 m/s.
+
+```sh
+python3 -m hybrid_wind.score_shear SOURCE STATIONS shear-986.npz
+python3 -m hybrid_wind.score_directions SOURCE DIRECTIONS INSTALLATIONS .
+```
+
+Repeat score_shear for all three hours before running score_directions.
+SOURCE contains the annual station files. DIRECTIONS is the validated
+output of directions.sbatch at 8efcedf, with separate SwissMetNet CSVs
+and HICAR vector NPZs. INSTALLATIONS is the dated wind installations CSV.
+The observation and historical source data stay outside git.
+
+Run splits.sbatch at aa46e2a on pp-short to audit the training, validation,
+test and predictor time axes. The availability file contains finite flags
+and identifiers only. At 19851ae run the following commands with absolute
+paths. METADATA is stations_metadata.csv from MLWind. Use the frozen GP
+environment and obsweatherscale ec7c312. Run the pilot before full inference.
+Make the pushed repository importable on PYTHONPATH from the pilot and
+full directories. The sparse prefix allows reuse of the network comparison.
+
+```sh
+python3 -m hybrid_wind.reserve design INVENTORY METADATA SOURCE
+python3 -m hybrid_wind.reserve pilot SOURCE split-2020.npz pilot
+(cd pilot && python3 -m analysis.wind2020.predict sparse SOURCE/prod)
+python3 -m hybrid_wind.reserve full SOURCE split-2020.npz full
+(cd full && python3 -m analysis.wind2020.predict sparse SOURCE/prod)
+python3 -m hybrid_wind.network SOURCE full
+python3 -m hybrid_wind.sensitivity SOURCE full
+```
+
+The reserved split files store hours since 2020-01-01 00 UTC, exact and
+one-hour-margin eligibility, site availability and the conditioning IDs
+at least 10 km from all 48 targets. The margin is a sensitivity guard for
+adjacent predictors. Use 2019 for the first complete independent calendar
+year. Freeze model choices and scoring before reading target values.
+
+For an independent local readback of the daily engineering product run
+`python3 -m hybrid_wind.day_check DAYFILE 2020-02-11 HELDOUTFILE` at
+d686a10 with both NetCDF checksum markers. HELDOUTFILE is the February
+hour from job 6033250. The code checks identical driving winds, geometry
+and method before computing differences associated with the GP inputs.
