@@ -26,4 +26,6 @@ export SEK_INPUT=/scratch/mch/illornsj/mlwind/2_operational_input
 export SEK_GRID=/store_new/mch/msclim/mlwind/1_deliverables/output-dataset
 py=$s/seasonal_8day_alpha1_sxoff_rrtmgp_v1/venv/bin/python
 "$py" -V
-"$py" -u -m hybrid_wind.transition extract
+args=()
+if [[ ${SEASONAL:-0} == 1 ]]; then args+=(--seasonal); fi
+"$py" -u -m hybrid_wind.transition extract "${args[@]}"

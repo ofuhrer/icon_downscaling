@@ -421,3 +421,16 @@ def test_early_mask_excludes_move_days_nonpositive_and_distant_masts():
     assert not active[:, 1].any()
     with pytest.raises(ValueError, match="overlapping"):
         masks(t, obs, pd.concat([df, df]), xy)
+
+
+def test_transition_seasonal_hours():
+    from hybrid_wind.transition import indices
+
+    rows = indices(True)
+    np.testing.assert_array_equal(rows[:168], indices(False))
+    times = np.datetime64("2010-01-01T00") + rows.astype("timedelta64[h]")
+    assert len(np.unique(times)) == 672
+    np.testing.assert_array_equal(
+        times[::168],
+        np.array(["2010-01-01", "2010-04-01", "2010-07-01", "2010-10-01"], dtype="datetime64[h]"),
+    )
