@@ -685,3 +685,12 @@ def test_heldout_values_cannot_change_training_factor():
     assert factor(e, scale, valid) == 3.0
     with pytest.raises(ValueError):
         factor(e, scale * 0, valid)
+
+
+def test_weather_calibration_excludes_full_days_by_start():
+    from hybrid_wind.weather_intervals import keep_days
+
+    ends = np.array(
+        ["2020-02-04T00", "2020-02-04T01", "2020-02-19T00", "2020-02-19T01"], dtype="datetime64[h]"
+    )
+    np.testing.assert_array_equal(keep_days(ends), [True, False, False, True])
