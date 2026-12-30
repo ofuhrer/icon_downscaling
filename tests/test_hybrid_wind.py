@@ -1871,3 +1871,20 @@ def test_exceedance_means_use_paired_support_and_zero_wind_limit():
     assert gp_row.observed == 2 and gp_row.expected == 1.5 and gp_row.n == 3
     assert gp_row.brier == 0.25 and gp_row.site_mae == 0.25
     assert bins[(bins.group == "all") & (bins.centre == "hybrid")].iloc[0].estimate == 1
+
+
+def test_bias_persistence_matches_by_start_hour_and_requires_every_month():
+    from hybrid_wind.persistence import support
+
+    a = np.ones((8760, 2))
+    b = a.copy()
+    a[0:41, 0] = np.nan
+    b[40:75, 0] = np.nan
+    b[31 * 24 : 31 * 24 + 67, 1] = np.nan
+    first = np.arange(len(a))
+    second = first + 24 * (first >= (31 + 28) * 24)
+    mask, keep = support(a, b, first, second)
+    np.testing.assert_array_equal(mask.sum(axis=0), [8685, 8693])
+    np.testing.assert_array_equal(keep, [False, True])
+    with pytest.raises(AssertionError):
+        support(a, b, first, first)

@@ -153,7 +153,7 @@ def assess(gp, obs, tpi, mean, mu, sd, centres, *, annual=None):
     )
 
 
-def controls(h, gp, year):
+def point_fields(h, gp, year):
     if year == 2020:
         path = h / "network-width-1fbb78a/year.npz"
         if digest(path) != "e3ab7893dc241538805504ee44ff796e0a5b9522823ae99474f29d10a30573b7":
@@ -180,6 +180,11 @@ def controls(h, gp, year):
             annual = (d["ids"], d["e"], d["n"], np.arange(8760), 2019)
     else:
         raise ValueError("unknown year")
+    return obs, tpi, speed, mu, sd, raw, annual
+
+
+def controls(h, gp, year):
+    obs, tpi, speed, mu, sd, raw, annual = point_fields(h, gp, year)
     return assess(
         gp, obs, tpi, speed, mu, sd, dict(gp=speed, blend=0.75 * speed + 0.25 * raw), annual=annual
     )
