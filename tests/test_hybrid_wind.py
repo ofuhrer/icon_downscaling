@@ -1585,3 +1585,46 @@ def test_vector_review_keeps_scalar_and_rejects_new_discrepancies():
     m[:, :, 0] = obs
     with pytest.raises(ValueError, match="unreviewed"):
         conflicts(ids, ends, eligible, m, obs)
+
+
+def test_keep_holdout_is_private_and_detects_conflict(tmp_path):
+    from hybrid_wind.retain_holdout import keep
+    from hybrid_wind.daily import sealed
+
+    src = tmp_path / "sample.npz"
+    dest = tmp_path / "private"
+    src.write_bytes(b"validated sample")
+    assert keep(dest, src, "source")
+    assert not keep(dest, src, "source")
+    assert sealed(dest, "sample").read_bytes() == src.read_bytes()
+    assert dest.stat().st_mode & 0o077 == 0
+    with pytest.raises(ValueError, match="conflicting"):
+        keep(dest, src, "different source")
+    src.write_bytes(b"changed")
+    with pytest.raises(ValueError, match="conflicting"):
+        keep(dest, src, "source")
+    assert sealed(dest, "sample").read_bytes() == b"validated sample"
+
+
+def test_readback_rechecks_each_hour_and_both_components(tmp_path):
+    import netCDF4 as nc
+    from hybrid_wind.retain_holdout import readback
+
+    path = tmp_path / "product.nc"
+    index = np.arange(48) % 2
+    sample = dict(e=index * 250, n=(1 - index) * 250)
+    with nc.Dataset(path, "w") as f:
+        f.epsg = 2056
+        f.createDimension("time", 24)
+        for name in ["x", "y"]:
+            f.createDimension(name, 2)
+            f.createVariable(name, "f8", name)[:] = [0, 250]
+        f.createVariable("station_support", "f4", ("y", "x"))[:] = 1
+        for j, (var, key) in enumerate([("speed", "hybrid"), ("u", "hybrid_u"), ("v", "hybrid_v")]):
+            data = np.arange(96).reshape(24, 2, 2) + j * 100
+            f.createVariable(var, "f4", ("time", "y", "x"))[:] = data
+            sample[key] = data[:, 1 - index, index]
+    readback(path, sample)
+    sample["hybrid_v"][-1, -1] += 1
+    with pytest.raises(AssertionError):
+        readback(path, sample)
