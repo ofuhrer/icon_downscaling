@@ -694,3 +694,36 @@ def test_weather_calibration_excludes_full_days_by_start():
         ["2020-02-04T00", "2020-02-04T01", "2020-02-19T00", "2020-02-19T01"], dtype="datetime64[h]"
     )
     np.testing.assert_array_equal(keep_days(ends), [True, False, False, True])
+
+
+def test_resume_calendar_rejects_swapped_packages(tmp_path):
+    from hybrid_wind.reconcile import calendar
+    from hybrid_wind.produce import START, HOUR, digest
+    import json
+
+    path = tmp_path / "days.jsonl"
+    rows = []
+    for i in range(7305):
+        t = START + 24 * i * HOUR
+        rows.append(
+            dict(
+                begin=t.isoformat(timespec="hours"),
+                intervals=24,
+                mask_sha="0" * 64,
+                stations=t.strftime("%Y-%m.npz"),
+                stations_sha="1" * 64,
+                min_reports=2,
+                max_reports=15,
+            )
+        )
+
+    def write():
+        path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+        path.with_suffix(".jsonl.ready").write_text(digest(path))
+
+    write()
+    assert len(calendar(path)) == 7305
+    rows[1]["stations_sha"] = "2" * 64
+    write()
+    with pytest.raises(ValueError, match="invalid daily"):
+        calendar(path)

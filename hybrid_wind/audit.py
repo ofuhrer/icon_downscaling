@@ -64,7 +64,7 @@ def inspect(path):
         return meta, (meta["coordinator"], meta["hicar"], grid_id(f), f.method)
 
 
-def audit(folder, start=START, stop=STOP):
+def audit(folder, start=START, stop=STOP, *, visit=None):
     if not START <= start < stop <= STOP or any((t - START) % HOUR for t in [start, stop]):
         raise ValueError("invalid audit interval")
     n = (stop - start) // HOUR
@@ -83,6 +83,8 @@ def audit(folder, start=START, stop=STOP):
         end = first + meta["hours"]
         if not 0 <= first < end <= n:
             raise ValueError(f"block outside audit window {path}")
+        if visit is not None:
+            visit(path, meta, identity)
         revisions.add(identity)
         kind = meta["kind"]
         kinds[kind] = kinds.get(kind, 0) + meta["hours"]
