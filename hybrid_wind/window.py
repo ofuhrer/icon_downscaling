@@ -1,9 +1,7 @@
 """Bind consecutive independent days to their published predecessor on Balfrin."""
 
 from datetime import datetime
-import json
 from pathlib import Path
-import re
 import sys
 
 import netCDF4 as nc
@@ -11,7 +9,8 @@ import numpy as np
 
 from .analysis import field
 from .audit import inspect
-from .daily import sealed, verify_halo
+from .daily import sealed
+from .edges import compare, edges, product, read
 from .daily_product import published
 from .holdout import SOURCE, MODEL
 from .produce import digest, START, HOUR
@@ -65,23 +64,16 @@ def common(left, right, day):
         raise ValueError("nonadjacent or incompatible national days")
 
 
-def join(archive, root, start, weather, post, block):
-    """Validate both shifted predictors, raw midnight winds and the archived join."""
+def predecessor(archive, start, weather):
+    """Check the overlapping predictors before committing a solver node."""
     prev = start - 24 * HOUR
-    path = archive / prev.strftime("%Y/%m/%Y%m%dT%H-24h.nc")
-    record = json.loads(path.with_suffix(".json").read_text())
-    if not re.fullmatch(r"cycle-[0-9]+", record["cycle"]):
-        raise ValueError("invalid predecessor")
-    prior = sealed(root / "data" / record["cycle"], "cycle")
-    if (
-        record["sha256"] != path.with_suffix(".nc.ready").read_text().strip()
-        or record["cycle_sha256"] != digest(prior)
-        or record["first_utc"] != prev.isoformat()
-        or record["model_sha256"] != MODEL
-    ):
-        raise ValueError("predecessor provenance")
-    with np.load(prior) as a, np.load(weather) as b:
-        verify_halo(a, b)
+    path = product(archive, prev)
+    with np.load(weather) as data:
+        compare(read(path, prev), edges(data, start))
+    return path
+
+
+def join(path, start, post, block):
     new, meta, ident = published(block)
     common(inspect(path), (meta, ident), start)
     target = block / "target.npz"
@@ -98,7 +90,7 @@ def join(archive, root, start, weather, post, block):
 
 
 if __name__ == "__main__":
-    base, archive, cycle, day, station, counts, *block = sys.argv[1:]
+    archive, cycle, day, station, counts, *block = sys.argv[1:]
     start = datetime.fromisoformat(day)
     if start.year != 2019 or start != datetime(start.year, start.month, start.day):
         raise ValueError("expected start of a 2019 UTC day")
@@ -106,5 +98,6 @@ if __name__ == "__main__":
     if len(expected) != 24:
         raise ValueError("incomplete station calendar")
     weather, post = inputs(Path(cycle), start, station, expected)
+    prior = predecessor(Path(archive), start, weather)
     if block:
-        join(Path(archive), Path(base), start, weather, post, Path(*block))
+        join(prior, start, post, Path(*block))

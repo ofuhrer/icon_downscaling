@@ -1670,3 +1670,67 @@ def test_window_emits_bounded_dependencies_and_recovery(tmp_path):
         commands(*setup, [row] * 8, "run", [])
     with pytest.raises(ValueError):
         commands(*setup, [row], "finish", [])
+
+
+def test_midnight_hashes_follow_both_shifted_predictors_and_context():
+    from datetime import datetime, timedelta
+    from hybrid_wind.daily import verify_halo
+    from hybrid_wind.edges import compare, edges
+
+    day = datetime(2019, 1, 1)
+    next_day = day + timedelta(days=1)
+    times = np.datetime64(day, "h") + np.arange(1, 25)
+    a, b = [dict(ids=np.array(["ABC", "DEF"]), ending_utc=times + h) for h in (0, 24)]
+    for k, shift in (("p1h_", -1), ("", 0), ("m1h_", 1)):
+        for d, offset in ((a, 0), (b, 24)):
+            d["NWP_WSPEED_" + k + "10M_AV"] = np.broadcast_to(
+                (np.arange(24, dtype="f4") + offset + shift + 1)[:, None], (24, 2 + 265 * 370)
+            )
+    verify_halo(a, b)
+    old = edges(a, day)
+    compare(old, edges(b, next_day))
+    for k in ["ids", "NWP_WSPEED_10M_AV", "NWP_WSPEED_p1h_10M_AV"]:
+        changed = dict(b)
+        changed[k] = b[k][::-1]
+        with pytest.raises(AssertionError):
+            verify_halo(a, changed)
+        with pytest.raises(ValueError, match="midnight"):
+            compare(old, edges(changed, next_day))
+    with pytest.raises(AssertionError):
+        edges(b, day)
+
+
+def test_midnight_receipt_rejects_changed_source_or_damage(tmp_path):
+    import json
+    from datetime import datetime
+    from hybrid_wind.edges import read, binding, SOURCE, HICAR, MODEL, digest
+
+    day = datetime(2019, 1, 1)
+    path = tmp_path / "20190101T00-24h.nc"
+    path.with_suffix(".nc.ready").write_text("a" * 64)
+    info = dict(
+        filename=path.name,
+        sha256="a" * 64,
+        first_utc=day.isoformat(),
+        stop_utc="2019-01-02T00:00:00",
+        hours=24,
+        coordinator=SOURCE,
+        hicar=HICAR,
+        policy="observed",
+        cycle="cycle-123",
+        cycle_sha256="b" * 64,
+        model_sha256=MODEL,
+    )
+    record = path.with_suffix(".json")
+    record.write_text(json.dumps(info))
+    pair = dict(opening="c" * 64, closing="d" * 64)
+    receipt = path.with_suffix(".edges.json")
+    receipt.write_text(json.dumps(dict(binding(path, day), **pair)))
+    receipt.with_suffix(".json.ready").write_text(digest(receipt))
+    assert read(path, day) == pair
+    record.write_text(json.dumps(dict(info, cycle="cycle-124")))
+    with pytest.raises(ValueError, match="binding"):
+        read(path, day)
+    receipt.write_text("damaged")
+    with pytest.raises(ValueError, match="receipt"):
+        read(path, day)

@@ -34,7 +34,7 @@ echo "$driver $WINDOW_SHA $STAGE $BEGIN $SLURM_JOB_ID"
 "$py" -V
 check_wind_cycle() {
     [[ ${CYCLE_JOB:?} =~ ^[0-9]+$ ]]
-    "$py" -u -m hybrid_wind.window "$s" "$dest/pilot_27e992e" "$s/data/cycle-$CYCLE_JOB" \
+    "$py" -u -m hybrid_wind.window "$dest/pilot_27e992e" "$s/data/cycle-$CYCLE_JOB" \
         "$BEGIN" "$STATIONS_SHA" "${EXPECTED_COUNTS:?}" "$@"
 }
 case "${STAGE:?}" in
@@ -63,6 +63,7 @@ case "${STAGE:?}" in
         cmp <(tail -n +2 "$sample/sources") <(printf '%s\n' "$HICAR_COMMIT" "$BEGIN" 24 "$CYCLE_JOB" "$BLOCK_JOB" "${TEST_SITES:?}")
         export REPO_ROOT=$s/hybrid-34d20d2 COORDINATOR_COMMIT=34d20d29cae2fa1ff5940ae0dea9a42ff3de0909
         bash "$REPO_ROOT/hybrid_wind/publish.sbatch"
-        "$py" -u -m hybrid_wind.retain_holdout "$dest" "$sample" ;;
+        "$py" -u -m hybrid_wind.retain_holdout "$dest" "$sample"
+        "$py" -u -m hybrid_wind.edges "$dest/pilot_27e992e" "$s/data/cycle-$CYCLE_JOB" "$BEGIN" ;;
     *) echo "unknown stage" >&2;exit 2 ;;
 esac
