@@ -153,9 +153,33 @@ Scaling by simultaneous hybrid residuals on 41 separate partner
 sites at 45314f3 reached 91.9% in February (12.62 m/s mean width)
 and 95.5% in July (3.93 m/s). Transferring July's scale to February
 failed at 66.4%. At d459bec the partner data had no support for the
-first 43,823 timestamps. Keep intervals experimental. Test a fallback
-using only information available throughout the period. Check physical
-boundary and metric sensitivities before freezing annual evaluations.
+first 43,823 timestamps. At f9a5b4d leave-one-out GP errors among
+the reporting stations gave hybrid interval coverage of 93.2% in
+the opening 48 hours, 82.3% on the February day and 88.9% on the July
+day. Storm coverage at high sites was 73.7%. Keep all intervals
+experimental.
+
+At 3f3200b opening the sides and varying map scale had little effect
+on the two Swiss development hours. In the storm, lowering the model
+top from 24 to 16 levels changed mean absolute speed by 0.090 m/s
+and allowing only uniform changes in top transport by 0.405 m/s.
+Keep the national buffer and open top. At 061eeb8 the storm had 97
+Swiss columns above 40 m/s in absolute reconstructed vertical wind,
+peaking at 80.55 m/s over a steep slope. Removing the terrain blend
+increased the Swiss 10 m peak from 43.64 to 88.54 m/s. Reject that
+change. At a05f968 distributing the terrain increment along level
+normals reduced the storm peak vertical speed to 50.88 m/s and the
+count above 40 m/s to 11. Overall speed MAE changed little, but at
+23 sites above 8 m/s it rose by 0.092 m/s. The Swiss 10 m maximum
+increased to 45.97 m/s. Keep this variant experimental. Check the
+strong-wind trade-off on full development days before a freeze.
+
+At 747e56d the outcome-blind 2019 design retained 396,835 paired
+opportunities at 48 sites. Of 37 sites with ≥90% annual reporting,
+31 also met that level every month, including 12 non-rooftop 10 m
+masts. The historical 10 km buffer leaves 98 of 121 candidates,
+with 90–98 simultaneous reports in 2019. Keep the reserved years
+closed until the candidate and scoring design are frozen.
 
 At 19851ae a separate 10 km context exclusion around all 48 target sites
 increased annual GP hourly MAE by 0.024 m/s. Reserve 2019 for independent

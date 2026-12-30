@@ -510,3 +510,58 @@ to separate magnitude and orientation effects. Repeating crossday at
 `python3 -m hybrid_wind.calibration_coverage ROOT CAL` at d459bec
 to check historical availability of the calibration network using
 finite flags without accessing reserved verification outcomes.
+
+### Boundary conditions, vertical wind and sparse uncertainty
+
+Use boundary.sbatch with a published direct historical BLOCK_JOB, its
+zero-based INDEX, AREA and MODE. Follow the same commit, live pp-short
+check and input requirements as for the direct block. It reads the
+retained endpoints, target, static grid, weights and original output.
+Start with CHA (AREA=cha, 6033411, index 0, four CPUs, 32 GB) before
+using the Swiss domain (AREA=swiss, exclusive, --mem=0, eight task
+CPUs). The February and July controls are 6033543 index 1 and 6033544
+index 13. The production driver retains its default settings. Use a
+fresh job directory per run.
+
+- MODE=boundary varies one pressure boundary, level count or face
+  metric at a time. The length_scale field is separate from the
+  metric station data starting at f9a5b4d.
+- MODE=vertical at 061eeb8 compares the unadjusted vertical input
+  with the existing terrain blend. At a05f968 it also distributes
+  the terrain increment along the local level normal. W summaries
+  use the column maximum absolute value over both endpoints. Columns
+  give Swiss p95, p99, p99.9 and maximum, counts above 20, 40 and
+  60 m/s, then maximum over the full rectangle. Speed summaries give
+  Swiss p95, p99, p99.9 and maximum of the hourly scalar fields.
+- Check sample.sha256, sample.npz.ready and sources. Run
+  `python3 -m hybrid_wind.sensitivity_score boundary JOB_DIR DAY_SCORE`
+  against the corresponding dense_score paired.npz folder. This
+  compares sample values to the original station extract and requires
+  the same national NetCDF hash.
+
+At f9a5b4d run `python3 -m hybrid_wind.early_locations OPENING` in a
+new folder for the opening coordinates. Use the resulting locations.npz
+for cycles 6033440 and 6033441. For 6033494 and 6033541 use the previous
+89-site locations.npz. Run intervals.sbatch without BLOCK_JOB as for
+cell_intervals above. The GP now returns leave-one-out multipliers and
+report counts. The calibration experiment assumes at least ten valid
+reports each hour. Use the results as follows.
+
+```sh
+python3 -m hybrid_wind.sensitivity_score early EARLY_LOC OPENING JAN1_GP JAN2_GP
+python3 -m hybrid_wind.sensitivity_score dense CAL FEB_SCORE FEB_GP_LOO FEB_GP
+python3 -m hybrid_wind.sensitivity_score dense CAL JUL_SCORE JUL_GP_LOO JUL_GP
+```
+
+### Independent verification design
+
+At 747e56d run `python3 -m hybrid_wind.verification_plan ROOT 2020`
+as a control before repeating for 2019 and 2023, in a fresh output
+folder. This reads the reserved flags, installation metadata, January
+station identifiers and geometry, and the entire dated availability
+mask. It uses no withheld wind values. Keep plan files private.
+The temporal mask and valid installation window are separate from
+the optional 10 km conditioning buffer. Annual completeness uses the
+month in which each one-hour interval starts. The 90% threshold is a
+development choice. Report both full-year and every-month sensitivity
+alongside paired results across all reporting sites.

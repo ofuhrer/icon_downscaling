@@ -1279,3 +1279,236 @@ figure is a reservation scenario. Actual shared CPU accounting differs.
 The extrapolation excludes static preparation, queueing, exceptional
 retries, independent evaluation and generation of any uncertainty
 fields. Four days establish feasibility of the tested path only.
+
+## Sensitivity to boundary conditions and map scale
+
+At 3f3200b with HICAR pin 0294a983, job 6033578 replayed the first
+2005 hour at CHA from block 6033411. Jobs 6033580 and 6033581 used
+the hours ending 02 UTC on 11 February and 14 UTC on 15 July 2020
+from 6033543 and 6033544. The three controls reproduced the published
+hourly speeds and components within 0.000002 m/s in every cell. Each
+national job took 155 s for both endpoints and six projections per
+endpoint including startup and checks. All variants met the flux
+residual tolerance of 10⁻⁸ kg m⁻² s⁻¹. The four boundary operators
+also matched independently assembled weighted least-squares problems
+on a small grid.
+
+The table gives changes relative to fixed sides, open top and 24
+levels. Inputs, statistical adjustment and horizontal grid stayed
+fixed. Each cell of the 660,634-cell Swiss mask has equal weight.
+All changes are in m/s. Vector changes use the magnitude of the
+difference of the hourly horizontal vectors.
+
+| Variant | February mean absolute speed change | February p95 | July mean absolute speed change | July p95 | February mean vector change | July mean vector change |
+|---|---:|---:|---:|---:|---:|---:|
+| Open sides | <0.000001 | <0.000001 | <0.000001 | <0.000001 | <0.000001 | <0.000001 |
+| Ground distances | 0.000076 | 0.000333 | 0.000011 | 0.000047 | 0.000106 | 0.000016 |
+| Resistive top | 0.041 | 0.132 | 0.010 | 0.031 | 0.065 | 0.017 |
+| Uniform top correction | 0.405 | 0.902 | 0.180 | 0.381 | 0.809 | 0.241 |
+| Lower top, 16 levels | 0.090 | 0.299 | 0.017 | 0.053 | 0.133 | 0.028 |
+
+Opening the sides sets the correction potential to zero on lateral
+faces. All Swiss cells were at least 10 km from the domain edge.
+The largest Swiss speed change was below 0.000074 m/s. On the small
+CHA grid, which lacks this margin, it reached 0.528 m/s. Keep the
+national buffer. Ground distances use the mean of the two WGS84
+geodesic spacing ratios at each cell, 0.999748–0.999993 across the
+domain. The largest x–y ratio difference was 4.1 × 10⁻⁷. This changes
+face areas and slopes while retaining the transport norm, remapping
+and rotation. It tests one approximation in the projection. The
+spacing statistics come from the job logs because the original output
+key was reused for station winds. At f9a5b4d these keys are separate.
+
+The resistive top adds 2 km to the distance used in the top pressure
+gradient. The uniform correction preserves the imposed spatial pattern
+of top mass transport, allowing only a spatially constant change to
+close the integral budget. The lower top truncates the existing inputs
+from a median 1,883 to 955 m above terrain. In February, lowering the
+top changed speed by over 0.1 m/s in 31.1% of Swiss cells. The uniform
+correction changed it by over 0.5 m/s in 31.2%. This last case tests a
+restrictive limiting assumption.
+
+At 413a9a2 the February control gave speed MAE 2.7485 m/s at 48 sites
+and mean vector error 3.3461 m/s at 19. Resistive, uniform and lower
+top gave 2.7526, 2.8312 and 2.7470 for speed, and 3.3329, 3.4034
+and 3.3958 for vectors. July control errors were 1.0323 and 1.5773.
+No alternative improved both metrics in both hours. The national
+sensitivity can be appreciable even when station averages change
+little. Retain the open top for the next development check.
+
+## Uncertainty when the partner network is absent
+
+At f9a5b4d with HICAR pin 0294a983, jobs 6033583 and 6033586
+used cycles 6033440–6033441. Jobs 6033587–6033588 used 6033494
+and 6033541. Each predicted the wind at every reporting station
+given the other simultaneous reports, using the frozen GP. The
+two precision diagonals account for the different noise conventions
+in the mean and variance solves. The synthetic test compared this
+shortcut to explicit station deletion. Native GP means at the target
+cells reproduced published maps within 0.000006 m/s. All previously
+sampled February and July GP arrays agreed exactly.
+
+For each report divide its absolute leave-one-out GP speed error by
+half its nominal 90% GP interval width. Take the empirical 90th
+percentile across reports each hour, using the higher order statistic.
+Multiply the GP half-width at each target cell by this factor, centre
+the result on hybrid speed and truncate at zero. The symmetric control
+uses a factor of one. The translated control retains the GP asymmetry.
+The adjustment uses no target outcomes or partner observations.
+Reporting sites may have contributed to training the frozen networks.
+Their errors need not represent errors on the held-out terrain.
+
+At 413a9a2 the comparison used corrected hourly speeds at the four
+opening masts and the two existing 48-site development samples.
+Entries give pooled coverage in percent, mean width and mean 90%
+interval score in m/s. Lower scores are better.
+
+| Period | Pairs | Translated | Symmetric | Reporting network |
+|---|---:|---:|---:|---:|
+| 1–2 January 2005 | 192 | 93.8 / 5.44 / 5.72 | 96.4 / 5.00 / 5.31 | 93.2 / 5.04 / 5.37 |
+| 11 February 2020 | 1,145 | 70.9 / 7.26 / 19.60 | 74.0 / 7.21 / 17.88 | 82.3 / 9.04 / 16.45 |
+| 15 July 2020 | 1,123 | 94.6 / 5.02 / 5.43 | 97.6 / 4.46 / 4.78 | 88.9 / 3.24 / 4.41 |
+
+With 20–21 reports, the opening median multiplier was 0.91. It
+ranged from 0.56 to 1.66. Twelve of the thirteen misses were below
+the lower bound. The February and July medians were 1.25 and 0.65
+with 118–120 reports. February coverage reached only 73.7% at high
+sites and 79.8% in valleys. July values were 81.2% and 87.3%.
+The sparse-period method is computable with the historical station
+network, but fails to supply reliable nominal coverage. Keep interval
+products experimental. These timings cover selected cells only.
+
+## Independent evaluation preflight
+
+At 747e56d the 2020 control recovered 403,830 reports at 48 sites
+after the time margin. The 2019 and 2023 checks used data availability
+and installation metadata only. The 83 calendar exclusions matched the station grid. The 48 target
+installation IDs, positions, mast and roof heights matched the retained
+station metadata.
+The mask excludes installation transition days. At KALTB this removes
+15 otherwise available hours on 8 September 2023. No 2019 reports were
+removed. The 2023 timing mask already omits the final two ending hours.
+The earlier training-identity and reanalysis-assimilation caveats apply.
+
+| Year | Eligible hours | Dated pairs | Sites ≥90% year | Sites ≥90% every month | 10 m non-rooftop sites ≥90% every month |
+|---|---:|---:|---:|---:|---:|
+| 2019 | 8,760 | 396,835 | 37 | 31 | 12 |
+| 2020 control | 8,782 | 403,830 | 42 | 32 | 12 |
+| 2023 | 8,758 | 396,519 | 41 | 31 | 14 |
+
+The 90% completeness threshold is an analysis choice. Count the
+full calendar in the denominator. The annual assessment should
+show paired model and station means on identical hours for all 48
+sites with the completeness and exposure flags. Use the every-month
+subset to check seasonal sampling effects. The 2019 ground-mounted
+10 m subset includes 12 SwissMetNet sites with 104,914 available
+scalar observations. Vector availability still requires checking
+the six ten-minute reports at each hour.
+
+Matching the flags to the fixed development TPI values at the same
+48 station IDs leaves seven high and seven valley sites among the 31
+seasonally complete sites in 2019. The 12 seasonally complete 10 m
+non-rooftop stations include just one high and two valley sites. In
+2023 the corresponding counts are six and ten among 31, and one and
+five among 14. The 10 m subset alone cannot characterize exposure
+dependence. TPI here uses the same ±50 m thresholds as above.
+
+The 121-site historical conditioning network has 23 candidates
+within 10 km of any target, affecting 18 of 48 targets. Excluding
+all 23 leaves 90–98 reports per hour in 2019 and 87–98 in 2023.
+This is distinct from the 685-candidate network in the station-only
+experiment. The planned exclusion tests the additional effect of
+nearby simultaneous observations. No skill scores from either
+reserved year entered these checks.
+
+## Extreme vertical motion over steep terrain
+
+At 061eeb8 with HICAR pin 0294a983, jobs 6033592, 6033594 and
+6033595 replayed the CHA, storm and July hours from the boundary
+tests. For each Swiss column take the maximum absolute physical
+vertical velocity across both endpoints and 24 model levels.
+Only the 10 m horizontal fields and scalar speed are delivered.
+The vertical velocity is a diagnostic reconstructed from the face
+transports. Its magnitude can flag a problem even with closed mass
+budgets.
+
+In the storm the maximum Swiss column value grew from 20.58 m/s
+after interpolation to 90.78 m/s after the terrain adjustment and
+80.55 m/s after the station correction and projection. The comparable
+July values were 8.00, 10.35 and 10.00 m/s. In the February control,
+97 of 660,634 Swiss columns exceeded 40 m/s, with median surface slope
+49.9°. Eleven exceeded 60 m/s. The 40 m/s cutoff is a diagnostic
+screen for this experiment. There are no independent measurements of
+vertical motion at these cells.
+
+The largest projected value occurred at 01 UTC on 11 February, at
+LV95 E 2,632,875, N 1,104,875. Terrain height was 4,115 m and the
+surface slope 54.1°. At the eighth level, 210.5 m above ground, the
+interpolated, terrain-adjusted and projected W were −9.24, −76.53 and
+−80.55 m/s. The hourly surface speed was 66.40 m/s in the remapped
+background, 1.92 m/s in the GP and 17.73 m/s in the hybrid. The
+maximum Swiss hybrid surface speed of 43.64 m/s occurred elsewhere,
+at E 2,643,375, N 1,111,875, where the GP gave 43.10 m/s.
+One extreme vertical value does not determine the surface maximum.
+
+Feeding the interpolated W directly to the projection bypassed the
+terrain blend. The upper damping planes are beyond the 24-level
+subset. The surface remained impermeable. This alternative still
+reached 77.91 m/s in projected vertical speed and raised the Swiss
+10 m speed maximum to 88.54 m/s. Mean absolute surface speed change
+was 1.36 m/s across Switzerland and 16.09 m/s for the 97 flagged
+columns. Speed MAE rose from 2.749 to 3.554 m/s in February and
+1.032 to 1.095 m/s in July. Reject this alternative.
+
+### Distributing the adjustment along the level normal
+
+At a05f968 with the same HICAR pin, jobs 6033597, 6033599 and
+6033600 used the same three cases. Let **n** = (−∂z/∂x, −∂z/∂y, 1)
+be the unnormalized normal at each mass level, and Δw the change
+from interpolated to terrain-adjusted W. Apply Δw **n** / (**n**·**n**)
+to the interpolated 3D velocity. This has minimum Euclidean norm for
+the same increment in velocity dotted with **n**. It preserves the
+flow along level contours and can reduce the cross-slope horizontal
+wind. It leaves flat terrain unchanged. This property applies before
+the station update at mass centres. Final continuity is imposed
+separately on the faces. The statistical target and terrain support
+remain fixed, with endpoint allocation and the outer taper evaluated
+using the new horizontal background.
+
+The two national replays took 138 and 137 s including startup, input
+checks, all three alternatives and diagnostics. The earlier controls
+matched exactly in the stored station winds, spatial changes, W
+summaries and closure checks. The normal adjustment had maximum
+face residual below 1.8 × 10⁻¹³ kg m⁻² s⁻¹. The following comparisons
+use the Swiss mask and the same holdouts as the boundary experiment.
+The direction threshold is observed scalar mean ≥2.5 m/s.
+
+| Measure | February control | February normal | July control | July normal |
+|---|---:|---:|---:|---:|
+| Maximum absolute projected W, m/s | 80.55 | 50.88 | 10.00 | 7.08 |
+| Columns with absolute W >40 m/s | 97 | 11 | 0 | 0 |
+| Maximum hourly 10 m speed, m/s | 43.64 | 45.97 | 8.59 | 8.52 |
+| Speed MAE at 48 sites, m/s | 2.748 | 2.747 | 1.032 | 1.027 |
+| Speed MAE at 12 high sites, m/s | 4.277 | 4.330 | 1.316 | 1.309 |
+| Speed MAE at 13 valley sites, m/s | 2.306 | 2.296 | 0.995 | 0.980 |
+| Mean vector error at 19 sites, m/s | 3.346 | 3.285 | 1.577 | 1.575 |
+| Direction MAE, 15 and 12 sites | 20.25° | 19.78° | 14.93° | 15.07° |
+
+At 73229e6 the 95% spatial intervals for changes in overall speed,
+vector and direction errors all included zero in both hours. At the
+23 sites reporting >8 m/s in February speed MAE increased from 2.939
+to 3.031 m/s. The change was +0.092 m/s (+0.014 to +0.207, 5,000
+resamples of 13 occupied 50 km blocks). Seven sites improved. These
+are exploratory strata conditional on one hour. No inference about
+the frequency of such storms follows from the spatial resampling.
+
+The Swiss mean absolute 10 m speed change was 0.187 m/s in February,
+with maximum 10.063 m/s. For the 97 flagged cells it averaged
+1.21 m/s. July mean change was 0.034 m/s. At the original February
+peak level the adjusted W went from −34.05 m/s before projection
+to −50.47 m/s after it. The reduction in extreme W is a useful
+numerical result. The increase in peak surface speed and degradation
+for strong observed winds argue against changing the production
+candidate on this evidence. Check the strong-wind trade-off across
+the full development days before deciding whether to retain this
+alternative. Keep the current 24-level solver as the control.
