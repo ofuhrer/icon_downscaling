@@ -16,12 +16,10 @@ bash "${REPO_ROOT:?}/scripts/check_slurm_partition.sh" "${SLURM_JOB_PARTITION:?}
 gp_threads=$SLURM_CPUS_PER_TASK
 if [[ ${1:-} == --pipeline ]]; then
     shift
-    [[ $1 == --joint ]]
-    case "$SLURM_JOB_PARTITION/$SLURM_CPUS_PER_TASK" in
-        pp-long/8|normal-shared/8) gp_threads=4 ;;
-        pp-long/6) gp_threads=2 ;;
-        *) exit 2 ;;
-    esac
+    [[ $1 == --joint && $SLURM_CPUS_PER_TASK == 8 ]]
+    [[ $SLURM_JOB_PARTITION == pp-long || $SLURM_JOB_PARTITION == normal-shared ]]
+    # Two BLAS threads changed the station posterior and the final winds.
+    gp_threads=4
 else
     [[ "$SLURM_JOB_PARTITION" == pp-short ]]
 fi

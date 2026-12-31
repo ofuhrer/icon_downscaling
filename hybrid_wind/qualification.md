@@ -21,8 +21,21 @@ uncertainty fields. With eight allocated CPUs, the two cases took
 a different host. A third CPU run took 789 s on a busier host.
 The tests include inference, checks and private publication. The
 CPU replay also recovered the GPU job's two interrupted station
-maps. Prioritize CPU streaming. Test new days and durable publication
-before changing the resource estimate.
+maps.
+
+The [blind trial on 9 January](terrain_calibration.md#blind-comparison-on-9-january-2019)
+matched serial CPU, streamed CPU and streamed GPU results exactly
+through durable publication and independent station readback.
+With the same compiled vertical code on one shared CPU host,
+streaming cut elapsed time from 1,127 to 642 s. One GPU for
+remapping on a different host took 526 s. Keep four station
+inference threads for exact replay. A two-thread test changed
+the target slightly and failed the exact comparison. Prefer CPU
+streaming for lower latency. Repeat historical cases and test
+recovery from input exceptions before changing the cost estimate
+or replacing the staged workflow. The private trial remains
+separate from the 47-day selection. It missed all 33 strong
+valley hours on this date.
 
 The new [conditional correction](#conditional-speed-correction)
 reduced hourly and annual-mean speed error at withheld stations

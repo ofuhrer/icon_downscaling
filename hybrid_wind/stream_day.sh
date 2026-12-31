@@ -1,5 +1,5 @@
 #!/bin/bash
-# Private 2019 verification pilot and replay. Allocate one task on eight logical CPUs or six for a CPU replay.
+# Private 2019 verification pilot and replay. Allocate one task on eight logical CPUs.
 set -eo pipefail
 [ ! -f /etc/profile.d/modules.sh ] || . /etc/profile.d/modules.sh
 module use "${USER_ENV_ROOT:-/mch-environment/v8}/modules"
@@ -10,10 +10,7 @@ s=$SCRATCH/icon_hicar
 cd "$s"
 export STREAM_SHA=${2:?} STREAM_REV=${1:?} BEGIN=${3:?} STATIONS_SHA=${4:?} EXPECTED_COUNTS=${5:?} TEST_SITES=${6:?}
 [[ $STREAM_REV =~ ^[a-f0-9]{40}$ && $2 =~ ^[a-f0-9]{64}$ && $BEGIN =~ ^2019-[01][0-9]-[0-3][0-9]T00$ ]]
-[[ $STATIONS_SHA =~ ^[a-f0-9]{64}$ ]]
-if [[ $SLURM_CPUS_PER_TASK != 8 ]]; then
-    [[ $SLURM_CPUS_PER_TASK == 6 && $SLURM_JOB_PARTITION == pp-long && $7 == fresh ]]
-fi
+[[ $STATIONS_SHA =~ ^[a-f0-9]{64}$ && $SLURM_CPUS_PER_TASK == 8 ]]
 driver=$s/hybrid-${STREAM_REV:0:7}
 inference=$s/hybrid-f65469e
 export WINDOW_REV=f65469e637ff37d6060df680b86202393123ecb6

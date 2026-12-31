@@ -1874,3 +1874,53 @@ sensitivity check. It cannot establish annual confidence limits. The site table
 uses full-year observations and point controls to quantify differences
 between sampled and annual station means. It never fills missing days
 of the projected analysis.
+
+### Blind comparison through durable storage
+
+The bounded 9 January 2019 experiment at bd88827 uses the replay
+command above with a freshly built window snapshot. Generate the
+four date arguments for 9 January. The driver checks that the frozen
+reference has no wind or ready marker for this day. Keep 8 January
+available there for the midnight check. No trial writes to the
+reference. Enter a new allocation for each row.
+
+| Partition | Slurm CPUs | GPUs | Last argument | Schedule |
+|---|---:|---:|---|---|
+| pp-long | 8 | 0 | serial | Finish station analysis, then all wind reads, then remap, solve and write in order |
+| pp-long | 8 | 0 | pilot | Overlap the same CPU stages and prefetch one state |
+| normal-shared | 8 | 1 | pilot | As above with both remaps on CUDA |
+
+Use the same compiled vertical code on both CPU runs. The serial
+control keeps the same internal threading as the pipeline. Both
+read checkpoints and retain the same validation. Timing includes
+two attempts at publishing the wind, uncertainty packing, a frozen
+4e72e2b station extract and readback of all three wind fields and
+limits. The job writes below the private hybrid wind root in
+`stream_pilot_v1/job-JOB`. Treat a directory as incomplete until
+`trial.json.ready` matches the receipt. Keep all attempts out of the
+frozen year inventory. Duplicate trials represent one weather day.
+
+For comparison at f6d2780 use a separate checked pp-long job with
+the verified comparison snapshot on PYTHONPATH, the same Python
+environment, one BLAS thread and the following arguments. Supply
+the producer revision and window digest, then the serial CPU, streamed
+CPU and streamed GPU directories, in that order.
+
+```bash
+"$py" -m hybrid_wind.stream_compare \
+  bd8882739225f447b9f3b147e63c108cb5601c35 \
+  d6aa3cd7caf63d6e59951dabccc5e0b422a05d36fd84a62902f29987d6ea0dcc \
+  2019-01-09T00 "$serial" "$cpu" "$gpu"
+```
+
+The comparison opens at most two national files at a time. It
+checks each trial's own wind and station sample hashes before
+comparing fields. File hashes differ because each wind file records
+its driver, schedule, kernel and execution mode.
+
+The CPU sizing test at d87bc69 used `fresh` on 8 January
+with six and eight CPUs on pp-long. The six-CPU trial gives the
+station analysis two threads. The eight-CPU trial gives it four.
+Both keep two remapping threads. Only the eight-CPU trial passed.
+Keep four threads for station inference. The current driver rejects
+the failed configuration before retrieval.

@@ -1342,11 +1342,121 @@ host CPU-hours. These include inference and private publication,
 unlike the earlier wind-only estimate. Dividing device hours by
 four gives 267 full-node hours at ideal occupancy, without any
 measurement of four-way scaling. These are illustrative rates.
-This experiment used known reference days and scratch publication.
-It omitted durable transfer and the separate
-retention of holdout extracts. Keep the original workflow for
-verification until a candidate can process new days, handle
-input exceptions and publish under its own provenance.
+These replays used known days
+and scratch publication. The blind pilot below includes durable
+transfer and separate retention of holdout extracts.
+
+### Blind comparison on 9 January 2019
+
+The [blind pilot](README.md#blind-comparison-through-durable-storage)
+uses bd88827 as the outer driver, f65469e for joint station
+inference and the envelope writer, 27e992e for the solver, HICAR
+0294a983 and 4e72e2b for the holdout extract. All three runs
+started from REA-L and the same frozen station inputs. The
+original verification archive ended on 8 January for this period.
+The trial used that neighbour for the join. Every run wrote its
+own private output under `stream_pilot_v1/job-JOB`. None extends
+the historical series or modifies the frozen 47-day inventory.
+
+Each job used eight allocated Slurm CPUs. The CPU control and
+pipeline used identical compiled vertical interpolation and
+four station inference threads. They started four seconds apart
+on the same shared node, nid001229. The control finished weather
+retrieval and station analysis, then retrieved all 25 wind
+endpoints, then remapped and projected them in order. The
+pipelines launched the two producers together, consumed only
+checksum-published station targets and prefetched one wind state.
+All three wrote from the solver thread. Times through close
+include producer completion. The entire allocation also includes
+startup and compilation, restart verification, the midnight join,
+durable wind publication and repeat transfer check, uncertainty
+packing, station extraction and independent inventory readback.
+Queue time and the separate cross-run comparison are excluded.
+
+| 9 January 2019 | Job | Host | Through close (s) | Entire job (s) | Allocated CPU-h | Single GPU-h |
+|---|---|---|---:|---:|---:|---:|
+| Serial CPU | 6035781 | nid001229 | 987.0 | 1,127 | 2.50 | 0 |
+| Streamed CPU | 6035782 | nid001229 | 515.4 | 642 | 1.43 | 0 |
+| Streamed GPU remap | 6035783 | nid001064 | 430.7 | 526 | 1.17 | 0.146 |
+
+The control spent 320 s on weather and station inference, 186 s
+on the wind inputs and 481 s on the numerical loop including
+initialization and writing. Streaming reduced elapsed time by
+48% through close and 43% over the whole job (1.76× throughput).
+The GPU pipeline saved another 18% over the CPU pipeline on this
+day. All hosts were shared. This is a single paired test of the
+whole schedule, including contention between the two CPU jobs.
+
+At 7,305 repetitions the pipeline rates imply 10,422 allocated
+CPU-hours on pp-long or 8,539 host CPU-hours and 1,067 individual
+GPU-hours on normal-shared. The latter would occupy 267 node-hours
+at four GPUs per node with ideal concurrency. No four-way test
+or billing assumption underlies the single-device measurement.
+An eight-CPU day needs to average under 580 s to beat the 9,408
+allocated CPU-hour estimate for the staged historical workflow.
+The verification timings include station checks that would be
+separate for historical processing. Retain the staged cost estimate
+until repeated historical trials measure comparable work. Prioritize
+CPU streaming for lower latency. Reserve the GPU option for testing
+throughput under simultaneous jobs.
+
+The two pipelines spent 23.84 and 34.83 s respectively waiting
+and reading the first station result. The other 23 together cost
+3.26 and 1.32 s. These are consumer waits, not the full cost of
+producing the maps. The CPU station inference loop ran for 316 s
+and the corresponding CPU code on the GPU host ran for 258 s.
+The wind extraction loops also differed (221 vs 192 s). These
+times overlap. The 116 s difference between the two jobs includes
+host speed and contention. Only the two interpolations ran on
+the GPU. The 8 January and 7 July replays above saved just 10
+and 21 s on the same pair of hosts.
+
+Job 6035784 at f6d2780 independently reread the three durable
+trials in 58 s. All input digests, all 14 wind variables, all 24
+pairs of packed limit grids and all station data arrays agreed
+exactly. The check verified the distinct product hashes in each
+extract against its own wind file. The shared midnight endpoint
+matched 8 January. The maximum absolute flux residual was
+1.17 × 10⁻¹³ kg m⁻² s⁻¹. Each streamed day used 408,039,934 wind
+bytes and 80,279,098 limit bytes.
+
+The independent station check at d87bc69 used the CPU pipeline
+selection `ad61ebccb61e5307a54e6dd20892a588138de2dde34555751e5ce734d2d9d2af`.
+All 1,152 pairs agreed with the reconstruction within 0.005 m/s
+outward rounding. Of 48 held-out stations, 46 supplied 1,092 valid
+hourly speeds. Equal-site MAE was 2.196 m/s for the hybrid, 2.236
+for the grid blend, 2.203 for the point blend and 2.104 for point
+MLWind. The pooled vector error on 456 reports fell from 2.918 to
+2.744 m/s against the grid blend. Direction MAE at or above 1 m/s
+rose from 33.40° to 34.00°. This is one weather day, counted once.
+
+On 109 observed speeds above 8 m/s the hybrid detected 21 with
+29 false alarms. It missed all 33 valley events, which averaged
+14.52 m/s observed versus 5.18 m/s analysed. Packed nominal 90%
+limits covered 85.62% overall but only 40 of 109 strong events.
+All 69 misses were above the upper limit. Preserve the warning
+on strong winds irrespective of execution speed.
+
+### Sensitivity to CPU allocation and inference threads
+
+On 8 January the d87bc69 replays ran together on nid001230.
+With six allocated CPUs and two threads for the station analysis,
+6035786 took 718.3 s from launch through close. Eight CPUs and
+four station threads took 713.6 s (6035787). The latter matched
+the reference exactly and completed in 824 s. The six-CPU run
+failed the exact comparison and left only an unmarked partial
+wind file. No shorter schedule emerged from reducing threads.
+
+Check 6035808 found equal weather digests for both jobs and
+different station posterior digests. Of 30 input digests compared
+with the archived day, only the target at index 26 changed. The
+two station targets differed in 3,850,751 of 37,651,200 cells
+by at most 0.00000954 m/s. The largest absolute changes against
+the archived speed, u and v were 0.00000763, 0.00000477 and
+0.00000573 m/s. The changes are consistent with floating-point
+reordering, but the experiment changed allocation and station
+thread count together. Retain four station threads for exact
+replay. Reducing the allocation alone remains untested.
 
 ## Twelve days preceding the existing windows
 

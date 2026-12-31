@@ -96,9 +96,21 @@ The same trials with one normal-shared GPU on nid001064 took
 526 s each (6035710, 6035762). January took 789 s on a busier
 CPU host (6035761). After interruption 6035705, CPU job 6035708
 recovered two station maps and recomputed winds from midnight.
-Prioritize CPU streaming. Test new days, exceptions and durable
-publication separately before changing the budget or replacing
-the verification workflow. See hybrid_wind/terrain_calibration.md.
+
+At bd88827 the blind 9 January 2019 test on nid001229 took
+1,127 s serial (6035781) and 642 s streamed (6035782) on eight
+CPUs including durable publication and verification. GPU remapping
+on nid001064 took 526 s (6035783). Independent readback 6035784
+at f6d2780 matched inputs, all 14 wind variables, packed grids
+and station samples exactly. The trial is separate from the 47
+days. The hybrid missed all 33 strong valley hours and packed
+limits covered just 40/109 strong observations on that day.
+At d87bc69 the two-thread station inference replay 6035786
+changed the posterior slightly and failed before publication.
+Retain four inference threads (6035787, drift check 6035808).
+Prefer CPU streaming for latency. Repeat comparable historical
+trials with exceptions and simultaneous jobs before revising
+the budget. See hybrid_wind/terrain_calibration.md.
 
 At e777d37 a six-worker replay on one CPU node matched all 14
 February variables exactly. At a795396 job 6033706 repeated July
