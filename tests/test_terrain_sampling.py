@@ -27,3 +27,30 @@ def test_missing_weather_misaligned_cells_and_empty_references():
         ratio(a[:0], a[:0], fixed=True)
     with pytest.raises(ValueError):
         sample_at_masts(np.ones((2, 3, 3)), np.ones(2), a, a)
+
+
+def test_mast_limits_scale_endpoints_and_use_observed_threshold():
+    from hybrid_wind.terrain_sampling import limits
+
+    s = dict(
+        obs=np.array([[9.0, 8.0], [np.nan, 1.0]]),
+        lower=np.ones((2, 2)),
+        upper=np.full((2, 2), 8.0),
+        projected=np.full((2, 2, 3), 4.0),
+    )
+    groups = {"all": np.array([True, True])}
+    factors = {
+        "cell": np.ones(2),
+        "fixed": np.array([2.0, 1.0]),
+        "hourly": np.array([[2.0, 1.0], [1.0, 2.0]]),
+    }
+    df = limits(s, factors, groups).set_index(["method", "selection"])
+    assert df.loc[("cell", "strong"), "count"] == 1
+    assert df.loc[("cell", "strong"), "high"] == 1
+    assert df.loc[("fixed", "all"), "coverage"] == 1
+    assert df.loc[("hourly", "all"), "low"] == 1
+    with pytest.raises(ValueError, match="invalid sampling"):
+        limits(s, {"bad": np.zeros(2)}, groups)
+    s["lower"][1, 0] = 5
+    with pytest.raises(ValueError, match="original limits"):
+        limits(s, factors, groups)

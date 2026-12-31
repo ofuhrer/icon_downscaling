@@ -8,6 +8,7 @@ import pandas as pd
 
 from .corridor_events import PREDICTIONS
 from .dense_score import speed_metrics
+from .interval_transfer import evaluate
 from .monthly_estimates import compare
 from .monthly_vectors import INTERIM, prepare
 from .season_budget import groups, read
@@ -60,6 +61,34 @@ def calibration(h, patch):
     return ratio(p["gp"][use], t["centre"][use], fixed=True), p["tpi"]
 
 
+def limits(s, factors, masks):
+    """Test scaled endpoints, including coverage conditional on observed strong winds."""
+    obs = s["obs"]
+    lo, hi = s["lower"], s["upper"]
+    centre = s["projected"][..., 0]
+    if any(v.shape != obs.shape or not np.isfinite(v).all() for v in (lo, hi, centre)) or np.any(
+        (lo < 0) | (lo > centre) | (hi < centre)
+    ):
+        raise ValueError("invalid original limits")
+    rows = []
+    for name, f in factors.items():
+        if not np.isfinite(f).all() or (f <= 0).any() or f.shape not in (obs.shape, obs.shape[1:]):
+            raise ValueError("invalid sampling factors")
+        for group, use in masks.items():
+            for selection, mask in [("all", np.isfinite(obs)), ("strong", obs > 8)]:
+                ok = mask & use
+                if ok.any():
+                    rows.append(
+                        dict(
+                            method=name,
+                            group=group,
+                            selection=selection,
+                            **evaluate(obs[ok], (lo * f)[ok], (hi * f)[ok]),
+                        )
+                    )
+    return pd.DataFrame(rows)
+
+
 def run(h, mode, sample=None, sha=None):
     patch = read(h / "terrain-6036595/patch.npz", PATCH)
     factor, tpi = calibration(h, patch)
@@ -94,6 +123,13 @@ def run(h, mode, sample=None, sha=None):
             summary, sites = compare(p, s | extra, days, extra=tuple(extra))
             summary.to_csv("estimates.csv", index=False)
             sites.to_csv("stations.csv", index=False)
+            hourly = ratio(s["directional_point"], s["directional_cell"], fixed=False)
+            factors = dict(projected=np.ones_like(factor), fixed=factor, hourly=hourly)
+            for k, f in factors.items():
+                np.testing.assert_allclose(
+                    s["projected"][..., 0] * f, models[k][..., 0], atol=1e-10, rtol=0
+                )
+            limits(s, factors, groups(tpi) | {"ground": ground}).to_csv("limits.csv", index=False)
         obs = d["obs"]
         speeds = {k: v[..., 0] for k, v in models.items()}
         error = losses(obs, d["measured"], speeds, models)
