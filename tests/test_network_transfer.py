@@ -38,3 +38,28 @@ def test_network_scale_for_transfer_is_one_per_site():
         ratios(dense, early * 0)
     with pytest.raises(ValueError):
         ratios(dense, early[:1])
+
+
+def test_network_moment_replay_matches_counts_speeds_and_missing_station_hours():
+    from hybrid_wind.network_transfer import check_moments
+
+    ids = np.array(["A", "B"])
+    t = np.arange("2019-01-01T01", "2019-01-01T06", dtype="datetime64[h]")
+    ref = dict(ids=ids, ending=t)
+    out = {}
+    ix = np.array([0, 2, 4])
+    for k in ("dated", "early", "fixed", "without"):
+        ref[k] = np.arange(10).reshape(5, 2)
+        ref[k + "_n"] = np.array([19, 20, 19, 20, 21])
+        out[k] = ref[k][ix]
+        out[k + "_n"] = ref[k + "_n"][ix]
+        out[k + "_mu"] = np.zeros((3, 2))
+        out[k + "_sd"] = np.ones((3, 2))
+    check_moments(ref, ids, t[ix], out)
+    for k in ("early", "fixed_n", "without_mu", "without_sd"):
+        changed = dict(out)
+        changed[k] = out[k] + 1
+        with pytest.raises(AssertionError):
+            check_moments(ref, ids, t[ix], changed)
+    with pytest.raises(ValueError, match="posterior"):
+        check_moments(ref, ids, t[ix], dict(out, dated_sd=np.zeros((3, 2))))

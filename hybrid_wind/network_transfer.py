@@ -91,7 +91,37 @@ def weather(gp, ids, ends):
     return out
 
 
-def run(s, year, mode, pilot):
+REFERENCE = {
+    2019: "a19508f4f798f62e59399a3edc1ce48ace08eb40b775d4584faebf9fd734e508",
+    2023: "d846d3c8319850e1e400189dc05088935f560bafb7df2f0a69033c1cb6dce9da",
+}
+
+
+def check_moments(ref, ids, ends, out):
+    """The paired experiment must reproduce every speed and its station count."""
+    np.testing.assert_array_equal(ids, ref["ids"])
+    ix = np.searchsorted(ref["ending"], ends)
+    np.testing.assert_array_equal(ref["ending"][ix], ends)
+    for name in ("dated", "early", "fixed", "without"):
+        for suffix in ("", "_n"):
+            k = name + suffix
+            np.testing.assert_array_equal(out[k], ref[k][ix])
+        mu, sd = out[name + "_mu"], out[name + "_sd"]
+        if (
+            mu.shape != out[name].shape
+            or sd.shape != mu.shape
+            or not np.isfinite(mu + sd).all()
+            or np.any(sd <= 0)
+        ):
+            raise ValueError("invalid posterior")
+    unchanged = out["dated_n"] == out["without_n"]
+    for suffix in ("_mu", "_sd"):
+        np.testing.assert_array_equal(
+            out["without" + suffix][unchanged], out["dated" + suffix][unchanged]
+        )
+
+
+def run(s, year, mode, pilot, *, moments=False):
     job, sha = POINTS[year]
     ref = sealed(s / "hybrid" / ("point_year-" + job), "sample")
     model = s / "hybrid-27e992e" / (MODEL + ".npz")
@@ -124,12 +154,15 @@ def run(s, year, mode, pilot):
             count = np.isfinite(y).sum(1)
             if count.min() < 10:
                 raise ValueError("too few stations")
-            pred = np.array(
+            dist = np.array(
                 [
-                    gp.predict(gp.condition(row[:n], obs, "observed"), row[n:])[0]
+                    gp.predict(gp.condition(row[:n], obs, "observed"), row[n:])
                     for row, obs in zip(features, y, strict=True)
                 ]
             )
+            pred = dist[:, 0]
+            if moments:
+                out[key + "_mu"], out[key + "_sd"] = dist[:, 1], dist[:, 2]
             if not np.isfinite(pred).all():
                 raise ValueError("missing forecasts")
             if key == "dated":
@@ -141,6 +174,13 @@ def run(s, year, mode, pilot):
             out[key] = pred
             out[key + "_n"] = count
             print(year, key, len(pred), count.min(), count.max(), flush=True)
+        if moments:
+            path = sealed(s / "hybrid/net-transfer-6036343", str(year))
+            if digest(path) != REFERENCE[year]:
+                raise ValueError("wrong network replay")
+            with np.load(path) as ref:
+                check_moments(ref, ids, ends, out)
+            print(year, "posterior matches all archived network forecasts", flush=True)
         if mode == "year":
             with np.load(sealed(pilot, str(year))) as p:
                 np.testing.assert_array_equal(ids, p["ids"])
@@ -156,7 +196,10 @@ def run(s, year, mode, pilot):
 
 if __name__ == "__main__":
     _, root, op, *prior = sys.argv
+    moments = prior[:1] == ["--moments"]
+    if moments:
+        prior = prior[1:]
     if op not in ("year", "pilot") or len(prior) != int(op == "year"):
         raise ValueError("expected pilot or year with pilot directory")
     for yr in POINTS:
-        run(Path(root), yr, op, Path(prior[0]) if prior else None)
+        run(Path(root), yr, op, Path(prior[0]) if prior else None, moments=moments)
