@@ -13,6 +13,7 @@ from .dense_score import speed_metrics
 from .holdout import MODEL
 from .produce import digest
 from .quarter_scores import episodes, paired
+from .strong_ranking import select_hours
 from .year_samples import available
 
 REV = "f689a2cb2c75a4b851e8d8d5ec661ff0ea4f629f"
@@ -38,6 +39,20 @@ def verify(path, d, stamps):
             raise ValueError("invalid cell predictions")
         np.testing.assert_array_equal(x[:, 0, 0], d["gp"][:n])
         return x
+
+
+def strong(obs, speed):
+    """Retrospective within-site ranking, using the reported count for each site."""
+    event = obs > 8
+    keep = np.isfinite(obs)
+    if not np.isfinite(speed[keep]).all() or np.any(speed[keep] < 0):
+        raise ValueError("missing speed or negative forecast")
+    selected = select_hours(np.where(keep, speed, -1.0), event.sum(0))
+    return dict(
+        observed_strong=obs[event].mean() if event.any() else np.nan,
+        estimated_strong=speed[event].mean() if event.any() else np.nan,
+        hindsight_hits=(selected & event).sum(),
+    )
 
 
 def run(h, pilot, trial=None):
@@ -66,9 +81,21 @@ def run(h, pilot, trial=None):
     rows = []
     sites = []
     for name, v in fields.items():
-        for group, sel in (("all", True), ("high", d["tpi"] > 50), ("valley", d["tpi"] < -50)):
+        for group, sel in (
+            ("all", True),
+            ("high", d["tpi"] > 50),
+            ("valley", d["tpi"] < -50),
+            ("10m", d["ground_all"]),
+        ):
             use = sel & np.isfinite(y).any(0)
-            rows.append(dict(group=group, method=name, **speed_metrics(y[:, use], v[:, use])))
+            rows.append(
+                dict(
+                    group=group,
+                    method=name,
+                    **speed_metrics(y[:, use], v[:, use]),
+                    **strong(y[:, use], v[:, use]),
+                )
+            )
         for k, station in enumerate(d["ids"]):
             if np.isfinite(y[:, k]).any():
                 sites.append(
@@ -77,6 +104,7 @@ def run(h, pilot, trial=None):
                         tpi=d["tpi"][k],
                         method=name,
                         **speed_metrics(y[:, [k]], v[:, [k]]),
+                        **strong(y[:, [k]], v[:, [k]]),
                     )
                 )
     pd.DataFrame(rows).to_csv("scores.csv", index=False, mode="x")

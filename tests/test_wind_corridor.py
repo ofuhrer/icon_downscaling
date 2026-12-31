@@ -359,3 +359,15 @@ def test_transfer_requires_original_gp_and_matching_hours(tmp_path):
     for change in [dict(gp=x[:, 0, 0] + 1), dict(ending_utc=ends + 1), dict(ids=ids[::-1])]:
         with pytest.raises(AssertionError):
             verify(path, dict(ref, **change), ["sha"])
+
+
+def test_retro_rank_at_reporting_hours_within_each_site():
+    from hybrid_wind.corridor_transfer_score import strong
+
+    obs = np.array([[9, 1], [np.nan, 12], [8, 4]])
+    speed = np.array([[2, 7], [30, 6], [1, 5]])
+    stats = strong(obs, speed)
+    assert stats == dict(hindsight_hits=1, observed_strong=10.5, estimated_strong=4)
+    assert np.isnan(strong(obs * 0, speed)["estimated_strong"])
+    with pytest.raises(ValueError):
+        strong(obs, -speed)
