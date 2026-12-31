@@ -1648,6 +1648,43 @@ The advantage over the inexpensive corrected surface model is
 sensitive to the dates at standard masts. These four days cannot
 establish annual rankings.
 
+#### Eight matched dates across four months
+
+At 1760076 add 15 January, 15 April, 17 July and 6 October to
+the first four dates. Producer 1bbd54a and reader 89f8d61 with
+HICAR 0294a983 alternated jobs 6036828–35. All four readbacks
+passed. Together these additional days took 5.73 allocated CPU-hours.
+The combined sample SHA-256 is
+`035ba57312f9e3febf2cba70f8b128541b8ec2b096e52a644b611fa85d442fce`.
+
+At 48 sites (8,604 reports), equal-site speed MAE was 1.119 m/s
+versus 1.251 for the grid blend and 1.158 for MLWind. The paired
+spatial 95% ranges for those differences were [−0.174, −0.089]
+and [−0.125, +0.040] m/s. At 12 high sites the hybrid trailed
+MLWind (1.887 versus 1.649). It detected 103/335 strong winds with
+16 false alarms. The 42 strong valley reports came from Mattmark
+(34) and Flüela Hospiz (8). Station adjustment removed six hits
+and 31 false alarms there. Neither the final wind nor MLWind
+detected any of the 42. The 90% limits covered 92.7% overall,
+65.4% of strong winds and 5/42 strong valley reports.
+
+On 8,100 common station-hours per year, the hybrid reduced speed
+MSE versus the grid blend by 0.285 in 2019 and 0.342 m²/s² in 2023.
+The station mean term contributed 0.204 and 0.320 respectively.
+Within-day gains were small and spatially uncertain. Against the
+corrected surface vector with cancellation the four previously
+identified sites gained 0.234 and 0.405 m/s. At the 12 standard
+masts the hybrid lost 0.008 and gained 0.018 m/s respectively.
+
+At 5a22228 the monthly estimator reproduced all 2019 annual score,
+station and sensitivity CSVs byte for byte. For January, April, July
+and October 2023 alone, the 31 sites passing every monthly coverage
+cut had 90,886 valid reports. Estimated hourly speed MAE was
+1.113 ± 0.012 m/s (day sampling SE) versus 1.223 for MLWind.
+Estimated MAE of four-month means was 0.691 versus 0.787 m/s, with
+a hybrid mean bias of −0.302 m/s. These estimates cover only those
+four months. Annual inference requires the full 24-day sample.
+
 ### Vector skill at standard masts
 
 At a0ef0d6 and 8c83215, on the [16 verified dates](#first-sixteen-verified-days),
@@ -2831,6 +2868,41 @@ only 26 of 44 strong observations, with all 18 misses above
 the upper limit. Keep the actual network. Test adjustments
 upstream of projection against same-weather dense controls
 before applying them to historical winds.
+
+### Speed uncertainty when station reports are missing
+
+At fb73a88 and 3db9747 with HICAR 0294a983, [retain the GP moments](README.md#uncertainty-with-missing-reports)
+for the same four network experiments. CPU pilot 6036869 (238 hours)
+and annual replay 6036870 (17,518 hours) reproduced the speeds and
+report counts from 6036343 exactly. The original uncalibrated limits
+matched to 1e−8 m/s. Use the frozen expanded 2020 calibration and
+envelope of the corrected interval and its translation to the directional
+**point** estimate. The table pools valid reports at 48 excluded stations.
+The 2005 mask removes reports from each year's actual weather. No 2005
+wind values enter the comparison.
+
+| Year | Network | Reports | 90% coverage | Mean width (m/s) | Coverage above 8 m/s | Strong valley coverage |
+|---|---|---:|---:|---:|---:|---:|
+| 2019 | Actual | 396,835 | 91.66% | 4.924 | 70.50% | 36.39% |
+| 2019 | 2005 mask | 396,835 | 91.25% | 4.967 | 70.06% | 35.68% |
+| 2023 | Actual | 396,519 | 92.01% | 4.921 | 72.49% | 25.01% |
+| 2023 | 2005 mask | 396,519 | 91.77% | 4.968 | 72.24% | 24.44% |
+
+In 5,000 paired draws of 50 km tiles and seven-day blocks, the 95%
+ranges for overall coverage changes included zero in both years.
+The interval score (width plus 20 times the distance outside, lower
+is better) rose by 0.056 [0.022, 0.104] and 0.044 [0.011, 0.086] m/s.
+Fixing the network at 19 sites also raised the score by 0.060 and
+0.046 m/s. At Ricken alone the 2005 mask lowered coverage from 81.44%
+to 74.39% and from 97.33% to 95.15%. Report local sensitivity separately.
+
+The strong valley subsets contain 2,410 and 1,907 reports. Selecting
+on observed speed changes the expected coverage. The low fractions
+describe missed events and do not by themselves test nominal calibration.
+Even with current reports, 1,533 and 1,430 strong valley observations
+exceeded the upper limit. Thinning added only 17 and 11 net upper misses.
+Sparse conditioning alone cannot explain the strong-wind deficit.
+These replays do not measure uncertainty after projection.
 
 ### Spatial transfer of the reporting adjustment
 

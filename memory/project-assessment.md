@@ -601,16 +601,23 @@ over MLWind. Keep the projected trial focused on hourly and terrain
 diagnostics. Avoid close rankings of estimated interannual changes.
 See [the matched comparison](../hybrid_wind/terrain_calibration.md#matched-annual-changes-in-2019-and-2023).
 
-At eaebb28 the [four matched dates](../hybrid_wind/terrain_calibration.md#four-matched-dates-across-seasons)
-in 2023 gave 1.087 m/s speed MAE vs 1.217 for the gridded
-blend and 1.121 for MLWind. The station update removed the
-only three background hits among 19 strong valley reports, all
-at Mattmark. The same four nonstandard sites showed larger
-vector gains again. At 12 standard masts the contrast with the
-corrected surface blend switched sign across years. The remaining
-20 matched days use jobs 6036828–67, alternating producer and
-reader in REPLICA_BATCHES order. Require every readback before
-using the combined sample.
+At 1760076 the [first eight matched 2023 dates](../hybrid_wind/terrain_calibration.md#eight-matched-dates-across-four-months)
+passed readback. On 8,604 reports the hybrid speed MAE was 1.119
+vs 1.251 m/s for the grid blend and 1.158 for MLWind. Only the
+first difference was clear. Station adjustment removed six hits
+and 31 false alarms among valley sites. All 42 strong valley
+reports at Mattmark and Flüela Hospiz were missed. The remaining
+16 dates use jobs 6036836–67. At 5a22228 the annual estimator
+reproduced three 2019 CSVs exactly and accounts for the two excluded
+2023 hours. The eight dates represent only four months.
+
+At fb73a88 and 3db9747 jobs 6036869–70 reproduced all four
+station network replays. With the 2005 reporting mask, 90% point
+coverage fell by 0.40 and 0.24 percentage points in 2019 and
+2023. Strong valley coverage with actual reports was already
+only 36% and 25%. At Ricken overall coverage fell from 81% to
+74% in 2019. Retain actual reports and flag local sensitivity.
+See [the missing-report comparison](../hybrid_wind/terrain_calibration.md#speed-uncertainty-when-station-reports-are-missing).
 
 At 37641aa the 24 projected dates in 2019 reduced speed MSE
 against the gridded blend by 0.325 m²/s². Within-day MSE changed

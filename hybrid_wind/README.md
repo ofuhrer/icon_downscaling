@@ -2866,6 +2866,22 @@ additional arguments to `matched_changes` for estimates of the change
 in projected and gridded blend means. The common coverage restriction
 and calendar draw apply to both years.
 
+At 5a22228 or later, use separate output directories for each
+comparison. For the [first eight days](terrain_calibration.md#eight-matched-dates-across-four-months)
+use `replica_eight` for the seasonal scorer, `eight` for
+`wind_timescales` and `--replica-eight-days` for `monthly_estimates`.
+These cover January, April, July and October only. For all 24 days,
+set SAMPLE and SAMPLE_SHA to the verified 2023 `replica` sample and digest.
+
+```bash
+python3 -m hybrid_wind.monthly_estimates "$H" "$SAMPLE" "$SAMPLE_SHA" --replica
+python3 -m hybrid_wind.monthly_sensitivity "$H" "$SAMPLE" "$SAMPLE_SHA"
+```
+
+The two missing hours at the end of 2023 reduce December completeness
+and receive zero weight in errors. The qualifying 31 stations can differ
+between years. Use `matched_changes` to evaluate changes at common sites.
+
 ### Vector controls at standard masts
 
 Use 28887ad with the [monthly sample](#monthly-verification-sample),
@@ -3188,6 +3204,26 @@ python3 -m hybrid_wind.stream_tail .
 See [timing interpretation](terrain_calibration.md#how-much-more-can-the-wind-solver-save).
 The last two columns give a conservative margin in seconds
 and percent of the allocation at fixed producer speeds.
+
+### Uncertainty with missing reports
+
+Follow the [transfer procedure](#testing-network-adjustments-in-other-years)
+at fb73a88 with HICAR 0294a983. Retain net-transfer-6036343 for the
+exact replay check. Use `network_transfer.sbatch pilot --moments`
+(6036869), then `network_transfer.sbatch year --moments "$SCRATCH/icon_hicar/hybrid/net-transfer-6036869"`
+(6036870). Check both years' SHA-256 files, source and pilot pins,
+then retrieve each directory into H. From separate empty directories
+at 3db9747 with one BLAS thread, run the appropriate command.
+
+```bash
+python3 -m hybrid_wind.network_limits "$H" "$H/net-transfer-6036869" pilot
+python3 -m hybrid_wind.network_limits "$H" "$H/net-transfer-6036870" year
+```
+
+The [point results](terrain_calibration.md#speed-uncertainty-when-station-reports-are-missing)
+include counts of newly missed and recovered upper-limit events
+relative to actual availability in `limits.csv`. Use `changes.csv`
+for paired interval score, coverage and width differences.
 
 ### Spatial reporting adjustment
 
