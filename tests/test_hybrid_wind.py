@@ -2041,6 +2041,12 @@ def test_year_selection_checks_gaps_months_and_checksum(tmp_path):
         np.union1d(hour_rows(quarters(file, "four")), hour_rows(pair)),
     )
     third = quarters(file, "third")
+    extra = quarters(file, "seventh_eighth")
+    assert [d.day for d, _, _ in extra] == [7, 8] * 4
+    np.testing.assert_array_equal(
+        hour_rows(quarters(file, "eight")),
+        np.union1d(hour_rows(quarters(file, "six")), hour_rows(extra)),
+    )
     np.testing.assert_array_equal(hour_rows(third), hour_rows(first) + 48)
     np.testing.assert_array_equal(
         hour_rows(quarters(file, "three")),
@@ -2748,7 +2754,7 @@ def test_bounded_verification_rejects_bad_closure_and_changed_overlap():
         check_overlap(b, dict(p, u=p["u"] + 0.01))
 
 
-@pytest.mark.parametrize("days,baseline", [(3, 2), (4, 3), (6, 4)])
+@pytest.mark.parametrize("days,baseline", [(3, 2), (4, 3), (6, 4), (8, 6)])
 def test_quarter_days_preserve_all_earlier_days(days, baseline):
     from hybrid_wind.year_samples import compare_quarter_prefix
 
@@ -3509,3 +3515,49 @@ sbatch() { echo "$STAGE ${!#}" >&2; echo 123; }
         assert (
             run.stderr.splitlines() == [f"weather {base}", f"solve {solve}", f"finish {base}"] * 2
         )
+
+
+def test_quarter_contrasts_keep_midnight_pairs_and_equal_station_weights():
+    from hybrid_wind.quarter_scores import contrasts, windows, paired
+
+    ends = np.concatenate(
+        [np.datetime64(f"2019-{month:02d}-08T01") + np.arange(24) for month in (1, 4, 7, 10)]
+    )
+    bad = ends.copy()
+    bad[-24:] += np.timedelta64(1, "D")
+    with pytest.raises(ValueError, match="unbalanced"):
+        windows(bad)
+    with pytest.raises(ValueError, match="complete days"):
+        windows(ends - np.timedelta64(1, "h"))
+    one = np.ones((96, 3))
+    obs = one.copy()
+    obs[1:24, 0] = np.nan
+    v = np.zeros_like(one)
+    measured = np.stack([3 * obs, 3 * obs, v], axis=-1)
+    measured[0, 2, 0] = 2
+    data = dict(
+        ending_utc=ends,
+        e=np.array([0.0, 1.0, 1.0e5]),
+        n=np.zeros(3),
+        obs=obs,
+        measured=measured,
+        hybrid=one + [3, 0, 0],
+        blend=one,
+        point_blend=one,
+        mlwind=one,
+        gp=3 * one,
+        hybrid_u=v,
+        hybrid_v=3 * one,
+        rea_u=3 * one,
+        rea_v=v,
+    )
+    result = contrasts(data)
+    q = result[(result.period == "Q1") & (result.control == "blend")].set_index("metric")
+    assert q.loc["speed", "pairs"] == 49
+    assert q.loc["speed", "mae_change"] == 1
+    assert q.loc["speed", "blocks"] == 2
+    assert q.loc["degrees_2.5", "pairs"] == 48
+    assert q.loc["degrees_2.5", "mae_change"] == pytest.approx(90)
+    assert q.loc["vector", "mae_change"] == pytest.approx(np.sqrt(18))
+    with pytest.raises(ValueError, match="invalid loss"):
+        paired(data["e"], data["n"], np.isfinite(one), obs, one)

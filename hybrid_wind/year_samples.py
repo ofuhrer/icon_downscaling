@@ -163,6 +163,8 @@ OFFSETS = {
     "four": (0, 1, 2, 3),
     "fifth_sixth": (4, 5),
     "six": tuple(range(6)),
+    "seventh_eighth": (6, 7),
+    "eight": tuple(range(8)),
 }
 
 
@@ -183,7 +185,7 @@ def hour_rows(selected):
 def compare_quarter_prefix(previous, joined, days):
     """Every field from the preceding quarterly sample must be unchanged."""
     hours = days * 96
-    baseline = {3: 2, 4: 3, 6: 4}.get(days)
+    baseline = {3: 2, 4: 3, 6: 4, 8: 6}.get(days)
     if (
         baseline is None
         or set(previous) != set(joined)
@@ -240,7 +242,7 @@ def verify(root, samples, selected, *, quarterly=False):
         for k in ["mlwind", "station_rea"]:
             np.testing.assert_array_equal(joined[k], g[k][sl])
         np.testing.assert_array_equal(joined["obs"], np.where(p["good"][sl], g["obs"][sl], np.nan))
-        if quarterly and len(selected) in (12, 16, 24):
+        if quarterly and len(selected) in (12, 16, 24, 32):
             days = len(selected) // 4
             folder, sha = {
                 3: (
@@ -254,6 +256,10 @@ def verify(root, samples, selected, *, quarterly=False):
                 6: (
                     "q96-6035102-four-9426e48",
                     "3188ae486af8fae89deb140078109b571b8a6593230643e9ee4c30858644c0ef",
+                ),
+                8: (
+                    "q144-6035149-six-d6f271c",
+                    "6d49e13af2cbd634b192db490d706cfb3f67da5f409ce09d9ee8ea6e8a2d7078",
                 ),
             }[days]
             overlap = h / folder / "paired.npz"
@@ -288,6 +294,10 @@ def verify(root, samples, selected, *, quarterly=False):
     else:
         save(Path("paired.npz"), **joined)
         score(joined)
+        if quarterly:
+            from .quarter_scores import contrasts
+
+            contrasts(joined).to_csv("contrasts.csv", index=False, mode="x")
 
 
 if __name__ == "__main__":
