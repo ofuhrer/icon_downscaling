@@ -72,6 +72,77 @@ def smooth(data, coords):
     return values
 
 
+def predict_cells(gp, a, c, g, p, m, key, row, col, sx, base, ix, *, patch=None):
+    """Use the same GP and tree calculations for single cells and patch diagnostics."""
+    loc, expected = (slice(None), None) if patch is None else patch
+    n = len(c["ids"])
+    t = np.searchsorted(c["ending_utc"], a["ending_utc"])
+    np.testing.assert_array_equal(c["ending_utc"][t], a["ending_utc"])
+    obs = c["y"][t]
+    np.testing.assert_array_equal(np.isfinite(obs).sum(1), p["context_count"])
+    sites = np.empty((24, n, len(gp.names)), dtype="f4")
+    mat = np.empty((len(row), len(gp.names)), dtype="f4")
+    fields = {}
+    times = {}
+    for k, name in enumerate(gp.names):
+        if name.startswith("TOPO_"):
+            sites[:, :, k] = c[name]
+            mat[:, k] = g[name][row, col]
+        elif name == "NWP_SX_500M_10M":
+            sx_col = k
+        elif name.startswith("NWP_"):
+            fields[name[4:]] = a[name]
+            sites[:, :, k] = fields[name[4:]][:, :n]
+        else:
+            times[k] = a[name]
+            sites[:, :, k] = times[k][:, None]
+    az = sector(a)
+    sites[:, :, sx_col] = c["sx"][np.arange(n), az[:, :n]]
+    coords = (np.stack([row, col]) - 1.5) / 4
+    addr = n + (row // 4) * 370 + col // 4
+    dem = g["TOPO_DEM"]
+    terrain = (
+        g["TOPO_TPI_2000M"][row, col],
+        g["TOPO_TPI_500M"][row, col],
+        dem[row, col],
+        angles(dem, row, col),
+    )
+    trees = (m[key + "_offset"], m[key + "_trees"])
+    results = []
+    stats = []
+    for h in ix:
+        context = gp.condition(sites[h], obs[h], "observed")
+        for k, v in times.items():
+            mat[:, k] = v[h]
+        for name, f in fields.items():
+            mat[:, gp.names.index("NWP_" + name)] = f[h, addr]
+        mat[:, sx_col] = sx[az[h, addr], row, col]
+        winds, direction = linear_weather(fields, h, n, row, col)
+        winds["SX_500M_10M"] = sx[direction, row, col][None, :]
+        smooth_fields = smooth({k: v[h, n:].reshape(265, 370) for k, v in fields.items()}, coords)
+        rows = []
+        edges = []
+        for variant in VARIANTS:
+            if variant != "replicated":
+                for name, v in smooth_fields.items():
+                    if variant == "all" or name in VECTORS:
+                        mat[:, gp.names.index("NWP_" + name)] = v
+                mat[:, sx_col] = winds["SX_500M_10M"][0]
+            pred = gp.predict(context, mat)[0].astype("f4")
+            if variant == "replicated":
+                np.testing.assert_allclose(pred, base[h], atol=2e-5, rtol=0)
+                pred = base[h]
+            corrected = evaluate(trees, features(pred[None, :], winds, *terrain))[0].astype("f4")
+            if variant == "replicated" and expected is not None:
+                np.testing.assert_array_equal(corrected, expected[h])
+            rows.append([pred[loc], corrected[loc]])
+            if expected is not None:
+                edges.append([jumps(pred), jumps(corrected)])
+        results.append(rows)
+        stats.append(edges)
+    return np.asarray(results), np.asarray(stats)
+
+
 def run(root, day, mode):
     cycle_id, _, key, control = CASES[day]
     cycle = root / "data" / f"cycle-{cycle_id}"
@@ -130,74 +201,9 @@ def run(root, day, mode):
         np.testing.assert_array_equal(base[:, loc], ref["speed"])
         np.testing.assert_array_equal(expected[:, loc], ref["conditional"])
         ix = hours(mode)
-        t = np.searchsorted(c["ending_utc"], a["ending_utc"])
-        np.testing.assert_array_equal(c["ending_utc"][t], a["ending_utc"])
-        obs = c["y"][t]
-        np.testing.assert_array_equal(np.isfinite(obs).sum(1), p["context_count"])
-        sites = np.empty((24, n, len(gp.names)), dtype="f4")
-        mat = np.empty((len(row), len(gp.names)), dtype="f4")
-        fields = {}
-        times = {}
-        for k, name in enumerate(gp.names):
-            if name.startswith("TOPO_"):
-                sites[:, :, k] = c[name]
-                mat[:, k] = g[name][row, col]
-            elif name == "NWP_SX_500M_10M":
-                sx_col = k
-            elif name.startswith("NWP_"):
-                fields[name[4:]] = a[name]
-                sites[:, :, k] = fields[name[4:]][:, :n]
-            else:
-                times[k] = a[name]
-                sites[:, :, k] = times[k][:, None]
-        az = sector(a)
-        sites[:, :, sx_col] = c["sx"][np.arange(n), az[:, :n]]
-        sx = exposure(p)
-        coords = (np.stack([row, col]) - 1.5) / 4
-        addr = n + (row // 4) * 370 + col // 4
-        dem = g["TOPO_DEM"]
-        terrain = (
-            g["TOPO_TPI_2000M"][row, col],
-            g["TOPO_TPI_500M"][row, col],
-            dem[row, col],
-            angles(dem, row, col),
+        results, stats = predict_cells(
+            gp, a, c, g, p, m, key, row, col, exposure(p), base, ix, patch=(loc, expected)
         )
-        trees = (m[key + "_offset"], m[key + "_trees"])
-        results = []
-        stats = []
-        for h in ix:
-            context = gp.condition(sites[h], obs[h], "observed")
-            for k, v in times.items():
-                mat[:, k] = v[h]
-            for name, f in fields.items():
-                mat[:, gp.names.index("NWP_" + name)] = f[h, addr]
-            mat[:, sx_col] = sx[az[h, addr], row, col]
-            winds, direction = linear_weather(fields, h, n, row, col)
-            winds["SX_500M_10M"] = sx[direction, row, col][None, :]
-            smooth_fields = smooth(
-                {k: v[h, n:].reshape(265, 370) for k, v in fields.items()}, coords
-            )
-            rows = []
-            edges = []
-            for variant in VARIANTS:
-                if variant != "replicated":
-                    for name, v in smooth_fields.items():
-                        if variant == "all" or name in VECTORS:
-                            mat[:, gp.names.index("NWP_" + name)] = v
-                    mat[:, sx_col] = winds["SX_500M_10M"][0]
-                pred = gp.predict(context, mat)[0].astype("f4")
-                if variant == "replicated":
-                    np.testing.assert_allclose(pred, base[h], atol=2e-5, rtol=0)
-                    pred = base[h]
-                corrected = evaluate(trees, features(pred[None, :], winds, *terrain))[0].astype(
-                    "f4"
-                )
-                if variant == "replicated":
-                    np.testing.assert_array_equal(corrected, expected[h])
-                rows.append([pred[loc], corrected[loc]])
-                edges.append([jumps(pred), jumps(corrected)])
-            results.append(rows)
-            stats.append(edges)
         save(
             Path(day + ".npz"),
             ids=ids,
