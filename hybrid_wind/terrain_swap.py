@@ -23,7 +23,8 @@ from .valley_exposure import ARCHIVE
 BLOCKS = {
     "position": ("EASTING", "NORTHING"),
     "elevation": ("DEM", "model_elevation_difference"),
-    "tpi": ("TPI_2000M", "TPI_500M"),
+    "tpi2k": ("TPI_2000M",),
+    "tpi500": ("TPI_500M",),
     "slope": ("SN_DERIVATIVE_2000M_SIGRATIO1", "WE_DERIVATIVE_2000M_SIGRATIO1"),
 }
 
@@ -121,6 +122,8 @@ def run(h, pilot):
     if pilot:
         return
     means = np.where(valid[:, None, :], values, 0).sum(0) / valid.sum(0)
+    hourly = np.nanmean(abs(values - ref["obs"][:, None, :]), axis=0)
+    mean_error = abs(means - np.nanmean(ref["obs"], axis=0, dtype=float))
     frame = pd.DataFrame(
         dict(
             site=ids,
@@ -130,13 +133,22 @@ def run(h, pilot):
             cell=means[-1],
             change=means[-1] - means[0],
             **allocate(means),
+            **{"hourly_" + k: v for k, v in allocate(hourly).items()},
+            **{"mean_" + k: v for k, v in allocate(mean_error).items()},
         )
     )
     frame.to_csv("sites.csv", index=False)
     results = []
     for label, sites in groups(tpi).items():
         print(label, frame.loc[sites, ["change", *BLOCKS]].mean().round(4).to_dict())
-        for key, j in [("station", 0), ("cell", -1)]:
+        cell = 2 ** len(BLOCKS) - 1
+        restore = {key: cell ^ (1 << i) for i, key in enumerate(BLOCKS)}
+        restore["both_tpi"] = restore["tpi2k"] & restore["tpi500"]
+        for key, j in [
+            ("station", 0),
+            ("cell", cell),
+            *(("restore_" + k, v) for k, v in restore.items()),
+        ]:
             results.append(
                 dict(
                     group=label,
