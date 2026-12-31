@@ -85,7 +85,7 @@ def smooth(data, coords, *, workers=1):
     return values
 
 
-def predict_cells(gp, a, c, g, p, m, key, row, col, sx, base, ix, *, patch=None):
+def predict_cells(gp, a, c, g, p, m, key, row, col, sx, base, ix, *, patch=None, probe=None):
     """Use the same GP and tree calculations for single cells and patch diagnostics."""
     loc, expected = (slice(None), None) if patch is None else patch
     n = len(c["ids"])
@@ -148,6 +148,8 @@ def predict_cells(gp, a, c, g, p, m, key, row, col, sx, base, ix, *, patch=None)
             corrected = evaluate(trees, features(pred[None, :], winds, *terrain))[0].astype("f4")
             if variant == "replicated" and expected is not None:
                 np.testing.assert_array_equal(corrected, expected[h])
+            if probe is not None and variant == "all":
+                probe(gp, context, mat, winds, terrain, trees)
             rows.append([pred[loc], corrected[loc]])
             if expected is not None:
                 edges.append([jumps(pred), jumps(corrected)])
