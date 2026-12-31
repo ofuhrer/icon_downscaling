@@ -223,3 +223,30 @@ def test_old_and_new_producer_pins_remain_separate():
     for day in ("2019-01-10", "2019-05-17"):
         with pytest.raises(ValueError):
             producer(day)
+
+
+def test_monthly_difference_preserves_missing_hours_and_month_pairs():
+    import numpy as np
+    from hybrid_wind.monthly_estimates import estimate
+    from hybrid_wind.season_budget import components
+
+    sizes = np.array([2, 3])
+    obs = np.arange(120, dtype=float).reshape(-1, 1) % 10
+    obs[:24] = np.nan
+    proxy = np.nan_to_num(obs) + 0.75
+    target = proxy + np.repeat([1, -1, 2, 0, 1], 24)[:, None]
+    exact = components(obs, target)
+    rows = []
+    for a, b in ((2, 3), (2, 4), (3, 4)):
+        ix = (np.array([0, 1, a, b])[:, None] * 24 + np.arange(24)).ravel()
+        rows.append(estimate(obs, proxy, ix, target[ix], sizes))
+    for key, v in exact.items():
+        estimates = np.stack([r[0][key] for r in rows])
+        np.testing.assert_allclose(estimates.mean(0), v.sum(0) / 96, atol=1e-12)
+        np.testing.assert_allclose(
+            estimates.var(0), np.mean([r[1][key] ** 2 for r in rows], axis=0), atol=1e-12
+        )
+    with pytest.raises(ValueError):
+        estimate(obs, proxy, ix[::-1], target[ix], sizes)
+    with pytest.raises(AssertionError):
+        estimate(obs, proxy, np.arange(24, 120), target[24:], sizes)
