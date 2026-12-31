@@ -337,3 +337,44 @@ def test_directional_join_only_allows_driver_change():
     b["inputs"][1] = 0
     with pytest.raises(ValueError, match="midnight"):
         join(left, right)
+
+
+def test_stream_scores_keep_missing_and_upper_misses_separate():
+    from hybrid_wind.corridor_stream_score import scores
+
+    speed = np.full((2, 4), 5.0)
+    obs = speed.copy()
+    obs[1, 1] = np.nan
+    obs[1, 0] = 10
+    vel = np.stack([speed, speed, 0 * speed], -1)
+    measured = vel.copy()
+    measured[1, 1] = np.nan
+    measured[1, 0] = [10, 10, 0]
+    d = dict(
+        ids=np.array(list("abcd")),
+        tpi=np.array([-100, 100, 0, 0]),
+        e=np.arange(4) * 1e5,
+        n=np.zeros(4),
+        obs=obs,
+        measured=measured,
+        mlwind=speed,
+        point_blend=speed,
+        ground=np.ones(4, bool),
+    )
+    s = dict(
+        wind=vel.transpose(0, 2, 1),
+        raw=speed,
+        u=speed,
+        v=0 * speed,
+        gp=speed,
+        targets=np.stack([speed, speed], 1),
+        limits=np.stack([speed - 1, speed + 1]),
+    )
+    out = scores(d, s, "synthetic")
+    row = out["scores"].query("method=='trial' and group=='all'").iloc[0]
+    assert row.n == 7 and row.miss == 1 and row.mae == pytest.approx(5 / 8)
+    val = out["limits"].query("group=='strong_valley'").iloc[0]
+    assert val["count"] == 1 and val.high == 1 and val.coverage == 0
+    s["limits"][1, 0, 0] = 4
+    with pytest.raises(ValueError, match="interval"):
+        scores(d, s, "synthetic")
