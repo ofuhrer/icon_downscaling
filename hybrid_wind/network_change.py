@@ -62,16 +62,25 @@ def run(h):
     for key, v in shifts.items():
         change = np.nanmean(v, 0)
         results[key] = change
-        for group, use in (("monthly90", keep), ("all", np.ones_like(keep))):
-            stats = paired_changes(
-                truth[:, use],
-                v[:, use],
-                shifts["dated"][:, use],
-                old["e"][use],
-                old["n"][use],
-                seed=2023,
-            )
-            row = stats.set_index("metric").loc["annual_mean_mae"]
+        for group, use in (
+            ("monthly90", keep),
+            ("all", np.ones_like(keep)),
+            ("omit_ricken", old["ids"] != "MMRIC"),
+        ):
+            contrasts = {}
+            for baseline in ("dated", "expansion"):
+                stats = paired_changes(
+                    truth[:, use],
+                    v[:, use],
+                    shifts[baseline][:, use],
+                    old["e"][use],
+                    old["n"][use],
+                    seed=2023,
+                )
+                row = stats.set_index("metric").loc["annual_mean_mae"]
+                contrasts.update(
+                    {baseline + "_" + k: row[k] for k in ("better", "change", "low", "high")}
+                )
             scores.append(
                 dict(
                     method=key,
@@ -81,9 +90,7 @@ def run(h):
                     mae=abs(change - observed)[use].mean(),
                     bias=(change - observed)[use].mean(),
                     positive_skill=(abs(change - observed)[use] < abs(observed[use])).sum(),
-                    diff=row["change"],
-                    low=row["low"],
-                    high=row["high"],
+                    **contrasts,
                 )
             )
     results.to_csv("stations.csv", mode="x", index=False)
