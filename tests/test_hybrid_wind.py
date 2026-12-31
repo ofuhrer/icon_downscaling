@@ -2684,3 +2684,22 @@ def test_hourly_increment_response_reconstructs_damped_endpoints():
         )
     with pytest.raises(ValueError):
         response(start, start, start[:, 0])
+
+
+def test_bounded_trial_matches_screen_and_caps_nominal_change():
+    from hybrid_wind.produce import bounded_target
+    from hybrid_wind.increment_screen import targets
+
+    rng = np.random.default_rng(3)
+    base, old, center = rng.uniform(0, 30, (3, 10, 15))
+    old = old.astype("f4")
+    center = center.astype("f4")
+    actual = bounded_target(base, old, center)
+    expected = targets(base, old.astype(float), center.astype(float), base, base, base + 1)
+    np.testing.assert_array_equal(actual, expected["bounded"])
+    assert np.all(
+        abs(0.25 * base + 0.75 * actual - center)
+        <= abs(0.25 * base + 0.75 * old.astype(float) - center) + 1e-12
+    )
+    with pytest.raises(ValueError):
+        bounded_target(base, old, -center)

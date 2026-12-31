@@ -42,7 +42,7 @@ def digest(path):
 def quality(kind, target, hours):
     lag = np.zeros(len(hours), dtype="i1")
     counts = np.full(len(hours), 0 if kind == "diagnostic_only" else -1, dtype="i4")
-    if kind in {"historical_mlwind", "withheld_mlwind", "conditional_trial"}:
+    if kind in {"historical_mlwind", "withheld_mlwind", "conditional_trial", "bounded_trial"}:
         with np.load(target) as a:
             lag, counts = a["lag_fill"], a["context_count"]
             if (
@@ -162,6 +162,17 @@ def segments(n, workers):
     return [(i, i + size) for i in range(0, n, size)]
 
 
+def bounded_target(base, gp, center):
+    """Move the nominal 75% blend toward center without going past either target."""
+    if any(
+        v.shape != base.shape or not np.isfinite(v).all() or (v < 0).any()
+        for v in (base, gp, center)
+    ):
+        raise ValueError("invalid bounded winds")
+    desired = (4 * center.astype(float) - base) / 3
+    return np.clip(desired, np.minimum(gp, center), np.maximum(gp, center))
+
+
 def calculate(dom, paths, dates, targets, support):
     left = dom.load(paths[0], dates[0])
     for i, (p, d) in enumerate(zip(paths[1:], dates[1:])):
@@ -169,9 +180,12 @@ def calculate(dom, paths, dates, targets, support):
         right = dom.load(p, d)
         if np.array_equal(left.u, right.u) and np.array_equal(left.v, right.v):
             raise ValueError("wind input is frozen")
-        target = None if targets is None else targets[i]
-        if target is not None and np.any(support < 1):
+        bounded = isinstance(targets, tuple)
+        target = None if targets is None else targets[0][i] if bounded else targets[i]
+        if target is not None and (bounded or np.any(support < 1)):
             base = (np.hypot(*dom.mesh.at10(left)) + np.hypot(*dom.mesh.at10(right))) * 0.5
+            if bounded:
+                target = bounded_target(base, target, targets[1][i])
             target = base + support * (target - base)
         out = dom.hour(left, right, target, 0.75 if target is not None else 0.0, increments=True)
         left = right
@@ -249,7 +263,7 @@ def run(
                 kind = str(a["conditioning"].item())
                 if kind == "withheld_mlwind" and (not direct or n != 1 or "support" not in a):
                     raise ValueError("withheld targets require one aligned direct hour")
-                if kind == "conditional_trial":
+                if kind in {"conditional_trial", "bounded_trial"}:
                     if (
                         not direct
                         or "support" not in a
@@ -315,6 +329,15 @@ def run(
                     raise ValueError("invalid speed")
                 if targets.shape != (n, *dom.lat.shape):
                     raise ValueError("target dimensions")
+                if kind == "bounded_trial":
+                    center = a["conditional"]
+                    if (
+                        center.shape != targets.shape
+                        or not np.isfinite(center).all()
+                        or center.min() < 0
+                    ):
+                        raise ValueError("invalid conditional trial speed")
+                    targets = (targets, center)
         if not final.exists():
             tmp = final.with_suffix(".partial.nc")
             write(tmp, sig, dom, hours, kind, paths, dates, targets, support)
