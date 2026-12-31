@@ -107,3 +107,18 @@ def test_wind_level_interpolation_skips_prefix_and_preserves_components():
     np.testing.assert_allclose(values[1, :, 2, 1], [-7.5, -25.5])
     with pytest.raises(ValueError):
         sample(fields, np.array([0]), np.array([4]), 2, (2, 2))
+
+
+def test_signal_excludes_missing_observations_and_already_reachable_hours():
+    from hybrid_wind.valley_signal import counts
+
+    y = np.array([[10.0, 9.0, 8.0, 10.0, np.nan, 10.0]])
+    ceiling = np.array([[8.0, 8.1, 7.0, 4.0, 4.0, 8.0]])
+    uv = np.zeros((*y.shape, 3, 2))
+    uv[..., 2, 0] = [16.0, 20.0, 20.0, 17.0, 20.0, 7.0]
+    uv[..., 1, 1] = [9.0, 20.0, 0.0, 0.0, 20.0, 9.0]
+    result = {r["level"]: r for r in counts(y, ceiling, uv)}
+    assert result["ml71"] == dict(level="ml71", cases=4, events=3, hits=2, false=1)
+    assert result["both"]["hits"] == 1
+    assert result["either"]["hits"] == 3
+    assert result["half71"]["hits"] == 1 and result["half71"]["false"] == 1

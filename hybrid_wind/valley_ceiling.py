@@ -76,7 +76,7 @@ def check_day(folder, day, data, rows):
         return out
 
 
-def run(h, label):
+def inputs(h, label):
     if label == "ten":
         days = CONTINUOUS["week"] + tuple(sorted(ARCHIVED))
         folder, pin, year = "opening-results", TEN, 2019
@@ -101,14 +101,19 @@ def run(h, label):
     ]
     values = {k: np.concatenate([v[k] for v in parts]) for k in parts[0]}
     values.update(projected=data["projected"][..., 0], rea=data["rea"][..., 0])
-    valley = point["tpi"] < -50
-    sites = point["ids"]
+    return data, point["tpi"], values, h / folder, sorted(days)
+
+
+def run(h, label):
+    data, tpi, values, _, _ = inputs(h, label)
+    valley = tpi < -50
+    sites = data["ids"]
     other = valley & ~np.isin(sites, ["VSMAD", "SLFFLU"])
     groups = dict(
         all=np.ones_like(valley),
         valley=valley,
         other=other,
-        high=point["tpi"] > 50,
+        high=tpi > 50,
         **{k: sites == k for k in sites[valley]},
     )
     rows = []
