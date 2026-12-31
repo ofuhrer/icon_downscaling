@@ -1,10 +1,11 @@
 """Replay the direction-dependent correction on the national grid using frozen GP maps."""
 
+import argparse
 from datetime import datetime
+from functools import partial
 import hashlib
 import os
 from pathlib import Path
-import sys
 from time import monotonic
 
 import numpy as np
@@ -58,7 +59,32 @@ def angles(dem, j, i):
     return a
 
 
-def prepare(root, date, ix, *, cells=False):
+def linear_weather(fields, h, n, row, col):
+    """Interpolate components at 250 m centres. Never mix in the station prefix."""
+    from scipy.ndimage import map_coordinates
+
+    coords = (np.stack([row, col]) - 1.5) / 4
+
+    def component(key):
+        a = fields[key][h, n:].reshape(265, 370)
+        v = map_coordinates(a, coords, order=1, mode="constant", cval=np.nan)
+        if not np.isfinite(v).all():
+            raise ValueError("missing or out-of-domain wind")
+        return v
+
+    weather = {}
+    for suffix in ("10M_AV", "ml71"):
+        u = component("U_" + suffix)
+        v = component("V_" + suffix)
+        weather["U_" + suffix] = u[None, :]
+        weather["V_" + suffix] = v[None, :]
+        weather["WSPEED_" + suffix] = np.hypot(u, v)[None, :]
+    # SX uses the instantaneous sector, distinct from the hourly mean wind.
+    az = sector({"NWP_U_10M": component("U_10M"), "NWP_V_10M": component("V_10M")})
+    return weather, az
+
+
+def prepare(root, date, ix, *, cells=False, linear=False):
     day = date.date().isoformat()
     cycle_id, block_id, key, expected = CASES[day]
     cycle = root / "data" / f"cycle-{cycle_id}"
@@ -130,15 +156,23 @@ def prepare(root, date, ix, *, cells=False):
         sx = exposure(p)
         n = len(p["context"])
         addr = n + (row // 4) * 370 + col // 4
-        az = sector(w)
         fields = {k: w["NWP_" + k] for k in FIELDS if k != "SX_500M_10M"}
+        if linear:
+            for k in ("U_10M", "V_10M"):
+                fields[k] = w["NWP_" + k]
+        else:
+            az = sector(w)
         print("input seconds", monotonic() - tick, flush=True)
         result = gp.copy()
         raw = []
         for z, h in enumerate(ix):
             start = monotonic()
-            weather = {k: v[h, addr][None, :] for k, v in fields.items()}
-            weather["SX_500M_10M"] = sx[az[h, addr], row, col][None, :]
+            if linear:
+                weather, direction = linear_weather(fields, h, n, row, col)
+            else:
+                weather = {k: v[h, addr][None, :] for k, v in fields.items()}
+                direction = az[h, addr]
+            weather["SX_500M_10M"] = sx[direction, row, col][None, :]
             base = gp[z, row, col][None, :]
             value = evaluate(model, features(base, weather, *terrain))[0]
             result[z, row, col] = base[0] + weight * (value - base[0])
@@ -147,6 +181,7 @@ def prepare(root, date, ix, *, cells=False):
         if not np.isfinite(result).all() or result.min() < 0:
             raise ValueError("invalid target")
         sample = dict(
+            weather="linear" if linear else "replicated",
             ids=ids,
             ending_utc=old["ending_utc"][ix],
             table_sha=TREES,
@@ -161,6 +196,7 @@ def prepare(root, date, ix, *, cells=False):
         sample["update"] = "bounded_trial"
         save(
             Path("target.npz"),
+            weather=sample["weather"],
             conditioning="bounded_trial",
             speed_m_s=gp,
             conditional=result,
@@ -173,16 +209,25 @@ def prepare(root, date, ix, *, cells=False):
 
 
 if __name__ == "__main__":
-    root = Path(sys.argv[1])
-    if sys.argv[2] == "cells":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("root", type=Path)
+    parser.add_argument("day", choices=["cells", *CASES])
+    parser.add_argument("mode", nargs="?", choices=["pilot", "day"])
+    parser.add_argument("--linear", action="store_true")
+    args = parser.parse_args()
+    if (args.day == "cells") != (args.mode is None):
+        parser.error("specify pilot or day only for a dated replay")
+    if args.day == "cells":
         for d in CASES:
-            prepare(root, datetime.fromisoformat(d), np.arange(24), cells=True)
+            prepare(
+                args.root, datetime.fromisoformat(d), np.arange(24), cells=True, linear=args.linear
+            )
     else:
         replay(
-            root,
-            sys.argv[2],
-            sys.argv[3],
+            args.root,
+            args.day,
+            args.mode,
             os.environ["COORDINATOR_COMMIT"],
-            prepare_target=prepare,
+            prepare_target=partial(prepare, linear=args.linear),
             kind="bounded_trial",
         )

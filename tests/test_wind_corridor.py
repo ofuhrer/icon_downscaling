@@ -100,3 +100,34 @@ def test_weather_boundaries():
     np.testing.assert_array_equal(adjacent(keep, a, b), [[96, 0, 0, 0, 0], [16, 0, 16, 0, 8]])
     keep[:, 3] = False
     assert adjacent(keep, a, b)[1, 2] == 0
+
+
+def test_linear_wind_vectors_at_child_centres():
+    from hybrid_wind.corridor_grid import linear_weather
+
+    y, x = np.indices((265, 370), dtype="f4")
+
+    def series(a):
+        values = np.full((2, 2 + x.size), np.nan, dtype="f4")
+        values[1, 2:] = a.ravel()
+        return values
+
+    fields = dict(
+        U_10M_AV=series(2 * x - 3 * y),
+        V_10M_AV=series(0 * x),
+        U_ml71=series(x - 1.375),
+        V_ml71=series(0 * y),
+        U_10M=series(0 * x),
+        V_10M=series(-np.ones_like(x)),
+    )
+    row, col = np.array([7, 8, 10]), np.array([7, 8, 100])
+    wind, sector = linear_weather(fields, 1, 2, row, col)
+    expected = 2 * (col - 1.5) / 4 - 3 * (row - 1.5) / 4
+    np.testing.assert_array_equal(wind["U_10M_AV"], expected[None, :])
+    np.testing.assert_array_equal(wind["WSPEED_10M_AV"], abs(expected)[None, :])
+    assert wind["WSPEED_ml71"][0, 0] == 0
+    np.testing.assert_array_equal(sector, [0, 0, 0])
+    with pytest.raises(ValueError, match="out-of-domain"):
+        linear_weather(fields, 1, 2, row * 0, col)
+    with pytest.raises(ValueError, match="missing"):
+        linear_weather(fields, 0, 2, row, col)
