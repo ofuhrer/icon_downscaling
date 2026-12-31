@@ -32,7 +32,19 @@ export BLOSC=$s/terrain-radiation-env-v1/lib/libblosc.so
 unset CYCLE_RESTART_DIR STOP_AFTER_GP
 dest=/store_new/mch/msopr/olifu/icon_downscaling/hybrid_wind/${ARCHIVE:?}
 printf '%s\n' "${DAY:?}" "${FIRST:?}" "${COUNT:?}" "$ARCHIVE" >> sources
-"$py" -u -m hybrid_wind.envelope_replay "$s" "$dest" "$DAY" "$FIRST" "$COUNT"
+mode=${INFERENCE_MODE:-separate}
+if [[ $mode == joint ]]; then
+    [[ $FIRST == 0 && ( $COUNT == 2 || $COUNT == 24 ) ]]
+    if [[ $COUNT == 2 ]]; then
+        export STOP_AFTER_GP=$COUNT
+    elif [[ -n ${MAP_JOB:-} ]]; then
+        [[ $MAP_JOB =~ ^[0-9]+$ ]]
+        export CYCLE_RESTART_DIR=$s/hybrid/envelope-$MAP_JOB
+        test -d "$CYCLE_RESTART_DIR/maps"
+        cmp "$CYCLE_RESTART_DIR/sources" <(printf '%s\n' "$COORDINATOR_COMMIT" "$HICAR_COMMIT" "$DAY" 0 2 "$ARCHIVE")
+    fi
+fi
+"$py" -u -m hybrid_wind.envelope_replay "$s" "$dest" "$DAY" "$FIRST" "$COUNT" "$mode"
 test -f sample.npz.ready
 sha256sum sample.npz > sample.partial.sha256
 sha256sum -c sample.partial.sha256

@@ -16,7 +16,8 @@ from .boundary import GRID
 from .daily import sealed
 from .daily_product import indices
 from .edges import binding, product
-from .envelope import ANNUAL, EXPANDED, NAMES, store
+from .envelope import NAMES, store
+from .joint import calibration, inference
 from .history import predict
 from .holdout import MODEL, SOURCE
 from .produce import START, HOUR, digest
@@ -24,13 +25,7 @@ from .replay import save
 from .retain_holdout import HICAR
 
 
-def calibration(start):
-    if start.year == 2020:
-        return EXPANDED, f"q{1 + (start.month - 1) // 3}"
-    return ANNUAL, "expanded"
-
-
-def replay(root, archive, date, first, count):
+def replay(root, archive, date, first, count, mode="separate"):
     start = datetime.strptime(date, "%Y-%m-%d")
     if not 0 <= first < first + count <= 24 or os.environ["HICAR_COMMIT"] != HICAR:
         raise ValueError("invalid selection or pin")
@@ -91,14 +86,19 @@ def replay(root, archive, date, first, count):
         if mask.sum() != 1372000 or not mask[j, i].all():
             raise ValueError("unexpected support")
         tick = monotonic()
-        result = predict(weather, stations, model, grid, width_hours=hours, correction=t[key])
+        if mode == "joint":
+            result = inference(weather, stations, model, grid, table, post, hours)
+        elif mode == "separate":
+            result = predict(weather, stations, model, grid, width_hours=hours, correction=t[key])
+            np.testing.assert_array_equal(result["loo_count"], p["context_count"][hours])
+        else:
+            raise ValueError("unknown inference mode")
         elapsed = monotonic() - tick
         np.testing.assert_array_equal(
             result["identity"],
             [*p["inputs"], p["exposure_sha256"].item(), p["sources_sha256"].item(), "observed"],
         )
         np.testing.assert_array_equal(result["speed"], p["speed"][hours])
-        np.testing.assert_array_equal(result["loo_count"], p["context_count"][hours])
         print("matched GP cells, replay s", result["speed"].size, elapsed, flush=True)
         sig = json.dumps(
             dict(
@@ -108,6 +108,7 @@ def replay(root, archive, date, first, count):
                 posterior=receipt["posterior_sha256"],
                 table=sha,
                 fit=key,
+                mode=mode,
                 first=first,
                 count=count,
                 revision=os.environ["COORDINATOR_COMMIT"],
@@ -157,4 +158,11 @@ def replay(root, archive, date, first, count):
 
 
 if __name__ == "__main__":
-    replay(Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], int(sys.argv[4]), int(sys.argv[5]))
+    replay(
+        Path(sys.argv[1]),
+        Path(sys.argv[2]),
+        sys.argv[3],
+        int(sys.argv[4]),
+        int(sys.argv[5]),
+        *sys.argv[6:],
+    )

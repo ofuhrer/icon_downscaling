@@ -100,8 +100,10 @@ def sample(cycle):
         )
 
 
-def predict(file, stations, model, grid, *, width_hours=None, correction=None):
+def predict(file, stations, model, grid, *, width_hours=None, correction=None, joint_table=None):
     """Optionally replay selected hours with GP uncertainty and no changes to the cycle."""
+    if joint_table is not None and (correction is not None or width_hours is not None):
+        raise ValueError("joint inference is separate from interval replays")
     if correction is not None and width_hours is None:
         raise ValueError("a trial correction requires isolated replay hours")
     from analysis.wind2020.extract import B, chunk
@@ -118,7 +120,11 @@ def predict(file, stations, model, grid, *, width_hours=None, correction=None):
     stop_after = int(os.environ.get("STOP_AFTER_GP", "0"))
     identity = inputs + [
         hashlib.sha256(np.ascontiguousarray(table)).hexdigest(),
-        digest(file.parent / "sources" if width_hours is not None else Path("sources")),
+        digest(
+            file.parent / "sources"
+            if width_hours is not None or joint_table is not None
+            else Path("sources")
+        ),
         "observed",
     ]
     with np.load(file) as a, np.load(stations) as c, np.load(grid) as g:
@@ -155,6 +161,22 @@ def predict(file, stations, model, grid, *, width_hours=None, correction=None):
         if not 0 <= stop_after < len(t):
             raise ValueError("invalid checkpoint test limit")
         hours = range(len(t))
+        save_key = identity
+        map_shape = out.shape[1:]
+        correction_time = 0.0
+        checkpoint_time = 0.0
+        if joint_table is not None:
+            from .joint import FIELDS, checked, table_key
+
+            save_key = table_key(t, joint_table, identity)
+            with np.load(joint_table) as tables:
+                correction = tables[save_key[-1]]
+            map_shape = (len(FIELDS), *map_shape)
+            extra = np.empty((len(FIELDS) - 1, *out.shape[1:]), dtype="f4")
+            shadows = {name: extra[j : j + 1] for j, name in enumerate(FIELDS[1:])}
+        if correction is not None:
+            from .conditional import correct
+            from .variance import intervals
         if width_hours is not None:
             from .cell_intervals import calibrate
             from .variance import intervals
@@ -172,18 +194,16 @@ def predict(file, stations, model, grid, *, width_hours=None, correction=None):
             width = np.empty((len(hours), len(y), len(x)), dtype="f4")
             shadows = {}
             if correction is not None:
-                from .conditional import correct
-
                 shadows = {k: np.empty_like(width) for k in ("conditional", "lower", "upper")}
         for index, h in enumerate(hours):
             if stop_after and h == stop_after:
                 print("checkpoint test stopped before", t[h], flush=True)
                 return
             if prior:
-                saved = restore(Path(prior) / "maps", t[h], identity, out[h].shape)
+                saved = restore(Path(prior) / "maps", t[h], save_key, map_shape)
                 if saved is not None:
-                    out[h] = saved
-                    store(Path("maps"), t[h], identity, out[h])
+                    out[h] = saved if joint_table is None else checked(saved)[0]
+                    store(Path("maps"), t[h], save_key, saved)
                     print("recovered", t[h], flush=True)
                     continue
             start = monotonic()
@@ -205,6 +225,7 @@ def predict(file, stations, model, grid, *, width_hours=None, correction=None):
                 speed, mu, sd = gp.predict(context, mat.reshape(-1, len(gp.names)))
                 out[h, sl] = speed.reshape(shape)
                 if correction is not None:
+                    tick = monotonic()
                     rea = mat[..., gp.names.index("NWP_WSPEED_10M_AV")].ravel()
                     tpi = mat[..., gp.names.index("TOPO_TPI_2000M")].ravel()
                     a, b = correct(correction, speed, rea, tpi, mu, sd)
@@ -213,14 +234,22 @@ def predict(file, stations, model, grid, *, width_hours=None, correction=None):
                         (gp.moments(a, b)[0], *intervals(gp, a, b)),
                         strict=True,
                     ):
-                        shadows[k][index, sl] = vals.reshape(shape)
+                        shadows[k][index if joint_table is None else 0, sl] = vals.reshape(shape)
+                    correction_time += monotonic() - tick
                 if width_hours is not None:
                     lower, upper = intervals(gp, mu, sd)
                     width[index, sl] = (upper - lower).reshape(shape) * (
                         0.5 * scale["loo_factor"][index]
                     )
             if width_hours is None:
-                store(Path("maps"), t[h], identity, out[h])
+                tick = monotonic()
+                payload = (
+                    out[h]
+                    if joint_table is None
+                    else checked(np.concatenate([out[h : h + 1], extra]))
+                )
+                store(Path("maps"), t[h], save_key, payload)
+                checkpoint_time += monotonic() - tick
             print(
                 t[h],
                 "GP mean max seconds",
@@ -231,6 +260,8 @@ def predict(file, stations, model, grid, *, width_hours=None, correction=None):
             )
         if width_hours is not None:
             return dict(speed=out[hours], width=width, identity=identity, **scale, **shadows)
+        if joint_table is not None:
+            print("correction, checkpoint seconds", correction_time, checkpoint_time, flush=True)
         save(
             Path("posterior.npz"),
             x=x,

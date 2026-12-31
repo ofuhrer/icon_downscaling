@@ -2949,8 +2949,62 @@ def test_envelope_reopens_and_requires_consistent_source_and_bounds(tmp_path):
 
 def test_envelope_transfer_excludes_development_quarter():
     from datetime import datetime
-    from hybrid_wind.envelope_replay import calibration, EXPANDED, ANNUAL
+    from hybrid_wind.joint import calibration
+    from hybrid_wind.envelope import EXPANDED, ANNUAL
 
     for i in range(12):
         assert calibration(datetime(2020, i + 1, 1)) == (EXPANDED, f"q{i // 3 + 1}")
     assert calibration(datetime(2005, 1, 1)) == (ANNUAL, "expanded")
+
+
+def test_joint_maps_require_matching_calibration_calendar_and_posterior(tmp_path, monkeypatch):
+    from hybrid_wind import joint
+    from hybrid_wind.checkpoint import store
+    from hybrid_wind.produce import digest
+
+    table = tmp_path / "table.npz"
+    np.savez(table, expanded=np.full(4, 1.0))
+    table.with_suffix(".npz.ready").touch()
+    sha = digest(table)
+    monkeypatch.setattr(joint, "calibration", lambda start: (sha, "expanded"))
+    hours = np.datetime64("2019-01-01T01") + np.arange(24)
+    identity = ["weather", "stations", "model", "grid", "sx", "sources", "observed"]
+    key = joint.table_key(hours, table, identity)
+    assert key[:7] == identity and key[-2:] == [sha, "expanded"]
+    with pytest.raises(AssertionError):
+        joint.table_key(hours + 1, table, identity)
+    with pytest.raises(ValueError):
+        joint.table_key(hours[:10], table, identity)
+    data = dict(
+        ending_utc=hours,
+        inputs=identity[:4],
+        exposure_sha256=identity[4],
+        sources_sha256=identity[5],
+        policy=identity[6],
+    )
+    path = tmp_path / "posterior.npz"
+    speeds = np.full((24, 2, 3), 3.0, dtype="f4")
+    np.savez(path, speed=speeds, **data)
+    maps = tmp_path / "maps"
+    for i in range(2):
+        v = speeds[i]
+        store(maps, hours[i], key, np.stack([v, v + 1, v - 1, v + 2]))
+    recovered = joint.recover(maps, path, table, np.arange(2))
+    np.testing.assert_array_equal(recovered["speed"], speeds[:2])
+    np.testing.assert_array_equal(recovered["conditional"], speeds[:2] + 1)
+    with pytest.raises(ValueError, match="missing"):
+        joint.recover(maps, path, table, np.arange(3))
+    np.savez(path, speed=speeds + 1, **data)
+    with pytest.raises(AssertionError):
+        joint.recover(maps, path, table, np.arange(2))
+    table.write_bytes(b"wrong")
+    with pytest.raises(ValueError, match="calibration"):
+        joint.table_key(hours, table, identity)
+
+
+def test_joint_blocks_reject_negative_unordered_or_incomplete_maps():
+    from hybrid_wind.joint import checked
+
+    for bad in ([1, 2, 3, 4], [2, 3, 1, 2], [-1, 2, 1, 3], [1, 2, 0, np.nan], [1, 2]):
+        with pytest.raises(ValueError):
+            checked(np.array(bad).reshape(-1, 1, 1))
