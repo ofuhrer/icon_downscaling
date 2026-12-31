@@ -33,7 +33,13 @@ def translate(lo, hi, mean, speed):
     return (lo - mean + speed).clip(min=0), hi - mean + speed
 
 
-def assess(gp, day, d, cell_tpi, tables):
+def envelope(lo, hi, mean, speed):
+    """Include both statistical and translated bounds, with no fitted factor."""
+    left, right = translate(lo, hi, mean, speed)
+    return np.minimum(lo, left), np.maximum(hi, right)
+
+
+def assess(gp, day, d, cell_tpi, tables, *, subset=None):
     mu, sd = d["mu"], d["sd"]
     wind = d["hybrid"]
     mean = gp.moments(mu, sd)[0]
@@ -48,6 +54,7 @@ def assess(gp, day, d, cell_tpi, tables):
         lo, hi = intervals(gp, a, b)
         bands[name] = translate(lo, hi, center, wind)
         bands[name + "_statistical"] = lo, hi
+        bands[name + "_envelope"] = envelope(lo, hi, center, wind)
     y = d["obs"]
     for label, mask in [
         ("all", np.ones_like(y, bool)),
@@ -56,6 +63,8 @@ def assess(gp, day, d, cell_tpi, tables):
         ("strong", y > 8),
     ]:
         ok = mask & np.isfinite(y)
+        if subset is not None:
+            ok &= subset[:, None]
         if not ok.any():
             continue
         for method, (lo, hi) in bands.items():
@@ -86,7 +95,19 @@ def read_days(h, samples):
     return d
 
 
-def run(h, samples=None):
+def new_rows(ends, samples, previous):
+    old = {d: (sha, grid) for d, sha, grid in available(previous)}
+    curr = {d: (sha, grid) for d, sha, grid in available(samples)}
+    if not old.items() < curr.items():
+        raise ValueError("earlier dates must be unchanged")
+    dates = np.array(sorted(curr.keys() - old.keys()), dtype="datetime64[h]")
+    keep = np.isin(ends - np.timedelta64(1, "h"), dates[:, None] + np.arange(24))
+    if keep.sum() != len(dates) * 24 or len(np.unique(ends[keep])) != keep.sum():
+        raise ValueError("incomplete added days")
+    return keep
+
+
+def run(h, samples=None, previous=None):
     model = h / "portable-be2fa5e/frozen.npz"
     original = h / "conditional-check-692984b/year/tables.npz"
     expanded = h / "extra-check-958211d/tables.npz"
@@ -120,6 +141,11 @@ def run(h, samples=None):
         d = read_days(h, samples)
         np.testing.assert_array_equal(ids, d["ids"])
         records.extend(assess(gp, "2019", d, tpi, transfer))
+        if previous is not None:
+            keep = new_rows(
+                d["ending_utc"], samples / "selection.json", previous / "selection.json"
+            )
+            records.extend(assess(gp, "added", d, tpi, transfer, subset=keep))
     df = pd.DataFrame(records)
     df.to_csv("bands.csv", mode="x", index=False)
     print(df[df.group == "all"].round(4).to_string(index=False))

@@ -2854,3 +2854,33 @@ def test_projected_intervals_translate_asymmetry_before_lower_clipping():
     for wrong in [np.array([np.nan, 1]), np.array([0]), high + 1]:
         with pytest.raises(ValueError):
             translate(low, high, wrong, speed)
+
+
+def test_envelope_extends_only_one_tail_and_never_excludes_the_wind():
+    from hybrid_wind.projected_intervals import envelope
+
+    low, high, mean, speed = np.array([[1, 1, 1], [6, 6, 6], [3, 3, 3], [0, 8, 3]])
+    a, b = envelope(low, high, mean, speed)
+    np.testing.assert_array_equal(a, [0, 1, 1])
+    np.testing.assert_array_equal(b, [6, 11, 6])
+
+
+def test_interval_day_split_uses_ending_midnight_once_and_checks_overlap(tmp_path):
+    import json
+    from hybrid_wind.projected_intervals import new_rows
+    from hybrid_wind.year_samples import digest, key, DATES
+
+    a, b = tmp_path / "one.json", tmp_path / "two.json"
+    days = {key(d): ["a" * 64, "b" * 64] for d in DATES[:2]}
+    for path, data in [(a, {key(DATES[0]): days[key(DATES[0])]}), (b, days)]:
+        path.write_text(json.dumps(data))
+        path.with_suffix(".json.ready").write_text(digest(path))
+    ends = np.datetime64("2019-01-01T01") + np.arange(48)
+    np.testing.assert_array_equal(new_rows(ends, b, a), np.arange(48) >= 24)
+    with pytest.raises(ValueError, match="incomplete"):
+        new_rows(ends[:-1], b, a)
+    days[key(DATES[0])][0] = "c" * 64
+    b.write_text(json.dumps(days))
+    b.with_suffix(".json.ready").write_text(digest(b))
+    with pytest.raises(ValueError, match="unchanged"):
+        new_rows(ends, b, a)
