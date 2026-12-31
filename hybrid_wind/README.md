@@ -17,6 +17,11 @@ and [independent comparison](qualification.md#eight-days-across-four-quarters).
 Keep the analysis experimental. Strong valley winds, high-site
 uncertainty and full-year performance remain unresolved.
 
+The [conditional speed correction](#conditional-speed-correction)
+improved the two annual point comparisons against the dated
+blend. The projected storm trial increased error. Keep the
+trial out of the original production and verification archives.
+
 Use the [calendar pilot procedure](#consecutive-verification-pilots)
 for historical windows. The older single-hour and research cases
 below document development and separate controls.
@@ -1201,3 +1206,85 @@ before repeating with `year` for 8,760 non-leap hours. Keep the
 20 × 365 × 48 daily means, report counts and two CSV tables private.
 The only historical input that changes between rows is the reporting
 mask. No observed wind value from another year enters this replay.
+
+### Conditional speed correction
+
+Keep this experiment separate from the 27e992e production pilot.
+The [point results](qualification.md#conditional-speed-correction)
+test a correction learned on dated reporting stations. The
+[national trials](qualification.md#conditional-national-trials)
+also apply the 24-level terrain adjustment and projection.
+
+Use a private local directory per experiment, an absolute H pointing
+to ROOT/hybrid, a single BLAS thread and the named commits on
+PYTHONPATH. Keep the original input folders and evaluation plans.
+All paths below the working directories are relative to H. Run
+each pilot before its annual comparison. The scripts compare the
+overlap exactly. Keep predictions and station tables private.
+
+| Code | Working directory | Invocation after python3 -m |
+|---|---|---|
+| 2dec268 | conditional-2dec268 | `hybrid_wind.conditional "$H/.." pilot` then `year` |
+| 692984b | conditional-check-692984b/pilot | `hybrid_wind.conditional_score "$H" pilot` |
+| 692984b | conditional-check-692984b/year | `hybrid_wind.conditional_score "$H" year` |
+| 97117fd | conditional-transfer-97117fd | `hybrid_wind.conditional_transfer "$H"` |
+| 0006394 | contrasts-0006394 | `hybrid_wind.conditional_contrasts "$H"` |
+| 391b7a5 | conditional-sparse-391b7a5 | `hybrid_wind.conditional_sparse "$H" pilot` then `year` |
+
+For the separate 10 km exclusion, use point_year.sbatch at bda478b
+with POINT_MODE=buffered, the original INPUT_SHA for each year and
+SAMPLE_MODE=pilot. Keep the original inputs from db4cad5 and 1cd662c.
+Check both pilots against the existing annual controls before running
+SAMPLE_MODE=year. Stage each sample with sources, digest and ready
+marker as in the point comparison. In conditional-buffer-8230286,
+at 8230286, use the following sequence. P19 and P23 are the pilot
+folders and Y19 and Y23 are their annual counterparts.
+
+```sh
+python3 -m hybrid_wind.conditional_buffer 2019 "$H" "$P19"
+python3 -m hybrid_wind.conditional_buffer 2023 "$H" "$P23"
+python3 -m hybrid_wind.conditional_buffer pilot "$H"
+python3 -m hybrid_wind.conditional_buffer year "$H"
+python3 -m hybrid_wind.conditional_buffer 2019 "$H" "$P19" "$Y19"
+python3 -m hybrid_wind.conditional_buffer 2023 "$H" "$P23" "$Y23"
+```
+
+For the national replay use conditional_grid.sbatch at 12819e2
+with HICAR pin 0294a983. The script requires the original weather,
+station files and 27e992e blocks listed in conditional_grid.CASES.
+Stage tables.npz from the quarterly evaluation and calibration.npz
+from the transfer run as SHA256.npz under REPO_ROOT. Verify each
+digest against FOLDS or TRANSFER before atomic rename and creation
+of its ready marker. Set COORDINATOR_COMMIT and HICAR_COMMIT to the
+full hashes, TEST_SITES to the 48 plan IDs in order, comma separated,
+and DAY=2020-02-11. Use SAMPLE_MODE=pilot for the interval 01–02 UTC.
+After the checks, use SAMPLE_MODE=day on 2020-02-11, 2020-07-15 and
+2023-01-01. Validate pp-short before each submission. The product
+has conditioning kind conditional_trial. Keep it in its own private
+scratch folder.
+
+At 2d9a25b run the following command for each sample in a fresh
+local working directory. Supply the last argument only for the
+full February replay. The script checks the archived fields and
+independently reconstructs all statistical targets at stations.
+
+```sh
+python3 -m hybrid_wind.conditional_grid_score "$H" SAMPLE_FOLDER [FEBRUARY_PILOT_FOLDER]
+```
+
+grid.csv gives the equal-site speed, pooled vector and pooled event
+metrics for each arm. daily.csv compares the projected candidate
+against each alternative using equal-site errors and 50 km spatial
+resampling within a day. The target and target_blend arms use the
+corrected speed and its 75/25 blend with parent speed respectively.
+Both retain parent direction.
+
+Use conditional_domain.sbatch at b017d96 for a separate readback
+of the national trials. Set TRIAL_JOB to a sealed job listed in
+conditional_domain.JOBS and use the matching coordinator hash.
+Run the February pilot first. The script verifies the NetCDF
+and target identities, coordinates, time axis and original posterior.
+The sample stores sums by hour over cells with station_support
+equal to one. Divide the column sums by the total number of
+cell-hours for each group. Verify the second February hour
+against the pilot before interpreting the field comparison.

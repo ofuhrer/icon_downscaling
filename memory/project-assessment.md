@@ -319,6 +319,26 @@ development storm recovered 11 hits with 32 more false alarms
 and higher overall errors before projection. Retain the frozen
 correction. Check new extreme-wind methods on development data.
 
+At 97117fd a conditional GP correction learned from 1,026,064
+station deletions in 2020 cut hourly point speed MAE against
+the dated blend from 1.266 to 1.209 m/s in 2019 and 1.231 to
+1.163 in 2023. MAE of annual means fell from 0.765 to 0.660
+and 0.766 to 0.633. Gains persisted with the 10 km exclusion
+at 8230286. At 0006394 hourly intervals against full MLWind
+included zero. Conditional 90% coverage was 85–86%. At 391b7a5
+the early reporting mask shifted one site mean by 0.219 m/s.
+
+At 12819e2 trials 6034841, 6034842 and 6034849 passed publication,
+repeat and closure checks. At 2d9a25b the corrected projection
+reduced vector error against its own cheap blend on all three
+days. Against the frozen hybrid, February storm speed MAE rose
+2.527 to 2.672 m/s with 28 extra false alarms. July and January
+speed and vector errors fell. At b017d96 the storm mean rose
+0.419 m/s over high terrain. Retain 27e992e for verification.
+Test whether changing the increment relative to the diagnostic
+background can preserve annual gains without the storm bias.
+See hybrid_wind/qualification.md under Conditional national trials.
+
 At 336a3db HICAR reads 6034534 and 6034535 verified both spin-up
 days, skipping the masked cold start. At cd2d15c jobs 6034538–
 6034540 added 30 December. At a943af0 the hybrid led HICAR on

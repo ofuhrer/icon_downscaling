@@ -10,6 +10,15 @@ passed. Nine shared solves and two measured finishes imply about
 20,800 shared CPU-hours, zero GPU node-hours and 3.03 TB for
 the three 10 m fields over 7,305 days.
 
+The new [conditional correction](#conditional-speed-correction)
+reduced hourly and annual-mean speed error at withheld stations
+against the dated blend in 2019 and 2023. The gain persisted
+with a [10 km exclusion](#excluding-stations-within-10-km).
+On the [national trials](#conditional-national-trials), the
+correction increased storm error and false alarms. Retain the
+original solver and target for the frozen comparison. A complete
+year of projected winds is still missing.
+
 On [eight days across four quarters](#eight-days-across-four-quarters)
 of 2019, the hybrid reduced speed MAE from 1.391 to 1.342 m/s
 and mean vector error from 2.135 to 1.964 m/s against the
@@ -3310,3 +3319,306 @@ network preparation, exceptional input recovery and sustained
 I/O contention. Completing 349 more reserved days at the same
 rate would take about 993 allocated CPU-hours before verification.
 No such campaign or 20-year production allocation has been launched.
+
+## Conditional speed correction
+
+Can station deletions improve the statistical target before the
+3D adjustment? The experiment below keeps the original GP frozen.
+It uses the dated SwissMetNet network and excludes the 48 test
+stations throughout. The 2019 and 2023 outcomes were available in
+earlier diagnostics. Neither year enters the calibration fit.
+Treat these comparisons as retrospective tests on withheld data.
+See the [procedure](README.md#conditional-speed-correction).
+
+### Fitting and development
+
+At 2dec268, leave out each reporting station in turn at each hour.
+Use the two precision diagonals for the GP mean and variance.
+Check against explicit station deletion at one site per hour on
+both development days and every 720 hours, with absolute tolerance
+10⁻⁵. The predictions at all test sites reproduced the dated control
+exactly at these checks. The 48-hour pilot contained 5,710 deletions.
+The annual fit reproduced the pilot and provided 1,046,196 residuals
+from 121 possible reporting sites in 8,758 hours. The 2020 calendar
+omits 29 February by interval start for the reporting-mask test
+and the final two hours for the predictor margin.
+
+Standardize each deleted observation in latent GP space and clip
+to ±4. With G the GP mean speed, R the REA-L speed, both in m/s,
+and T the 2 km topographic position index in metres, the three
+coordinates are 2 log₂(1 + G), 6 + 2 log₂((1 + R)/(1 + G)) and
+3 + T/100. Clamp to an 11 × 13 × 7 grid with zero-based indices.
+Deposit counts and first and second moments by trilinear weights.
+Add 100 standard-normal pseudo-observations per node. Interpolate
+the two moments using the same coordinates. Shift the GP location
+by the local standardized mean times the original standard deviation,
+and multiply that deviation by the local standardized residual
+standard deviation. Use the frozen quadrature for mean physical
+speed and transform latent quantiles and exceedance probabilities.
+Empty neighbourhoods retain the original prediction.
+
+At 692984b, each 2020 quarter excluded that quarter and a seven-day
+margin on each side from calibration. On 402,681 paired hours
+at 48 sites, hourly MAE fell from 1.183 to 1.116 m/s against the
+dated 75/25 GP and REA-L blend. MAE of station means fell from
+0.735 to 0.610 m/s. The corresponding 95% paired intervals for
+the differences were [−0.107, −0.038] and [−0.193, −0.064] m/s.
+Nominal 90% coverage fell from 89.75% to 86.31%. The interval
+score improved from 7.214 to 6.136 m/s. Valley detections above
+8 m/s fell from 98 to 66 out of 1,774 events.
+
+### Transfer to two other years
+
+At 97117fd fit one table using only 2020 starts from 8 January
+00 UTC to 31 December 21 UTC with the same leap-day omission.
+This excludes the week adjacent to 2019, leaving 8,590 hours
+and 1,026,064 residuals. The transfer table SHA-256 is
+`7c341062e0c6055132c1e69b0598e2bc6309554a445aaba40a3c1eaeb1f54ec2`.
+The two annual point comparisons cover 396,835 and 396,519 paired
+observations at 48 sites. Average absolute errors equally over
+stations. Use each site's reporting hours for both annual means.
+All speed errors below use m/s. The full network is the MLWind
+replay and the dated network is the subset available to the
+historical reconstruction.
+
+| Point prediction | 2019 hourly | 2019 annual means | 2023 hourly | 2023 annual means |
+|---|---:|---:|---:|---:|
+| Station REA-L | 1.553 | 0.886 | 1.509 | 0.880 |
+| Full MLWind | 1.261 | 0.740 | 1.219 | 0.745 |
+| Full 75/25 blend | 1.236 | 0.748 | 1.202 | 0.754 |
+| Dated 75/25 blend | 1.266 | 0.765 | 1.231 | 0.766 |
+| Dated conditional | 1.209 | 0.660 | 1.163 | 0.633 |
+
+At 0006394 use 5,000 paired draws crossing 18 spatial tiles of
+50 km with common circular seven-day blocks. Seed by year and
+retain zero weight for both excluded 2023 hours. The table gives
+candidate minus comparator and 95% intervals in m/s, recomputing
+the site means for every draw.
+
+| Comparator | Year | Hourly MAE difference | Annual mean MAE difference |
+|---|---|---:|---:|
+| Dated blend | 2019 | −0.057 [−0.106, −0.011] | −0.105 [−0.203, −0.013] |
+| Dated blend | 2023 | −0.069 [−0.110, −0.036] | −0.132 [−0.209, −0.059] |
+| Full MLWind | 2019 | −0.052 [−0.126, +0.017] | −0.080 [−0.186, +0.024] |
+| Full MLWind | 2023 | −0.056 [−0.130, +0.008] | −0.112 [−0.201, −0.030] |
+| Full blend | 2019 | −0.027 [−0.081, +0.019] | −0.088 [−0.188, +0.006] |
+| Full blend | 2023 | −0.039 [−0.091, +0.002] | −0.121 [−0.203, −0.043] |
+
+Against the dated blend the correction improved hourly error at
+38 and 39 stations, and annual mean error at 33 and 35. Relative
+to MLWind it won hourly at 32 sites in each year, with intervals
+including zero. Mean signed bias increased from +0.181 and +0.189
+for the dated blend to +0.213 and +0.235. At 17 ground-mounted
+10 m sites, station REA-L alone had smaller annual mean errors
+(0.561 and 0.569) than the correction (0.621 and 0.576).
+On the [23 sites with matched hours](#are-mean-biases-persistent-across-independent-years)
+the MAE of changes between the two years was 0.101 for the
+correction, 0.095 for the dated blend and 0.082 for REA-L.
+
+With unchanged station REA-L direction at 19 sites, the conditional
+mean vector error fell from the dated blend's 1.944 to 1.850 m/s
+in 2019 and from 1.904 to 1.806 in 2023. The samples had 165,976
+and 165,879 vectors. Direction is identical by construction.
+
+### Strong winds and interval reliability
+
+| Metric | 2019 dated blend | 2019 conditional | 2023 dated blend | 2023 conditional |
+|---|---:|---:|---:|---:|
+| Hits above 8 m/s | 5,191 | 7,216 | 4,534 | 6,890 |
+| False alarms | 2,547 | 4,925 | 1,923 | 4,109 |
+| Critical success index | 0.240 | 0.301 | 0.232 | 0.317 |
+| High-site hits | 4,310 | 6,325 | 3,933 | 6,220 |
+| Valley hits | 137 | 118 | 82 | 55 |
+| Pooled Brier score | 0.0324 | 0.0309 | 0.0301 | 0.0281 |
+| Pooled 90% coverage | 88.1% | 85.3% | 88.3% | 86.4% |
+| Mean interval score in m/s | 7.704 | 6.572 | 7.535 | 6.419 |
+
+High sites have TPI above 50 m and valleys below −50 m. The
+conditional prediction detected only 118/2,410 and 55/1,907
+valley events. The blend probabilities use the original GP
+distribution shifted by its speed adjustment. Equal-site paired
+Brier differences include zero in both years. Lower interval
+scores coexist with systematic undercoverage. At the 19 SwissMetNet
+sites, 5.1% and 5.0% of observations fell below the conditional
+5th percentile on average across stations. At the other 29 sites
+the corresponding fractions were 15.7% and 15.3%. The worst
+individual coverage was 41.7% and 41.1%. Annual site biases
+accounted for 27% of equal-site mean squared error in each year.
+Treat the quantiles as experimental. They describe point wind
+uncertainty and omit structural uncertainty in the terrain model.
+
+### Reporting network sensitivity
+
+At 391b7a5 hold the 2020 winds and quarter fits fixed. Apply the
+2005 reporting mask using only observations available in both
+networks, giving 17–33 simultaneous reports. Reproduce the dense
+control exactly and compare the sparse two-day pilot with the annual
+sample. With 402,681 paired observations, hourly MAE was 1.130
+versus 1.196 m/s for the sparse blend. Station mean MAE was 0.616
+versus 0.741. Conditional coverage was 86.2%. Across all 8,758
+eligible predictions per site, the change from sparse to dense
+averaged +0.0006 m/s with mean absolute site shift 0.019 m/s and
+range −0.219 to +0.084 m/s. The largest absolute shift for the
+blend was 0.148 m/s. This isolates sensitivity to network changes
+in one weather year. It cannot establish 2005 accuracy or trend
+homogeneity.
+
+### Excluding stations within 10 km
+
+Remove all 23 of 121 dated sites within 10 km of any of the
+48 targets. At 8230286 recompute the 2020 station deletions
+and refit with the 98 remaining candidates, using the same
+8,590-hour transfer window. This leaves 837,764 residuals.
+The exclusion applies to fitting this table and to simultaneous
+conditioning. The original MLWind training is unchanged.
+
+At bda478b with HICAR pin 0294a983, pilots 6034851 and 6034852
+matched the 120 and 118 previously archived hours. Full runs
+6034856 and 6034857 each took 128 s on four shared CPUs. Both
+reproduced their pilot distributions and all the original buffered
+GP speeds exactly. Scoring at 8230286 used the same observations,
+uncertainty method and site weights as the main comparison.
+
+| Year | Metric in m/s | Buffered blend | Buffered conditional | Difference and 95% interval | Sites improved |
+|---|---|---:|---:|---|---:|
+| 2019 | Hourly MAE | 1.276 | 1.215 | −0.061 [−0.112, −0.013] | 39/48 |
+| 2019 | MAE of annual means | 0.767 | 0.651 | −0.116 [−0.212, −0.018] | 31/48 |
+| 2023 | Hourly MAE | 1.240 | 1.168 | −0.072 [−0.116, −0.037] | 40/48 |
+| 2023 | MAE of annual means | 0.765 | 0.627 | −0.139 [−0.215, −0.065] | 36/48 |
+
+The gain over the matched blend persisted. In valleys the hourly
+differences were +0.001 and −0.005 m/s. Valley hits fell from
+127 to 110 and 82 to 55. Conditional 90% coverage was 85.5%
+and 86.4% overall. These tests do not resolve representativeness
+in terrain without test stations.
+
+## Conditional national trials
+
+Reuse the retained LV95 inputs for 11 February and 15 July
+2020 and 1 January 2023. Use the corresponding held-out quarter
+fits for 2020 and the fixed 2020 transfer table for 2023. The
+quarter file SHA-256 is
+`a0884ae5f4a9ba41b549543005d3a39808fc2a391b753d1ec2cb46a147f6937f`.
+The 24 levels, 75% target increment, taper, projection and
+endpoint averaging stay fixed. The revised target enters before
+projection. Its direction comes from the flow calculation.
+
+At 12819e2 with HICAR pin 0294a983, the one-hour pilot 6034839
+used the interval 01–02 UTC on 11 February 2020. It reproduced
+all 1,568,800 original GP means exactly. The projected peak
+was 43.61 m/s and maximum absolute mass residual was below
+1.58 × 10⁻¹³ kg m⁻² s⁻¹. The single hour took 97 s on eight
+shared CPUs. At 2d9a25b the grid-cell means and bounds at the
+withheld sites agreed with independent reconstructions within
+0.00002 m/s. Strong-wind MAE fell from 2.939 to 2.793 m/s
+while overall MAE rose from 2.749 to 2.847 m/s. The full days
+below include this hour once.
+
+### Comparison at withheld stations
+
+Speed MAE in m/s weights reporting sites equally. Vector error
+in m/s pools concurrent SwissMetNet observations. The cheap
+gridded methods use REA-L direction. The calibrated surface
+target is the corrected GP mean. The calibrated gridded blend
+mixes that target with 25% parent speed. The projected methods
+modify the terrain-adjusted flow before solving for mass closure.
+The MLWind comparison uses station predictors and the full
+conditioning network. HICAR is available on the development
+days. See [development controls](#speed-and-event-skill) and
+the [January comparison](#independent-national-day-in-2023).
+
+| Method | February speed | July speed | January speed | February vector | July vector | January vector |
+|---|---:|---:|---:|---:|---:|---:|
+| MLWind point speed | 2.171 | 0.980 | 1.516 | — | — | — |
+| HICAR | 4.352 | 0.896 | — | 3.433 | 1.268 | — |
+| Original gridded blend | 2.499 | 0.980 | 1.611 | 3.328 | 1.662 | 2.245 |
+| Original projected hybrid | 2.527 | 0.887 | 1.493 | 3.048 | 1.442 | 1.950 |
+| Calibrated surface target | 2.618 | 0.917 | 1.497 | 3.480 | 1.574 | 2.072 |
+| Calibrated gridded blend | 2.635 | 0.921 | 1.503 | 3.388 | 1.540 | 1.958 |
+| Calibrated projected hybrid | 2.672 | 0.859 | 1.435 | 3.102 | 1.376 | 1.751 |
+
+There were 1,145, 1,123 and 1,034 speed pairs at 48, 48 and 45
+reporting sites. Vector counts were 451, 456 and 456. Direction
+MAE for observed speed ≥1 m/s changed from 27.45° to 27.36°,
+37.81° to 37.84° and 42.27° to 42.08° versus the original
+projected hybrid. HICAR led on July vector error. The calibrated
+projection reduced vector error against its own cheap blend on
+all three days. This comparison includes changes in magnitude,
+direction and within-hour cancellation.
+
+Draw the occupied 50 km tiles with replacement 5,000 times,
+retaining each station's daily record together. The following
+differences use equal site weights for both metrics, with 95%
+intervals conditional on the weather of each day. Negative
+values favour the calibrated projected hybrid.
+
+| Date | Speed vs original projection | Vector vs original projection | Vector vs calibrated blend |
+|---|---:|---:|---:|
+| 2020-02-11 | +0.145 [+0.016, +0.274] | +0.055 [−0.030, +0.151] | −0.290 [−0.476, −0.117] |
+| 2020-07-15 | −0.028 [−0.064, +0.004] | −0.067 [−0.099, −0.029] | −0.165 [−0.255, −0.090] |
+| 2023-01-01 | −0.058 [−0.150, +0.014] | −0.200 [−0.298, −0.116] | −0.207 [−0.319, −0.107] |
+
+During the storm, MAE for the 286 observations above 8 m/s
+fell from 3.392 to 3.225 m/s. Hits increased from 189 to 199
+but false alarms rose from 129 to 157. The critical success
+index fell from 0.455 to 0.449 and signed bias rose from +0.532
+to +0.891 m/s. The valley subset gained five hits and seven
+false alarms. Both projections missed all three July events.
+In January hits rose from 30 to 41 of 85 with false alarms
+rising from one to seven. All five valley events were missed.
+
+For this comparison translate each GP's 5th and 95th percentiles
+by the difference between its projected speed and statistical
+mean, clipping the lower bound at zero. Omit any additional
+hourly spread multiplier. Nominal 90% coverage was 70.9%, 94.6%
+and 84.2% for the original projection and 69.0%, 89.8% and 83.0%
+for the candidate. The earlier 2023 interval used a separate
+spread adjustment.
+
+### National field changes and resource use
+
+For all three days, all 37,651,200 original GP values per day
+matched exactly before changing the statistical target. Repeat
+publication, archive audit, mass closure and independent checks
+at all target locations passed. The second February hour matched
+the one-hour pilot exactly at all sampled sites, including both
+wind components. All jobs used eight shared CPUs and zero GPUs.
+
+| Day | Job | Inference s | Solve with retry and audit s | Job s | Peak m/s | Maximum mass residual in kg m⁻² s⁻¹ |
+|---|---:|---:|---:|---:|---:|---:|
+| February | 6034841 | 257 | 934 | 1,272 | 44.09 | 1.58 × 10⁻¹³ |
+| July | 6034842 | 237 | 922 | 1,195 | 14.33 | 9.10 × 10⁻¹⁴ |
+| January | 6034849 | 229 | 822 | 1,086 | 20.61 | 7.50 × 10⁻¹⁴ |
+
+The three replays used 7.90 allocated CPU-hours in total with
+a maximum batch RSS of 13.54 GiB. They used existing weather
+and solver inputs, included redundant statistical checks and
+omitted durable publication. Keep the [20-year estimate](#shared-cpu-planning-sample)
+for the original model only. The candidate NetCDF files contained
+411,444,527, 415,968,758 and 416,135,235 bytes. Scaling their mean
+gives 3.03 TB for the three 10 m fields, excluding uncertainty.
+
+At b017d96, separate readbacks 6034874, 6034870 and 6034877
+compared the fields across the 1,372,000 untapered cells
+per hour. All 50 sums for the second February hour reproduced
+pilot 6034863 exactly. This is the interior rectangle, including
+areas outside Switzerland. Compute the weight assigned to data
+by interpolating n/(n + 100) using the deposited count n at each
+node. The final two columns give the fraction of cell-hours
+where that weight was below one half. The weight describes the
+table fit. It does not measure predictive reliability.
+
+| Day | Mean target change | Mean projected change | Mean absolute projected change | Mean projected change on high terrain | Prior majority | Prior majority on high terrain |
+|---|---:|---:|---:|---:|---:|---:|
+| February | +0.360 | +0.267 | 0.283 | +0.419 | 16.88% | 35.65% |
+| July | −0.152 | −0.085 | 0.213 | +0.061 | 0.19% | 0.91% |
+| January | −0.033 | +0.010 | 0.270 | +0.179 | 1.90% | 6.24% |
+
+Speeds are in m/s. On the storm day, the fraction of interior
+cell-hours above 8 m/s rose from 17.28% to 19.98%. The observed
+false alarms and limited empirical support on high terrain argue
+against adopting the table unchanged. Keep the original projected
+model as the comparison standard. Test an adjustment to the
+**increment relative to the terrain background** on development
+storms before revisiting the held-out comparisons. The 349 missing
+national days in the original 2019 evaluation remain outstanding.
