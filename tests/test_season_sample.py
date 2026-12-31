@@ -10,7 +10,10 @@ def test_frozen_draws_and_cpu_control():
     from hybrid_wind.season_sample import MONTHLY, EXTENSION
     from collections import Counter
 
-    assert len(PILOTS) == 25 and PILOTS - MONTHLY == {"2019-01-10"}
+    from hybrid_wind.season_sample import REPLICATION
+
+    assert REPLICATION == {"2023" + day[4:] for day in MONTHLY}
+    assert len(PILOTS) == 49 and PILOTS - MONTHLY - REPLICATION == {"2019-01-10"}
     assert Counter(day[5:7] for day in MONTHLY) == {f"{i:02d}": 2 for i in range(1, 13)}
     assert EXTENSION == (
         ("2019-01-04", "2019-04-19", "2019-07-22", "2019-10-27"),
@@ -380,3 +383,22 @@ def test_vector_period_requires_paired_missingness_and_finite_population_correct
     sampled[0, 0] = 2
     with pytest.raises(AssertionError):
         correction(base, ix, sampled, np.array([2, 3]))
+
+
+@pytest.mark.parametrize(
+    "date,n,historical",
+    [
+        ("2023-01-10", 1, False),
+        ("2023-01-04T00:30", 1, False),
+        ("2023-01-04", 2, False),
+        ("2023-01-04", 1, True),
+        ("2019-01-04", 1, False),
+        ("2023-12-31", 1, False),
+    ],
+)
+def test_replication_rejects_unplanned_window(tmp_path, date, n, historical):
+    from datetime import datetime
+    from hybrid_wind.window_plan import request
+
+    with pytest.raises(ValueError):
+        request(tmp_path, datetime.fromisoformat(date), n, replication=True, historical=historical)

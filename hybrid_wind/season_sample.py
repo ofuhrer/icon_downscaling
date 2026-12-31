@@ -1,4 +1,4 @@
-"""Predeclare two days per month for a stratified 2019 verification."""
+"""Predeclare two days per month for matched 2019 and 2023 verification."""
 
 import calendar
 from datetime import date
@@ -24,7 +24,8 @@ WAVES = tuple(row[:4] for row in ANNUAL)
 EXTENSION = tuple(row[i : i + 4] for i in (4, 8) for row in ANNUAL)
 EIGHT_MONTHS = frozenset(WAVES[0] + WAVES[1] + EXTENSION[0] + EXTENSION[1])
 MONTHLY = frozenset(ANNUAL[0] + ANNUAL[1])
-PILOTS = MONTHLY | {"2019-01-10"}
+REPLICATION = frozenset("2023" + day[4:] for day in MONTHLY)
+PILOTS = MONTHLY | REPLICATION | {"2019-01-10"}
 
 
 def planned(start):

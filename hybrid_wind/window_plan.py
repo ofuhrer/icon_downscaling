@@ -1,4 +1,4 @@
-"""Prepare bounded historical or 2019 verification windows locally. Emit Slurm commands for inspection."""
+"""Prepare bounded historical or verification windows locally. Emit Slurm commands for inspection."""
 
 import argparse
 from datetime import datetime
@@ -11,8 +11,9 @@ import tarfile
 
 import numpy as np
 
-from .holdout import PLAN, SOURCE
-from .point_year import CALENDAR
+from .holdout import SOURCE
+from .point_year import CALENDAR, PLANS
+from .season_sample import REPLICATION, planned
 from .produce import HOUR, START, STOP, digest
 from .reconcile import calendar
 from .retain_holdout import HICAR
@@ -50,20 +51,38 @@ def build(dest):
     print(head, digest(manifest), len(checks))
 
 
-def request(root, start, n, *, historical=False):
-    lo, hi = (START, STOP) if historical else (datetime(2019, 1, 2), datetime(2020, 1, 1))
+def request(root, start, n, *, historical=False, replication=False):
+    if replication:
+        if historical or n != 1 or start.date().isoformat() not in REPLICATION:
+            raise ValueError("expected one matched 2023 day")
+        planned(start.isoformat(timespec="hours"))
+    lo, hi = (
+        (START, STOP) if historical or replication else (datetime(2019, 1, 2), datetime(2020, 1, 1))
+    )
     if not 1 <= n <= 7 or not lo <= start <= hi - 24 * n * HOUR or (start - lo) % (24 * HOUR):
         raise ValueError("expected one to seven whole days inside the selected calendar")
     months = root / "calendar-0494f83/months"
-    plan = root / "quality-reserved-747e56d/plan-2019.npz"
+    plan = root / f"quality-reserved-747e56d/plan-{start.year}.npz"
     schedule = months / "days.jsonl"
-    if (not historical and digest(plan) != PLAN) or digest(schedule) != CALENDAR:
+    if (not historical and digest(plan) != PLANS[start.year]) or digest(schedule) != CALENDAR:
         raise ValueError("unexpected plan")
     days = {r["begin"]: r for r in calendar(schedule)}
     if not historical:
         with np.load(plan) as p:
             ids = p["ids"]
             context = p["context"]
+            if replication:
+                ends = np.datetime64(start, "h") + np.arange(1, 25)
+                ix = np.searchsorted(p["ending_utc"], ends)
+                np.testing.assert_array_equal(p["ending_utc"][ix], ends)
+                if not p["margin"][ix].all() or len(set(ids)) != 48:
+                    raise ValueError("invalid transfer window")
+                original = plan.with_name("plan-2019.npz")
+                if digest(original) != PLANS[2019]:
+                    raise ValueError("unexpected reference plan")
+                with np.load(original) as prior:
+                    np.testing.assert_array_equal(ids, prior["ids"])
+                    np.testing.assert_array_equal(context, prior["context"])
     result = []
     for i in range(n):
         day = start + 24 * i * HOUR

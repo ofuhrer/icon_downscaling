@@ -1,5 +1,5 @@
 #!/bin/bash
-# Private 2019 verification pilot and replay. Six CPUs are for fresh CPU replays only.
+# Private 2019 and 2023 verification pilot and replay. Six CPUs are for fresh CPU replays only.
 set -eo pipefail
 [ ! -f /etc/profile.d/modules.sh ] || . /etc/profile.d/modules.sh
 module use "${USER_ENV_ROOT:-/mch-environment/v8}/modules"
@@ -9,7 +9,8 @@ umask 077
 s=$SCRATCH/icon_hicar
 cd "$s"
 export STREAM_SHA=${2:?} STREAM_REV=${1:?} BEGIN=${3:?} STATIONS_SHA=${4:?} EXPECTED_COUNTS=${5:?} TEST_SITES=${6:?}
-[[ $STREAM_REV =~ ^[a-f0-9]{40}$ && $2 =~ ^[a-f0-9]{64}$ && $BEGIN =~ ^2019-[01][0-9]-[0-3][0-9]T00$ ]]
+[[ $STREAM_REV =~ ^[a-f0-9]{40}$ && $2 =~ ^[a-f0-9]{64}$ && $BEGIN =~ ^(2019|2023)-[01][0-9]-[0-3][0-9]T00$ ]]
+[[ $BEGIN == 2019-* || ${7:?} == direction-pilot ]]
 [[ $STATIONS_SHA =~ ^[a-f0-9]{64}$ ]]
 if [[ $SLURM_CPUS_PER_TASK != 8 ]]; then
     [[ $SLURM_CPUS_PER_TASK == 6 && $SLURM_JOB_PARTITION == pp-long && ${7:?} == fresh ]]
