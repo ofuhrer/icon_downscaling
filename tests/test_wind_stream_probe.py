@@ -317,3 +317,23 @@ def test_directional_trial_derives_key_only_after_the_live_inputs_close(tmp_path
     src.write_text("another source")
     with pytest.raises(ValueError, match="configuration"):
         receiver.key()
+
+
+def test_directional_join_only_allows_driver_change():
+    from hybrid_wind.corridor_stream_sites import PAIR, NEW, join
+
+    a = dict(
+        first_hour=193, inputs=list(range(30)), hours=24, kind="bounded_trial", forcing="direct"
+    )
+    b = dict(a, first_hour=217, inputs=list(range(30)))
+    b["inputs"][1] = a["inputs"][25]
+    left = ((a, (PAIR[0], "same_grid")), {"closing": "same"})
+    right = ((b, (NEW[0], "same_grid")), {"opening": "same"})
+    join(left, right)
+    with pytest.raises(ValueError, match="midnight"):
+        join(left, ((b, (NEW[0], "different_grid")), right[1]))
+    with pytest.raises(ValueError, match="predictors"):
+        join(left, (right[0], {"opening": "other"}))
+    b["inputs"][1] = 0
+    with pytest.raises(ValueError, match="midnight"):
+        join(left, right)

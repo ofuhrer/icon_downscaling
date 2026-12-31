@@ -142,7 +142,7 @@ def predict_cells(gp, a, c, g, p, m, key, row, col, sx, base, ix, *, patch=None)
                         mat[:, gp.names.index("NWP_" + name)] = v
                 mat[:, sx_col] = winds["SX_500M_10M"][0]
             pred = gp.predict(context, mat)[0].astype("f4")
-            if variant == "replicated":
+            if variant == "replicated" and base is not None:
                 np.testing.assert_allclose(pred, base[h], atol=2e-5, rtol=0)
                 pred = base[h]
             corrected = evaluate(trees, features(pred[None, :], winds, *terrain))[0].astype("f4")

@@ -28,6 +28,8 @@ PACKED = {
 
 
 def receipt(folder, day, revision, manifest):
+    if day not in EVIDENCE and day != "2019-01-10":
+        raise ValueError("unplanned daily pair")
     when = datetime.fromisoformat(day)
     pair = folder / "pair.json"
     if digest(pair) != pair.with_suffix(".json.ready").read_text().strip():
@@ -40,7 +42,7 @@ def receipt(folder, day, revision, manifest):
         or record["hicar"] != HICAR
         or record["preparation"] != SOURCE
         or record["manifest"] != manifest
-        or record["reference"] != EVIDENCE[day]
+        or record["reference"] != EVIDENCE.get(day)
         or src[2:4] != [MODEL, STATIC]
         or src[8:] != list(calibration(when))
         or record["recipe"] != identity(src, revision, compact=True)
@@ -59,7 +61,7 @@ def receipt(folder, day, revision, manifest):
     return record, wind, limits
 
 
-def check(folder, day, revision, manifest):
+def check(folder, day, revision, manifest, *, capture=None):
     record, wind, limits = receipt(folder, day, revision, manifest)
     meta, ident = inspect(wind)
     if ident[:2] != (revision, HICAR) or len(meta["inputs"]) != 30:
@@ -79,8 +81,9 @@ def check(folder, day, revision, manifest):
             if np.any(speed < 0) or np.any(np.hypot(u, v) > speed + 2e-5):
                 raise ValueError("invalid projected vector")
     sig = dict(wind=record["wind"], target=meta["inputs"][26], recipe=record["recipe"])
-    proof = audit(limits, wind, sig)
-    if hashlib.sha256("".join(proof["hashes"]).encode()).hexdigest() != PACKED[day]:
+    proof = audit(limits, wind, sig, capture=capture)
+    expected = PACKED[day] if day in PACKED else record["packed"]
+    if hashlib.sha256("".join(proof["hashes"]).encode()).hexdigest() != expected:
         raise ValueError("different full-grid packed limits")
     print(day, record["wind"], record["limits"], flush=True)
     print(
