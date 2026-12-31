@@ -33,6 +33,7 @@ def reference(root, day):
         for k in ("ids", "e", "n", "ending_utc", "counts"):
             np.testing.assert_array_equal(sample[k], d[k])
         d["blend"] = 0.75 * sample["gp"] + 0.25 * sample["raw"]
+        d.update(rea=sample["raw"], rea_u=sample["u"], rea_v=sample["v"])
         return d, sample["wind"].transpose(0, 2, 1), sample["targets"], source
     folder = root / f"corridor-{JOBS[day]}"
     if digest(sealed(folder, "sample")) != SAMPLES[day]:
