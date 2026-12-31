@@ -65,3 +65,20 @@ def test_spatial_contrasts_use_squared_losses_and_common_sites():
     sites.loc[sites.method == "grid", "hours"] += 1
     with pytest.raises(AssertionError):
         contrasts(sites, patch, np.ones(4, bool))
+
+
+def test_report_weighted_daily_vectors_match_split_with_2023_margin():
+    from hybrid_wind.vector_period import within_squared
+
+    rng = np.random.default_rng(3)
+    t = np.datetime64("2023-12-29T01") + np.arange(70)
+    obs = rng.normal(size=(70, 2, 3))
+    wind = rng.normal(size=obs.shape)
+    obs[24:48, 0] = np.nan
+    obs[50, 1, 1] = np.nan
+    loss = within_squared(obs, wind)
+    assert np.isnan(loss[50, 1]) and np.isnan(loss[24:48, 0]).all()
+    result = split(t, obs[..., 1:], wind[..., 1:])
+    np.testing.assert_allclose(np.nanmean(loss, 0), result["within"])
+    with pytest.raises(ValueError):
+        within_squared(obs[:-1], wind[:-1])

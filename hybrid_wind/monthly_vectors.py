@@ -13,7 +13,7 @@ from .network_spread import PLAN
 from .point_year import PLANS
 from .produce import digest
 from .season_budget import read
-from .season_sample import MONTHLY, EIGHT_MONTHS
+from .season_sample import MONTHLY, EIGHT_MONTHS, REPLICATION
 from .season_score import losses, pair_scores
 from .subcell import PATCH
 from .subcell_cases import reference
@@ -78,7 +78,9 @@ def prepare(h, day, sample=None):
     else:
         d = sample
         ends = d["ending"]
-        days = EIGHT_MONTHS if day == "2019-partial" else MONTHLY
+        days = {"2019-partial": EIGHT_MONTHS, "2019-monthly": MONTHLY, "2023-monthly": REPLICATION}[
+            day
+        ]
         required = (
             np.array(sorted(days), dtype="datetime64[D]")[:, None]
             + np.arange(1, 25).astype("timedelta64[h]")
