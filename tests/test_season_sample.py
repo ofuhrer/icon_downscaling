@@ -23,8 +23,12 @@ def test_frozen_draws_and_cpu_control():
     from hybrid_wind.season_sample import OPENING
 
     assert OPENING == {f"2019-01-0{i}" for i in (1, 2, 3, 5, 6, 7)}
-    assert len(PILOTS) == 56
-    assert PILOTS - MONTHLY - REPLICATION - OPENING == {"2019-01-10", "2005-07-24"}
+    from hybrid_wind.season_sample import JANUARY, JANUARY_FILL
+
+    assert JANUARY == tuple(f"2019-01-{i:02}" for i in range(1, 32))
+    assert JANUARY_FILL == set(JANUARY[10:]) - {"2019-01-15"}
+    assert len(PILOTS) == 76
+    assert PILOTS - MONTHLY - REPLICATION - OPENING - JANUARY_FILL == {"2019-01-10", "2005-07-24"}
     assert Counter(day[5:7] for day in MONTHLY) == {f"{i:02d}": 2 for i in range(1, 13)}
     assert EXTENSION == (
         ("2019-01-04", "2019-04-19", "2019-07-22", "2019-10-27"),

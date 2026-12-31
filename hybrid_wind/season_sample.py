@@ -36,7 +36,10 @@ CONTINUOUS = {
     "opening": tuple(date(2019, 1, i).isoformat() for i in range(1, 5)),
     "week": tuple(date(2019, 1, i).isoformat() for i in range(1, 8)),
 }
-PILOTS = MONTHLY | REPLICATION | OPENING | {"2019-01-10", MINIMUM}
+# Reuse the verified first ten days and both existing January draws.
+JANUARY = tuple(date(2019, 1, i).isoformat() for i in range(1, 32))
+JANUARY_FILL = frozenset(JANUARY[10:]) - MONTHLY
+PILOTS = MONTHLY | REPLICATION | OPENING | JANUARY_FILL | {"2019-01-10", MINIMUM}
 
 
 def planned(start):
