@@ -88,3 +88,15 @@ def test_grid_rim_and_station_match():
     dem = np.random.default_rng(3).normal(size=(96, 100)).astype("f4")
     take = np.array([4, 52, 490, 766])
     np.testing.assert_array_equal(angles(dem, j, i)[:, take], horizon(dem, i[take], j[take]))
+
+
+def test_weather_boundaries():
+    from hybrid_wind.corridor_domain import adjacent
+
+    keep = np.ones((8, 8), bool)
+    a = np.zeros(keep.shape)
+    b = a.copy()
+    b[:, 4:] = 2.0
+    np.testing.assert_array_equal(adjacent(keep, a, b), [[96, 0, 0, 0, 0], [16, 0, 16, 0, 8]])
+    keep[:, 3] = False
+    assert adjacent(keep, a, b)[1, 2] == 0

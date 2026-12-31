@@ -7,7 +7,8 @@ import numpy as np
 import pandas as pd
 
 from .conditional_grid import CASES, hours
-from .conditional_grid_score import reference
+from .conditional_grid_score import reference, paired_daily, surface_controls
+from .score_directions import angle_error
 from .corridor_grid import TREES
 from .daily import sealed
 from .dense_score import speed_metrics
@@ -18,7 +19,7 @@ from .stage_score import align
 
 
 def assess(day, stage, obs, measured, tpi, fields):
-    _, u, v = np.moveaxis(measured, -1, 0)
+    mag, u, v = np.moveaxis(measured, -1, 0)
     rows = []
     for label, group in (
         ("all", np.ones(len(tpi), bool)),
@@ -36,9 +37,17 @@ def assess(day, stage, obs, measured, tpi, fields):
                     np.hypot(wind[..., 1] - u, wind[..., 2] - v)[ok].mean() if ok.any() else np.nan,
                 )
             )
+            angle_mask = ok & (mag >= 1) & (np.hypot(u, v) > 1e-6)
+            angle = np.nan
+            if wind.ndim == 3 and angle_mask.any():
+                angle = angle_error(
+                    u[angle_mask], v[angle_mask], wind[..., 1][angle_mask], wind[..., 2][angle_mask]
+                ).mean()
             rows.append(
                 dict(
                     day=day,
+                    angle_n=int(angle_mask.sum()) if wind.ndim == 3 else 0,
+                    angle=angle,
                     stage=stage,
                     group=label,
                     method=name,
@@ -116,6 +125,10 @@ def check(h, folder, trial=None):
                 )
                 changed = np.stack([f["trial_" + k] for k in ("speed", "u", "v")], axis=-1)
                 rows.extend(score("projected", dict(original=control, bounded=changed), ix))
+                models = surface_controls(d, f, ix)
+                _, u, v = np.moveaxis(d["measured"][ix], -1, 0)
+                paired = paired_daily(d, d["obs"][ix], u, v, np.isfinite(u + v), models)
+                paired.to_csv("paired.csv", mode="x", index=False)
                 print("peak, maximum residual", f["peak"].max(), f["residual"].max())
     frame = pd.DataFrame(rows)
     frame.to_csv("screen.csv", mode="x", index=False)
