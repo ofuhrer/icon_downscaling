@@ -21,7 +21,7 @@ from .produce import digest
 from .publish import write_text
 from .replay import save
 from .retain_holdout import check_binding, readback
-from .year_samples import key, select, verify
+from .year_samples import added, available, key, select, verify
 
 ARCHIVE = "pilot_27e992e"
 
@@ -82,18 +82,36 @@ def endpoints(saved, lo, hi, center, wind):
     return exact, error
 
 
-def score(root, samples, extract_dir, day):
+def groups(obs, wind, tpi):
+    """Condition on the supplied analysis, separately from the observed tail stress test."""
+    yield "all", True
+    yield "high", tpi > 50
+    yield "valley", tpi < -50
+    yield "strong", obs > 8
+    yield "analysis_lt1", wind < 1
+    yield "analysis_1_to_lt2.5", (wind >= 1) & (wind < 2.5)
+    yield "analysis_2.5_to_8", (wind >= 2.5) & (wind <= 8)
+    yield "analysis_gt8", wind > 8
+
+
+def score(root, samples, extract_dir=None, day=None, prior=None):
     import pandas as pd
     from .bounded_replay import REFERENCE
     from .conditional import correct
     from .interval_transfer import evaluate
+    from .joint_inventory import OPTIONAL
     from .portable import Frozen
     from .variance import intervals
 
     h = root / "hybrid"
-    subset = select(samples / "selection.json", day, 1)
-    _, sample, grid = subset[0]
-    verify(root, samples, subset)
+    selection = samples / "selection.json"
+    if day is not None:
+        subset = select(selection, day, 1)
+    elif prior is None:
+        subset = available(selection)
+    else:
+        subset = added(selection, prior)
+    d = verify(root, samples, subset)
     model = h / "portable-be2fa5e/frozen.npz"
     job, expected = REFERENCE["2023-01-01"]
     topo = sealed(h / f"conditional-{job}", "sample")
@@ -101,46 +119,61 @@ def score(root, samples, extract_dir, day):
     if (digest(model), digest(topo), digest(tables)) != (MODEL, expected, ANNUAL):
         raise ValueError("wrong validation inputs")
     gp = Frozen(model)
-    with (
-        np.load("paired.npz") as d,
-        np.load(sealed(samples / key(day), "sample")) as a,
-        np.load(sealed(extract_dir, "bounds")) as b,
-        np.load(topo) as g,
-        np.load(tables) as t,
-    ):
-        sig = json.loads(str(b["signature"]))
-        if (
-            b["wind"] != grid
-            or b["sample"] != sample
-            or sig["product"] != grid
-            or sig["posterior"] != a["posterior_sha"]
-            or sig["table"] != ANNUAL
-            or sig["fit"] != "expanded"
-            or (sig["first"], sig["count"]) != (0, 24)
-        ):
-            raise ValueError("different statistics or verification sample")
-        for k in ("ids", "ending_utc"):
-            np.testing.assert_array_equal(b[k], d[k])
-        np.testing.assert_array_equal(d["ids"], g["ids"])
-        mu, sd = a["mu"], a["sd"]
-        mean = gp.moments(mu, sd)[0]
-        np.testing.assert_allclose(d["gp"], mean, rtol=0, atol=1e-5)
-        u, v = correct(t["expanded"], mean, d["rea"], g["tpi"], mu, sd)
-        exact, err = endpoints(b["bounds"], *intervals(gp, u, v), gp.moments(u, v)[0], d["hybrid"])
-        print(day.date(), "archive", b["envelope"], "outward error", err.min(), err.max())
-        rows = []
-        obs = d["obs"]
-        for group, mask in (
-            ("all", True),
-            ("high", d["tpi"] > 50),
-            ("valley", d["tpi"] < -50),
-            ("strong", obs > 8),
-        ):
-            ok = mask & np.isfinite(obs)
-            if not ok.any():
+    saved = np.full((2, *d["obs"].shape), np.nan)
+    paired = np.zeros(len(d["obs"]), bool)
+    posterior = []
+    for index, (when, sample, grid) in enumerate(subset):
+        ix = slice(index * 24, (index + 1) * 24)
+        path = sealed(samples / key(when), "sample")
+        if digest(path) != sample:
+            raise ValueError("changed posterior")
+        with np.load(path) as a:
+            posterior.append(np.stack([a["mu"], a["sd"]]))
+            folder = extract_dir if day is not None else samples / "bounds" / key(when)
+            if day is None and when in OPTIONAL and not folder.exists():
                 continue
-            for name, (lwr, upr) in (("original", exact), ("packed", b["bounds"])):
-                rows.append(dict(group=group, method=name, **evaluate(obs[ok], lwr[ok], upr[ok])))
+            with np.load(sealed(folder, "bounds")) as b:
+                sig = json.loads(str(b["signature"]))
+                if (
+                    b["wind"] != grid
+                    or b["sample"] != sample
+                    or sig["product"] != grid
+                    or sig["posterior"] != a["posterior_sha"]
+                    or sig["table"] != ANNUAL
+                    or sig["fit"] != "expanded"
+                    or (sig["first"], sig["count"]) != (0, 24)
+                    or b["bounds"].shape != saved[:, ix].shape
+                ):
+                    raise ValueError("different statistics or verification sample")
+                np.testing.assert_array_equal(b["ids"], d["ids"])
+                np.testing.assert_array_equal(b["ending_utc"], d["ending_utc"][ix])
+                saved[:, ix] = b["bounds"]
+                paired[ix] = True
+                print(when.date(), "archive", b["envelope"])
+    if not paired.any():
+        raise ValueError("no archived limits")
+    mu, sd = np.concatenate(posterior, axis=1)
+    mean = gp.moments(mu, sd)[0]
+    np.testing.assert_allclose(d["gp"], mean, rtol=0, atol=1e-5)
+    with np.load(topo) as g, np.load(tables) as t:
+        np.testing.assert_array_equal(d["ids"], g["ids"])
+        u, v = correct(t["expanded"], mean, d["rea"], g["tpi"], mu, sd)
+    lo, hi = intervals(gp, u, v)
+    center = gp.moments(u, v)[0]
+    packed = saved[:, paired]
+    wind = d["hybrid"][paired]
+    exact, err = endpoints(packed, lo[paired], hi[paired], center[paired], wind)
+    print("outward error", err.min(), err.max(), "verified pairs", err[0].size)
+    rows = []
+    obs = d["obs"][paired]
+    for group, mask in groups(obs, wind, d["tpi"]):
+        if day is not None and group.startswith("analysis_"):
+            continue
+        ok = mask & np.isfinite(obs)
+        if not ok.any():
+            continue
+        for name, (lwr, upr) in (("original", exact), ("packed", packed)):
+            rows.append(dict(group=group, method=name, **evaluate(obs[ok], lwr[ok], upr[ok])))
     frame = pd.DataFrame(rows)
     frame.to_csv("bounds.csv", mode="x", index=False)
     print(frame.round(5).to_string(index=False))
@@ -158,5 +191,9 @@ if __name__ == "__main__":
     b.add_argument("samples", type=Path)
     b.add_argument("extract_dir", type=Path)
     b.add_argument("day", type=datetime.fromisoformat)
+    c = sub.add_parser("series", help="score the published limits on verified grid days only")
+    c.add_argument("root", type=Path)
+    c.add_argument("samples", type=Path)
+    c.add_argument("--prior", type=Path, help="earlier selection.json to exclude")
     args = vars(parser.parse_args())
-    {"extract": extract, "score": score}[args.pop("op")](**args)
+    {"extract": extract, "score": score, "series": score}[args.pop("op")](**args)

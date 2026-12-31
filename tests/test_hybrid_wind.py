@@ -3708,3 +3708,33 @@ def test_station_bounds_are_complete_bound_and_sealed(tmp_path):
         np.testing.assert_array_equal(check["bounds"][:, 3], np.array([[8, 4], [14, 10]]) * STEP)
     with pytest.raises(FileExistsError):
         a.write(dest, "d" * 64, "a" * 64)
+
+
+def test_verified_extension_checks_old_digests_and_orders_new_days(tmp_path):
+    import json
+    from hybrid_wind.year_samples import DATES, key, digest, added
+
+    def selection(name, indices, sha):
+        f = tmp_path / (name + ".json")
+        f.write_text(json.dumps({key(DATES[i]): [sha * 64, "b" * 64] for i in indices}))
+        f.with_suffix(".json.ready").write_text(digest(f))
+        return f
+
+    prior = selection("old", [3, 0], "a")
+    curr = selection("new", [1, 3, 2, 0], "a")
+    assert [d for d, _, _ in added(curr, prior)] == [DATES[1], DATES[2]]
+    for bad in [prior, selection("loss", [0, 2, 4], "a"), selection("changed", [0, 2, 3], "c")]:
+        with pytest.raises(ValueError, match="extension"):
+            added(bad, prior)
+
+
+def test_interval_analysis_bins_use_predicted_speed_and_close_at_eight():
+    from hybrid_wind.joint_check import groups
+
+    predicted = np.array([[0.0, 1.0, 2.5, 8.0, 8.01]])
+    observed = predicted[:, ::-1]
+    masks = dict(groups(observed, predicted, np.zeros(5)))
+    bins = np.stack([v for k, v in masks.items() if k.startswith("analysis_")])
+    np.testing.assert_array_equal(bins.sum(0), np.ones_like(observed))
+    np.testing.assert_array_equal(bins.argmax(0), [[0, 1, 2, 2, 3]])
+    np.testing.assert_array_equal(masks["strong"], [[True, False, False, False, False]])

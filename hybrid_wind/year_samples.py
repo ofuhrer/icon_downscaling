@@ -204,6 +204,15 @@ def available(file):
     return [(d, *found[key(d)]) for d in DATES if key(d) in found]
 
 
+def added(file, prior):
+    """Only include new UTC days, after checking all existing hash pairs."""
+    old, current = manifest(prior), manifest(file)
+    if not old.items() < current.items():
+        raise ValueError("expected a strict extension with unchanged earlier products")
+    extra = current.keys() - old.keys()
+    return [(d, *current[key(d)]) for d in DATES if key(d) in extra]
+
+
 def select(file, start, days):
     found = manifest(file)
     if start not in DATES or not 1 <= days <= 365:
@@ -362,6 +371,7 @@ def verify(root, samples, selected, *, quarterly=False):
         if quarterly:
             contrasts(joined).to_csv("contrasts.csv", index=False, mode="x")
             sites.to_csv("sites.csv", index=False, mode="x")
+    return joined
 
 
 if __name__ == "__main__":
