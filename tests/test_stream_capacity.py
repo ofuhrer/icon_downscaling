@@ -32,3 +32,21 @@ def test_profile_excludes_startup_and_counts_device_work_once():
     assert profile(lines) == (7, 3, 1.25)
     with pytest.raises(ValueError):
         profile(lines[:-1])
+
+
+def test_repeated_packed_codes_and_signed_zero(tmp_path):
+    import netCDF4 as nc
+    from hybrid_wind.coupled_audit import identical_arrays
+
+    files = (tmp_path / "a.nc", tmp_path / "b.nc")
+    for i, p in enumerate(files):
+        with nc.Dataset(p, "w") as f:
+            f.version = str(i)
+            f.createDimension("time", 2)
+            f.createVariable("code", "u2", ("time",))[:] = [0, 65535]
+            f.createVariable("wind", "f4").assignValue(0.0)
+    identical_arrays(*files)
+    with nc.Dataset(files[1], "r+") as f:
+        f["wind"].assignValue(-0.0)
+    with pytest.raises(ValueError, match="raw data wind"):
+        identical_arrays(*files)
