@@ -292,3 +292,32 @@ def test_direction_discontinuity_at_constant_speed():
     np.testing.assert_array_equal(edges, [[96, 0, 0, 0, 0], [16, 16, 16, 8, 8]])
     with pytest.raises(ValueError):
         adjacent(keep, u, u, vector=True)
+
+
+def test_gp_only_uses_identical_interpolated_field_and_taper():
+    from hybrid_wind.corridor_baseline import plain_target
+    from hybrid_wind.produce import bounded_target
+
+    gp = np.arange(12, dtype="f4").reshape(3, 2, 2)
+    support = np.array([[0, 0.5], [1, 1]])
+    source = dict(
+        conditioning="bounded_trial",
+        weather="all",
+        speed_m_s=gp,
+        conditional=gp + 5,
+        support=support,
+        domain_sha256="domain",
+        reference_posterior_sha256="reference",
+        context=["A"],
+        lag_fill=np.zeros(3),
+        context_count=np.ones(3),
+        ending_utc=np.arange(3),
+    )
+    target = plain_target(source, np.array([1]))
+    np.testing.assert_array_equal(target["speed_m_s"], gp[1:2])
+    np.testing.assert_array_equal(target["support"], support)
+    assert target["conditioning"] == "conditional_trial" and "conditional" not in target
+    x = target["speed_m_s"][0]
+    np.testing.assert_array_equal(bounded_target(x * 2, x, x), x)
+    with pytest.raises(ValueError):
+        plain_target(dict(source, weather="linear"), np.arange(3))
