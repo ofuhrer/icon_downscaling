@@ -56,3 +56,25 @@ def test_population_effects_match_paired_error_differences():
         )
     with pytest.raises(ValueError):
         population_change(frame.iloc[:-1])
+
+
+def test_valley_reports_distinguish_station_and_hour_omissions():
+    from hybrid_wind.annual_population import valley_coverage
+
+    obs = np.array([[9, 9, 8, 12], [9, np.nan, 11, 12]])
+    use = np.isfinite(obs)
+    use[0, 0] = False
+    row = valley_coverage(
+        2019,
+        "paired",
+        obs,
+        use,
+        np.array([-70, -80, -90, -50]),
+        np.array([True, False, True, True]),
+    )
+    assert (row["valley_sites"], row["all_events"], row["at_sites"], row["eligible"]) == (
+        2,
+        4,
+        3,
+        2,
+    )

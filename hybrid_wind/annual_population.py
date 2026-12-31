@@ -58,6 +58,28 @@ def scores(point, sample, mask, ix, weight, proxy):
     return out
 
 
+def valley_coverage(year, panel, obs, use, tpi, keep):
+    """Count measured exceedances only. The projected model covers sampled dates."""
+    if (
+        use.shape != obs.shape
+        or keep.shape != obs.shape[1:]
+        or keep.shape != tpi.shape
+        or not np.isfinite(tpi).all()
+        or np.any(use & ~np.isfinite(obs))
+    ):
+        raise ValueError("invalid report selection")
+    valley = tpi < -50
+    events = valley & (obs > 8)
+    return dict(
+        year=year,
+        panel=panel,
+        valley_sites=int((valley & keep).sum()),
+        all_events=int(events.sum()),
+        at_sites=int((events & keep).sum()),
+        eligible=int((events & keep & use).sum()),
+    )
+
+
 def population_change(frame):
     """Attribute the 2023 minus 2019 difference in MAE gaps, in a fixed order."""
     order = ["own", "intersection", "fixed_sites", "paired"]
@@ -108,6 +130,7 @@ def run(h):
         e, n = f["sx"][j], f["sy"][j]
     rows = []
     stations = []
+    counts = []
     for original, point, year, days in zip(
         points, annual, (2019, 2023), (MONTHLY, REPLICATION), strict=True
     ):
@@ -130,6 +153,10 @@ def run(h):
                 ("fixed_sites", usable, shared),
                 ("paired", valid, shared),
             ):
+                if proxy == "blend":
+                    counts.append(
+                        valley_coverage(year, panel, point["obs"], mask, point["tpi"], keep)
+                    )
                 inputs = {k: point[k][:, keep] for k in ("obs", "mlwind", proxy)}
                 fields = {k: sample[k][:, keep] for k in ("projected", "grid_blend")}
                 estimates = scores(inputs, fields, mask[:, keep], ix, weights, proxy)
@@ -175,6 +202,7 @@ def run(h):
                                 **stats,
                             )
                         )
+    pd.DataFrame(counts).to_csv("valleys.csv", index=False, mode="x")
     site_data = pd.concat(stations)
     site_data.to_csv("sites.csv", mode="x", index=False)
     population_change(site_data).to_csv("composition.csv", mode="x", index=False)
