@@ -31,6 +31,7 @@ schedule=pipeline
 case ${7:?} in
     interrupt) export STOP_AFTER_GP=2 ;;
     fresh|pilot) ;;
+    balance) [[ $SLURM_JOB_PARTITION == normal-shared ]] ;;
     serial) [[ $SLURM_JOB_PARTITION == pp-long ]]; schedule=serial ;;
     resume) [[ ${8:?} =~ ^[0-9]+$ ]]; export RESTART_JOB=$8 ;;
     *) exit 2 ;;
@@ -76,6 +77,19 @@ case "$SLURM_JOB_PARTITION" in
         [[ ${SLURM_GPUS_ON_NODE:?} == 1 ]]
         module load cuda/12.3.0-gcc
         nvcc --version
+        if [[ $7 == balance ]]; then
+            mode=gpu-balance
+            wh=$s/gpu-balance-wheels-136
+            mkdir deps
+            for pair in cupy_cuda12x:77ba6745a130d880c962e687e4e146ebbb9014f290b0a80dbc4e4634eb5c3b48 \
+                        fastrlock:04bb5eef8f460d13b8c0084ea5a9d3aab2c0573991c880c0a34a56bb14951d30; do
+                wheels=("$wh"/"${pair%:*}"-*.whl)
+                [[ ${#wheels[@]} == 1 ]]
+                echo "${pair#*:}  ${wheels[0]}" | sha256sum -c -
+                "$py" -m zipfile -e "${wheels[0]}" deps
+            done
+            export CUPY_CACHE_DIR=$work/cupy PYTHONPATH=$REPO_ROOT:$work/deps
+        fi
         nvcc -O3 -std=c++17 -arch=sm_80 --fmad=false -shared -Xcompiler=-fPIC -o remap.so "$src" ;;
     *) exit 2 ;;
 esac

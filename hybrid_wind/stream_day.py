@@ -81,13 +81,19 @@ def launch(stack, log, command):
     return stack.enter_context(subprocess.Popen(command, stdout=stream, stderr=subprocess.STDOUT))
 
 
-def compare(path, original, n):
+def compare(path, original, n, *, device=False):
     if digest(original) != original.with_suffix(".nc.ready").read_text().strip():
         raise ValueError("unsealed reference")
     with nc.Dataset(original) as first, nc.Dataset(path) as second:
         if len(first.variables) != 14 or set(first.variables) != set(second.variables):
             raise ValueError("unexpected output layout")
         for k, v in second.variables.items():
+            if device and k in ("speed", "u", "v", "max_flux_error"):
+                from device_balance import compare_field
+
+                changes = [compare_field(k, first[k][i], v[i]) for i in range(n)]
+                print("GPU differences", k, sum(x for x, _ in changes), max(y for _, y in changes))
+                continue
             if v.dimensions[:1] == ("time",):
                 for i in range(n):
                     np.testing.assert_array_equal(first[k][i], v[i])
@@ -107,6 +113,10 @@ def check_prefix(reference, hashes, hours):
 
 
 def pilot_layout(original, mode, schedule, n):
+    if mode == "gpu-balance":
+        if original is None or n != 24 or schedule != "pipeline":
+            raise ValueError("device balance requires a full reference replay")
+        return
     if mode not in ("cpu", "gpu") or schedule not in ("serial", "pipeline"):
         raise ValueError("unknown processing mode")
     if original is None:
@@ -178,7 +188,12 @@ def replay(cycle, original, driver, inference, mode, schedule):
             print("endpoints done", round(monotonic() - tick, 3), flush=True)
         wait_for(paths[0].with_suffix(".npz.ready"), wind)
         dom = DirectDomain(Path("domain.nc"))
-        configure(stack, dom, mode)
+        device = mode == "gpu-balance"
+        configure(stack, dom, "gpu" if device else mode)
+        if device:
+            from device_balance import enable
+
+            enable(stack, dom)
         support = dom.support.astype("f4")
         targets = HourlyTargets(cycle, dates, weather, support.shape)
         hashes = []
@@ -248,7 +263,7 @@ def replay(cycle, original, driver, inference, mode, schedule):
         f.stream_manifest = os.environ["STREAM_SHA"]
         f.stream_library = digest(Path("remap.so"))
     produce.validate(staging, signature, dom, hours, kind)
-    if original is not None and compare(staging, original, n) != meta:
+    if original is not None and compare(staging, original, n, device=device) != meta:
         raise ValueError("different archived inputs or metadata")
     os.replace(staging, final)
     tmp = final.with_suffix(".pending")
