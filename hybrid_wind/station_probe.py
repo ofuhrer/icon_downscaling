@@ -20,8 +20,9 @@ from .retain_holdout import HICAR
 class Probe(Frozen):
     """Preserve the encoder, hourly conditioning and calibration on the host."""
 
-    def __init__(self, path, pool, device):
+    def __init__(self, path, pool, device, fused=False):
         super().__init__(path)
+        self.fused = fused
         self.pool = pool
         self.device = device
         self.time = Counter()
@@ -44,7 +45,12 @@ class Probe(Frozen):
 
     def encode(self, features):
         start = monotonic()
-        result = super().encode(features)
+        if self.fused:
+            from .station_encode import encode
+
+            result = encode(self, features)
+        else:
+            result = super().encode(features)
         self.time["encode"] += monotonic() - start
         return result
 
@@ -170,19 +176,19 @@ class CUDA:
 
 def trial(root, mode):
     if (
-        mode not in ("cpu", "threads", "cuda")
+        mode not in ("cpu", "threads", "cuda", "fused-threads", "fused-cuda")
         or os.environ.get("HICAR_COMMIT") != HICAR
         or os.environ.get("CYCLE_RESTART_DIR")
         or int(os.environ["STOP_AFTER_GP"]) not in (1, 3)
     ):
         raise ValueError("expected short isolated trial")
     with ExitStack() as stack:
-        pool = stack.enter_context(ThreadPoolExecutor(4)) if mode == "threads" else None
-        device = CUDA() if mode == "cuda" else None
+        pool = stack.enter_context(ThreadPoolExecutor(4)) if mode.endswith("threads") else None
+        device = CUDA() if mode.endswith("cuda") else None
         models = []
 
         def build(path):
-            gp = Probe(path, pool, device)
+            gp = Probe(path, pool, device, mode.startswith("fused-"))
             models.append(gp)
             return gp
 

@@ -38,7 +38,7 @@ shift
 [[ $STOP_AFTER_GP == 1 || $STOP_AFTER_GP == 3 ]]
 [[ $# == 1 || $# == 2 ]]
 if [[ $SLURM_JOB_PARTITION == normal-shared ]]; then
-    [[ ${SLURM_GPUS_ON_NODE:?} == 1 && " $* " == *" cuda "* ]]
+    [[ ${SLURM_GPUS_ON_NODE:?} == 1 && " $* " == *"cuda "* ]]
     module load cuda/12.3.0-gcc
     nvcc --version
     wh=$s/gpu-balance-wheels-136
@@ -52,10 +52,10 @@ if [[ $SLURM_JOB_PARTITION == normal-shared ]]; then
     done
     export CUPY_CACHE_DIR=$work/cupy PYTHONPATH=$REPO_ROOT:$work/deps
 else
-    [[ " $* " != *" cuda "* ]]
+    [[ " $* " != *"cuda "* ]]
 fi
 for mode in "$@"; do
-    [[ $mode == cpu || $mode == threads || $mode == cuda ]]
+    [[ $mode == cpu || $mode == threads || $mode == cuda || $mode == fused-cuda || $mode == fused-threads ]]
     echo "probe mode $mode"
     mkdir "$mode"
     (cd "$mode" && "$py" -u -m hybrid_wind.station_probe "$s" "$mode")
