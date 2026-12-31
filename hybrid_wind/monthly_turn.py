@@ -94,7 +94,7 @@ def daily_case(h, label, patch, table, sample=None):
     return rows, diagnostics
 
 
-def point_year(h, year, table):
+def point_winds(h, year):
     p = read(h / f"corridor-transfer-8893511/predictions-{year}.npz", PREDICTIONS[year])
     folder, sha = CASES[year][-2:]
     a = read(h / folder / "vector_year.npz", sha)
@@ -105,7 +105,12 @@ def point_year(h, year, table):
     np.testing.assert_array_equal(p["rea"][:, sites], a["station_rea"])
     u, v = a["u"].astype(float), a["v"].astype(float)
     wind = orient(p["directional"][:, sites], u, v)
-    ix, r = linear(p["ending"], np.stack([u, v], -1))
+    return a, wind
+
+
+def point_year(h, year, table):
+    a, wind = point_winds(h, year)
+    ix, r = linear(a["ending_utc"], np.stack([a["u"], a["v"]], -1).astype(float))
     obs = a["measured"][ix]
     loss0 = vector_loss(obs, wind[ix])
     loss1 = vector_loss(obs, wind[ix], r)

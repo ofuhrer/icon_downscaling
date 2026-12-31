@@ -363,3 +363,20 @@ def test_shorten_only_vector_components_and_preserve_paired_site_weights():
     assert rows[0]["n"] == 3
     with pytest.raises(ValueError):
         apply(table, prediction, np.ones((2, 2)))
+
+
+def test_vector_period_requires_paired_missingness_and_finite_population_correction():
+    import numpy as np
+    from hybrid_wind.vector_period import correction
+
+    base = np.ones((120, 2))
+    base[0, 0] = np.nan
+    ix = np.r_[0:48, 72:120]
+    sampled = base[ix] + 2
+    v, se, daily = correction(base, ix, sampled, np.array([2, 3]))
+    np.testing.assert_allclose(v, 3.0)
+    np.testing.assert_allclose(se, 0.0)
+    assert daily.shape == (4, 2)
+    sampled[0, 0] = 2
+    with pytest.raises(AssertionError):
+        correction(base, ix, sampled, np.array([2, 3]))
