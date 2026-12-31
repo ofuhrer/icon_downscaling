@@ -1,17 +1,20 @@
 """Audit one seasonal forecast and reconstruct the speed and vector before projection."""
 
+import json
 import os
 from pathlib import Path
 import sys
 
 import numpy as np
 
+from .audit import inspect
 from .corridor_stages import CASES, reconstruct
+from .corridor_stream_audit import receipt
 from .corridor_stream_sites import extract
 from .daily import sealed
 from .produce import digest
 from .publish import write_text
-from .season_sample import WAVES, MONTHLY, REPLICATION, MINIMUM
+from .season_sample import WAVES, MONTHLY, REPLICATION, MINIMUM, OPENING
 
 PRODUCER = (
     "28f837200e4a802bca498477b3ae28991f1a091f",
@@ -34,7 +37,15 @@ SPARSE = (
 )
 
 
+FIRST_WEEK = (
+    "f4b2eb5205d006f41ec02a6ec5469c2c87e77e0f",
+    "2642d61cefd01a76741a9e937a7ccb3cb9ff6f7f17ea1abfa92113a7413d219f",
+)
+
+
 def producer(day):
+    if day in OPENING:
+        return FIRST_WEEK
     if day == MINIMUM:
         return SPARSE
     if day in REPLICATION:
@@ -54,6 +65,22 @@ def publish_extract(folder, day):
     return sealed(folder, day), sha
 
 
+def boundary(archive, day, job, checked=None):
+    """Bind midnight evidence to the wind and limits used for station validation."""
+    record, wind, limits = receipt(archive / f"job-{job}", day, *producer(day))
+    if checked is None:
+        # A previously audited draw. Recheck both publications before reusing it.
+        if digest(limits) != record["limits"]:
+            raise ValueError("changed limits")
+        checked = inspect(wind), record["edges"]
+    if checked[1] != record["edges"]:
+        raise ValueError("changed daily edges")
+    path = Path(day + ".boundary.json")
+    data = dict(day=day, job=job, checked=checked, wind=record["wind"], limits=record["limits"])
+    write_text(path, json.dumps(data, sort_keys=True) + "\n")
+    write_text(path.with_suffix(".json.ready"), digest(path) + "\n")
+
+
 def read(root, archive, day, job):
     if day == CONTROL:
         prior, pin, expected = CASES[day]
@@ -64,7 +91,7 @@ def read(root, archive, day, job):
     else:
         raise ValueError("unplanned seasonal case")
     work = Path.cwd()
-    extract(root, archive, job, day, pin=pin)
+    checked = extract(root, archive, job, day, pin=pin)
     src, sha = publish_extract(work, day)
     if day == CONTROL and sha != expected:
         raise ValueError("January pilot differs from previous extract")
@@ -87,6 +114,10 @@ def read(root, archive, day, job):
         and trace != "85aa1b86349d529c088d5c262776c36e8f0555941f843abcd3db4bfaa09d191b"
     ):
         raise ValueError("January trace changed")
+    if day in OPENING:
+        boundary(archive, day, job, checked)
+        if day == "2019-01-03":
+            boundary(archive, "2019-01-04", 6036602)
     print("checked forecast and stages", day, job, sha, trace, flush=True)
 
 

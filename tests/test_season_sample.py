@@ -243,9 +243,12 @@ def test_prominence_interpolation_and_irreducible_convex_gap():
 def test_old_and_new_producer_pins_remain_separate():
     from hybrid_wind.season_sample import EXTENSION
     from hybrid_wind.season_read import producer, PRODUCER, ADDITIONAL, REPLICA, SPARSE
-    from hybrid_wind.season_sample import REPLICATION
+    from hybrid_wind.season_sample import REPLICATION, OPENING
+    from hybrid_wind.season_read import FIRST_WEEK
 
-    assert len({PRODUCER, ADDITIONAL, REPLICA, SPARSE}) == 4
+    assert len({PRODUCER, ADDITIONAL, REPLICA, SPARSE, FIRST_WEEK}) == 5
+    for day in OPENING:
+        assert producer(day) == FIRST_WEEK
     assert producer("2005-07-24") == SPARSE
     for day in REPLICATION:
         assert producer(day) == REPLICA
