@@ -122,3 +122,23 @@ def test_pilot_separate_from_reference():
         pilot_layout(Path("reference.nc"), "cpu", "serial", 24)
     with pytest.raises(ValueError):
         pilot_layout(None, "gpu", "serial", 24)
+
+
+def test_blind_station_comparison(tmp_path):
+    from hybrid_wind.stream_compare import same_samples
+
+    a = tmp_path / "serial.npz"
+    b = tmp_path / "stream.npz"
+    common = dict(speed=[1.0, np.nan], posterior_sha="same")
+    np.savez(a, product_sha="serial", **common)
+    np.savez(b, product_sha="pipeline", **common)
+    same_samples(a, b)
+    np.savez(b, product_sha="pipeline", **dict(common, speed=[1.0, 0.0]))
+    with pytest.raises(AssertionError):
+        same_samples(a, b)
+    np.savez(b, product_sha="pipeline", **dict(common, posterior_sha="changed"))
+    with pytest.raises(AssertionError):
+        same_samples(a, b)
+    np.savez(b, **common)
+    with pytest.raises(ValueError):
+        same_samples(a, b)
