@@ -5,12 +5,13 @@
 for the inputs to 175,320 hourly analyses. The [station calendar](#historical-pilot)
 also passed the 20-year scheduling check. The archive still needs
 daily decoding and validation. Production remains unqualified.
-The [two-day restart](#two-day-restart-and-updated-production-estimate)
-passed. [Twelve shared solves](terrain_calibration.md#updated-production-estimate)
-and two historical finishes imply about 20,400 shared CPU-hours,
-zero GPU node-hours and 3.03 TB for the three 10 m fields
-over 7,305 days. The [separate interval replay](terrain_calibration.md#national-uncertainty-files)
-adds an estimated 565 GB and 2,619 shared CPU-hours.
+Three consecutive opening days and a [joint inference restart](terrain_calibration.md#joint-daily-pilots-and-four-days-per-quarter)
+passed. The [new resource estimate](terrain_calibration.md#cost-of-joint-production)
+is approximately **21,100 allocated shared CPU-hours, zero GPU
+node-hours and 3.6 TB** over 7,305 days for the three 10 m fields
+and two experimental speed limits. It uses 16 shared solves,
+three fresh joint weather stages and only one historical finish
+with bounds. Keep a separate allowance for validation and retries.
 
 The new [conditional correction](#conditional-speed-correction)
 reduced hourly and annual-mean speed error at withheld stations
@@ -24,13 +25,15 @@ error on the other two days. Retain the original solver and target
 for the frozen comparison. A complete year of projected winds
 is still missing.
 
-On the [first three days of each 2019 quarter](terrain_calibration.md#twelve-days-across-four-quarters)
-the hybrid reduced speed MAE from 1.409 to 1.349 m/s and mean
-vector error from 2.181 to 2.005 m/s against the matched gridded
-blend. Point MLWind scored 1.323 m/s on speed. Only 5 of 118
-strong valley winds were detected. Readback verified 19 distinct
-days including these 12. The [experimental interval](terrain_calibration.md#can-the-extra-observations-help-quantify-uncertainty)
-covered 90.5% overall and 84.3% at high sites on the 19 days.
+On the [first four days of each 2019 quarter](terrain_calibration.md#independent-2019-verification)
+the hybrid reduced speed MAE from 1.407 to 1.350 m/s and mean
+vector error from 2.166 to 1.984 m/s against the matched gridded
+blend. Point MLWind scored 1.315 m/s on speed. Only 6 of 148
+strong valley winds were detected. Readback verified 22 distinct
+days including these 16. The [experimental interval](terrain_calibration.md#uncertainty-and-early-observations)
+covered 90.4% overall and 84.8% at high sites on the 22 days.
+A separate [elevation experiment](terrain_calibration.md#does-elevation-explain-the-high-valley-misses)
+barely changed overall point error and increased false alarms.
 
 The [2023 national day](#independent-national-day-in-2023)
 also showed lower speed and vector error than the gridded blend.
@@ -40,11 +43,11 @@ the hybrid beat HICAR on speed MAE, while HICAR led on vector error.
 For [1–7 January](#seven-consecutive-days-in-january) the hybrid
 scored 1.597 m/s for speed against 1.618 for the gridded blend
 and 1.541 for point MLWind. Nominal 90% coverage fell to 53.5%
-at high sites. The week shares three days with the 12-day sample.
+at high sites. The week shares four days with the 16-day sample.
 The [annual station controls](#independent-2019-point-benchmarks) show that short samples
 can reverse the ranking of site means. Complete the full 2019
 comparison before interpreting annual skill. The [resource
-estimates](terrain_calibration.md#updated-production-estimate) use CPU allocations only.
+estimates](terrain_calibration.md#cost-of-joint-production) use CPU allocations only.
 
 The [2023 annual controls](#independent-replication-in-2023)
 show persistent bias in annual means across the two reserved

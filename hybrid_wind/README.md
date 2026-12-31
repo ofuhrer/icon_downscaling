@@ -10,10 +10,11 @@ evaluation after checking actual training and observation availability.
 ## Current status
 
 The national pilot runs on shared CPUs. The tested archive unit
-is a complete UTC day. Two consecutive opening days passed
-publication, repeat publication, restart and comparison with
-the earlier national runs. See the [resource estimate](qualification.md#shared-cpu-planning-sample)
-and [independent comparison](terrain_calibration.md#twelve-days-across-four-quarters).
+is a complete UTC day. Three consecutive opening days passed
+archive verification. The [joint workflow](#joint-weather-and-uncertainty-workflow)
+computes speed and interval maps together and passed a two-hour
+interruption and restart. See the [resource estimate](terrain_calibration.md#cost-of-joint-production)
+and [independent comparison](terrain_calibration.md#independent-2019-verification).
 Keep the analysis experimental. Strong valley winds, high-site
 uncertainty and full-year performance remain unresolved.
 
@@ -1393,7 +1394,8 @@ overwrites wind fields or changes the verification stream.
    migration checks the original run ID, source pins, day, archive,
    checkpoint hashes, input identity and calibration. This engineering test
    starts from archived predictors and compares with archived
-   winds. The original window driver still uses the frozen GP.
+   winds. The [joint workflow](#joint-weather-and-uncertainty-workflow) below
+   integrates these steps with fresh inputs.
 4. After successful Slurm completion copy sources, sample.npz,
    sample.npz.ready and sample.sha256 from hybrid/envelope-JOB.
    In a fresh local directory at 86e0fe4 run
@@ -1419,3 +1421,95 @@ speed_lower and speed_upper with NetCDF masking and scaling
 enabled. Values are absolute limits in m/s. The time coordinate
 marks the end of each hourly interval. The masked rim has no
 station interval. The limits concern station wind speed only.
+
+### Joint weather and uncertainty workflow
+
+Use the [bounded window procedure](#consecutive-verification-pilots)
+at f65469e and add `--joint --shared` to every stage for that day.
+Stage the two calibration tables as in the national uncertainty
+procedure. Keep the worker, table and manifest pins fixed through
+recovery. The weather stage uses the original 27e992e weather
+inputs and model files. The driver runs the combined statistical
+calculation and records its full commit, manifest digest, UTC day,
+HICAR and solver commits, table and fit in inference.json with
+a ready marker. The wind receipt retains the solver pin.
+
+1. Use `weather` then `solve CYCLE` for a staged day, or `run`
+   for an uninterrupted dependency chain. For 2005–2024 calendar
+   runs include `--historical`. Reserve the default stream for the
+   independent 2019 sample. Check terminal job states and logs
+   before any manual continuation.
+2. To exercise a planned stop after two hours, use `interrupt`
+   in place of `weather`. Verify two maps and no sealed posterior.
+   Use `resume CYCLE` to copy the checked weather and recover
+   only sealed maps into a fresh attempt. Check the recovered
+   timestamps, posterior and adjacent day. Then pass the **new**
+   cycle ID to `solve`. A failed weather fetch without a valid
+   cycle needs fresh weather.
+3. The finish publishes winds, predictor receipts, optional
+   verification extracts and finally the two bounds. Treat the
+   wind-only receipt as incomplete for joint runs. If the winds
+   are closed and only the limits remain, run `bounds CYCLE`.
+   Keep the original inputs and job IDs until the archive passes
+   `audit`. This stage reconstructs the expected signature using
+   the deployed driver and reads the durable products without
+   cycle, model or table data. Bounds are in
+   `ROOT/envelope_window_v1/ARCHIVE/YYYY/MM/YYYYMMDDT00/envelope.nc`
+   with the same units and support mask as the independent replay.
+4. For the transition pilot only, use 30d7196 for 4 April weather,
+   solve and finish. At f65469e run the following in a fresh
+   private pp-short directory. ROOT is the durable hybrid_wind
+   directory and DRIVER the deployed 30d7196 directory. REV is
+   the full 30d7196 hash, SHA the digest of its window.sha256 and
+   WRITER the full f65469e hash. Repeat without --inputs to audit.
+
+```sh
+python -m hybrid_wind.joint_product ROOT pilot_27e992e 2019-04-04 REV SHA WRITER --inputs CYCLE DRIVER WORK
+```
+
+Use the same three pins with `joint_check extract ROOT YYYY-MM-DD
+--pins REV SHA WRITER` on a CPU allocation. For days wholly at
+f65469e use that revision and its manifest for both operations.
+Omit --pins for the independent 1 January 2019 control. Copy the
+sealed bounds.npz with its checksum into EXTRACT. After rebuilding
+the [station inventory](#recover-verification-from-the-durable-archive),
+run `python3 -m hybrid_wind.joint_check score TMP SAMPLES EXTRACT YYYY-MM-DD`
+in a fresh private directory. TMP is the absolute tmp folder.
+At 3ac5b4f or later the year_samples quarter selector also accepts
+`fourth` and `four`. The latter checks the earlier 12 days against
+q72-6034987-three-f6a1824/paired.npz.
+
+For the 2005 masts use ccc2162 with the original checked coords.npz
+from opening-9d1a037. On a CPU allocation use
+`python -m hybrid_wind.opening_joint extract ROOT SCRATCH_ROOT COORDS DAY`
+where SCRATCH_ROOT ends in icon_hicar. Check DAY=1 against the
+opening control before DAY=3. Copy sample.npz with the checksum and
+marker. The local command is
+`python3 -m hybrid_wind.opening_joint score TMP/hybrid EXTRACT DAY`.
+Use the archived two-hour and 24-hour SMN samples from jobs
+6035049 and 6035050. Each uses BRL,BUF,GRE,SCM starting at
+00 UTC on 3 January 2005.
+
+### Point calibration experiments
+
+At aa19cde use empirical_limits for the direct quantile comparison
+and at 9426e48 use altitude for the elevation comparison. Run the
+following with each snapshot on PYTHONPATH, in its own empty
+private directory. H is the absolute tmp/hybrid folder and MODULE
+is the module name. The 2020 run checks the opening quarter
+against the pilot. For the limits retain the resulting folders
+under quantiles-aa19cde.
+
+```sh
+mkdir pilot 2020 2019 2023
+(cd pilot && python3 -m "hybrid_wind.$MODULE" "$H" 2020 pilot)
+for year in 2020 2019 2023; do
+    (cd "$year" && python3 -m "hybrid_wind.$MODULE" "$H" "$year")
+done
+```
+
+At 4310ef2 use `python3 -m hybrid_wind.projected_tails "$H"`
+for the three control days. In another directory append a verified
+2019 sample folder and optionally an earlier one to isolate added
+days. The calculation reads archived site distributions and the
+original projected speeds. It leaves every product unchanged.

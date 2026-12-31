@@ -56,24 +56,28 @@ See `case_studies/swiss_200m/validation/swiss_200m_linard_11node_20261128.json`.
 The 2005–2024 objective is 175,320 hourly 10 m speeds and vectors across
 Switzerland within 5,000 GPU node-hours, with CPU and storage separate.
 Use the native 1,480 × 1,060 LV95 predictor grid, analytic density and
-24-level incremental projection. Fourteen national weather
-and GP runs averaged 437 s on four CPUs. Thirteen exclusive
-solves averaged 895 s. Standalone publication including retry took
-28.3 s on two CPUs over nine days. These rates imply 1,816 exclusive
-CPU node-hours and 3,660 shared CPU-hours for 7,305 days. Allow
-3.03 TB for the three surface fields and 16 GB per active scratch
-day. Exclude verification, uncertainty, setup and exceptional retries.
+24-level incremental projection. Keep solver 27e992e frozen. At
+30d7196 April weather job 6035017 made joint speed and uncertainty
+maps while reproducing the original 27e992e GP file from 6035019
+byte for byte. At f65469e July 6035023–6035025 completed the
+combined workflow. October 6035043 recovered two hourly maps
+from 6035026 before 6035053–6035054 solved and published. The
+independent reader checked all three pairs of daily products.
+April publication retry 6035105 matched the original checksum.
 
-At e3dfd87, shared 3 January 2019 replay 6034223 matched all 14
-variables and the file digest of exclusive run 6034086. Comparison
-6034298 verified a drop from 63.15 to 2.65 allocated CPU-hours.
-Twelve shared solves averaged 1,017 s on eight CPUs (871–1,259).
-Across those days weather and GP averaged 431 s on four CPUs.
-The historical finish including retry averaged 53.5 s on four
-CPUs over 1–2 January 2005. These rates imply about 20,400
-allocated shared CPU-hours, zero GPU or exclusive node time.
-Budget 3.03 TB for the three fields and 16 GB scratch per active
-day. Test sustained throughput before a production decision.
+The historical stream completed 3 January 2005 in 6035045–6035047.
+At ccc2162 audit 6035103 verified 72 consecutive hours, two joins
+and 7,302 missing days. The third day used 21 reports. Its hybrid
+speed MAE was 0.582 vs 0.729 m/s blend and 0.649 REA-L at four
+masts. At the three 10 m masts REA-L led with 0.490 vs 0.558
+hybrid. The other mast was at 15 m.
+
+The 16 shared solves averaged 1,047 s on eight CPUs. Three fresh
+joint weather stages averaged 435 s on four CPUs. Only one
+historical finish included bounds, 71 s on four CPUs. This implies
+21,100 shared CPU-hours and zero GPU node-hours for 7,305 days,
+about 3.6 TB including speed limits, plus validation and retries.
+Test sustained throughput before a production decision.
 
 At e777d37 a six-worker replay on one CPU node matched all 14
 February variables exactly. At a795396 job 6033706 repeated July
@@ -311,14 +315,14 @@ each 48-hour window. Mean vector error fell from 2.135 to
 1.964 m/s but direction MAE was 40.79° vs 40.67°. High-site
 90% coverage was 64.2%.
 
-At 5c4cefb jobs 6034893–6034901 added 3 April, July and October.
-Readback 6034987 verified 65,664 grid values and 14 joins over
-19 days in 2019. At f6a1824 all 28 earlier fields matched. The
-first three days of each quarter yielded 13,117 speed pairs.
-MAE was 1.349 m/s hybrid, 1.409 gridded blend and 1.323 point
-MLWind. Hybrid vector error was 2.005 vs 2.181 m/s blend. The
-hybrid detected 5/118 strong valley winds. The annual comparison
-requires another 346 days.
+At f65469e inventory 6035102 verified 76,032 wind values and
+17 joins across 22 distinct days. At 9426e48 the quarterly
+comparison preserved the previous 12 days exactly. Across the
+first four days of each quarter the hybrid scored 1.350 m/s
+speed MAE against 1.407 blend and 1.315 point MLWind on 17,453
+pairs. Vector error was 1.984 vs 2.166 m/s blend. It detected
+6/148 strong valley winds. The 343 missing verification days
+would take about 1,000 CPU-hours and 168 GB with bounds.
 
 At 4801bff trace 6034742 showed valley hits falling from 51/78
 to 2/78 after the station adjustment, then 1/78 after projection.
@@ -355,23 +359,18 @@ At 0714140 two Alpine sites accounted for 77–89% of the strong
 negative-TPI winds in 2019, 2020 and 2023. At 93be8a6 the expanded
 calibration lowered point speed MAE by 0.047 m/s in both transfer
 years but missed over 1,400 more strong winds each year. Keep
-the additional sites out of the central estimate. At ed05abe
-the envelope of expanded statistical and translated intervals
-covered 91.6% on three added days and 90.5% on all 19 days.
-High-site coverage was 84.3% overall. Only 24 of 58 observed
-speeds above 8 m/s on 1 January 2019 were in the packed bounds.
+the additional sites out of the central estimate.
 
-The ce20bb2 replay and 8979f58 shared inference gave identical
-packed speed limits for 1 January 2005, 1 January 2019 and
-11 February 2020. On each day the shared pass recovered 23
-checkpoints and recomputed hour 24. It reproduced the original
-GP file byte for byte.
-At 86e0fe4 job 6035015 verified all three retained days without
-scratch inputs. Separate inference adds about 2,619 shared
-CPU-hours and 565 GB over 20 years, based on just three days.
-Measure fresh shared inference in the driver and check high
-terrain and strong winds before release.
-See hybrid_wind/terrain_calibration.md for the comparisons.
+Across 22 days station reconstructions of the speed limits
+covered 90.4% overall and 84.8% at high sites. At aa19cde
+empirical residual quantiles increased upper misses in both
+transfer years. At 4310ef2 changing only the lower endpoint
+left 436 of 1,227 observed strong winds above the upper bound.
+At 9426e48 elevation lowered MAE at five upper valley sites
+but added false alarms overall and worsened the Mattmark bias
+in both transfer years. Retain the joint workflow with the
+original limits for pilots. Strong winds and annual projected
+skill remain unresolved. See hybrid_wind/terrain_calibration.md.
 
 At 336a3db HICAR reads 6034534 and 6034535 verified both spin-up
 days, skipping the masked cold start. At cd2d15c jobs 6034538–

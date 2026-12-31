@@ -367,3 +367,226 @@ projected speed within the recorded limits. This checks file
 integrity and construction. Only comparisons with observations
 measure predictive coverage. The three NetCDF files total
 232,235,708 bytes, excluding metadata files.
+
+## Can empirical residual tails improve wind-speed limits?
+
+Use the same 121 conditioning sites, 268 extra calibration sites,
+48 withheld sites and forecast coordinates as the expanded fit.
+At 2fdf8d8 replace its Gaussian residual quantiles with empirical
+5th and 95th percentiles. Accumulate trilinear weights in 480 bins
+of width 0.025 from −6 to +6 in standardized latent residuals.
+Put outliers in the end bins and add 100 standard-normal prior
+observations per lattice node. Invert the piecewise linear CDF
+at each node and interpolate the two quantiles to each prediction.
+
+On 100,901 paired observations in the opening quarter of 2020,
+the upper miss count rose from 5,151 to 8,486. Lower misses fell
+from 6,722 to 5,534. The four-quarter blocked test confirmed this
+pattern. At aa19cde add a third method using the empirical lower
+limit alone, keeping the original expanded upper limit. Choose
+this option on 2020 before running either transfer year. All
+three approaches keep the same conditional mean. The annual
+calculations below concern points before the 3D projection.
+
+| Year | Pairs | Coverage, existing / empirical / lower only | Width, m/s | Interval score, m/s |
+|---|---:|---|---|---|
+| 2020 blocked | 402,681 | 89.59 / 88.33 / 90.79% | 4.55 / 3.98 / 4.62 | 5.954 / 5.988 / 5.928 |
+| 2019 transfer | 396,835 | 89.00 / 87.61 / 90.31% | 4.75 / 4.16 / 4.83 | 6.313 / 6.397 / 6.272 |
+| 2023 transfer | 396,519 | 89.76 / 88.34 / 90.94% | 4.75 / 4.16 / 4.83 | 6.194 / 6.232 / 6.162 |
+
+Each 2020 quarter excludes itself and a week on either side from
+the fit. Both transfer years used the same 3,055,433 residuals
+excluding the opening week of 2020. The two transfer tables matched
+byte for byte. Weighted training counts agreed with the moment fit
+at every lattice node. Scores above pool station-hours. With equal
+site weights, the change for the lower limit alone was −0.043
+[−0.099, +0.014] m/s in 2019 and −0.039 [−0.088, +0.013] in
+2023. These are paired 95% intervals from 5,000 joint draws of
+50 km tiles and circular seven-day blocks. Both include zero.
+Using both empirical limits reduced high-site coverage from 88.63
+to 84.17% and 89.72 to 85.20% respectively.
+
+At 4310ef2, using only the new lower endpoint in the envelope
+around the archived projected wind raised storm coverage from
+86.11 to 87.77% on 11 February 2020. On the original 19 days of
+2019 it increased coverage from 90.50 to 91.57%, reducing lower
+misses from 1,051 to 830. Mean width rose by 0.075 m/s. The
+interval score fell by just 0.006 m/s. All 397 upper misses
+among observed strong winds remained. Keep the existing endpoints
+for national pilots and prioritize the upper tail.
+
+## Does elevation explain the high-valley misses?
+
+At 9426e48, divide each calibration residual between two fits by
+terrain elevation. The upper weight rises linearly from zero at
+1,500 m to one at 2,500 m. Shrink each node toward the pooled
+expanded fit with 100 equivalent observations. Recombine the
+two conditional moments using the same weights at prediction
+time. Verify that the sum of the training counts and the pooled
+moments recover the original calibration. Elevation comes from
+the model DEM. No station identity or observed site mean enters
+the correction. Of 389 possible training sites, 21 have TPI
+below −50 m and DEM height ≥2,000 m. Five test sites meet both
+criteria. The development and transfer time splits above apply.
+
+| Upper valley sites | Hourly MAE, m/s | MAE of site means, m/s | Hits / events | False alarms | 90% coverage |
+|---|---|---|---|---|---|
+| 2020 blocked | 1.667 → 1.648 | 1.262 → 1.245 | 47 → 56 / 1,598 | 220 → 245 | 76.62 → 76.12% |
+| 2019 transfer | 1.822 → 1.800 | 1.366 → 1.343 | 46 → 57 / 1,916 | 468 → 504 | 74.68 → 74.07% |
+| 2023 transfer | 1.647 → 1.616 | 1.171 → 1.145 | 36 → 41 / 1,626 | 272 → 298 | 77.19 → 76.64% |
+
+Arrows compare the pooled expanded point model with the elevation
+variant. The entire net gain in hits at these five sites came from
+Flüela Hospiz in each year. Mattmark retained zero hits in 2019 and
+three in 2023. Its annual bias worsened from −2.927 to −2.967 m/s
+and from −2.503 to −2.552 m/s. Across all 48 test sites the change
+in hourly MAE was below 0.001 m/s in magnitude in all three years.
+In 2019 the variant lost 56 hits overall and added 177 false alarms.
+In 2023 it lost 73 and added 118. Keep it out of national inference.
+These are retrospective point estimates, with no additional 3D run.
+
+## Joint daily pilots and four days per quarter
+
+The [joint driver](README.md#joint-weather-and-uncertainty-workflow)
+uses one GP pass for speed and interval maps. It leaves the 27e992e
+solver and its inputs fixed. All pilots used HICAR pin 0294a983,
+the dated 121-site candidate network and shared pp-short CPUs.
+The April cycle and solve used driver 30d7196. At f65469e the
+remaining days included bound publication in the finish job.
+Each solve included repeat output verification and a 24-hour audit.
+
+| UTC start | Weather and GP, job / s | Solve, job / s | Finish, job / s | Speed and vectors, bytes | Bounds, bytes |
+|---|---|---|---|---:|---:|
+| 2019-04-04 | 6035017 / 438 | 6035021 / 1,118 | 6035022 / 153, 6035098 / 53 | 414,956,485 | 73,185,332 |
+| 2019-07-04 | 6035023 / 493 | 6035024 / 1,184 | 6035025 / 101 | 415,189,362 | 71,590,499 |
+| 2019-10-04 | 6035026 / 207, 6035043 / 364 | 6035053 / 1,129 | 6035054 / 100 | 413,421,328 | 76,426,257 |
+| 2005-01-03 | 6035045 / 375 | 6035046 / 1,120 | 6035047 / 71 | 413,419,390 | 76,094,008 |
+
+The April control 6035019 ran the original 27e992e GP in a fresh
+directory with the same sealed predictors, sources, grid, station
+package and four threads. Both daily posterior SHA-256 values were
+`5d61a60f217117fa5d376b713892b612cbf6d740179461f2915cb3b06e3a9936`.
+Fresh calibration took 34.35 s inside the joint weather stage.
+The separate publication 6035098 read those checkpoints without
+rerunning the GP. At 6035105, recomputing the packed file from
+the same checkpoints in a fresh directory skipped the transfer
+and gave the same checksum. The October run deliberately stopped
+after two checkpoints. Its fresh attempt recovered both hours,
+computed the remaining 22 and passed the full-day checks. Each
+day verified 37,651,200 GP values against its checkpoints.
+
+All four days shared a wind endpoint and both shifted predictors
+with the preceding day. Mean absolute changes across midnight were
+0.291, 0.185, 0.167 and 0.228 m/s respectively. Across 96 hours
+the maximum reported mass residual was 1.13 × 10⁻¹³ kg m⁻² s⁻¹
+rounded upward. This tests the numerical constraint. It does
+not validate the modeled vertical winds.
+
+### Independent 2019 verification
+
+At f65469e audit jobs 6035099, 6035100 and 6035101 checked the
+three 2019 files after publication. The archive inventory 6035102
+verified 22 days, 17 joins and 76,032 station values for speed and
+both components. Its selection SHA-256 was
+`6e9ee1fd79e7d9198241bf36023ef0a37f2a2a0bb53cd7878547b7f73ddf45e0`.
+Verification at 9426e48 used the extended selection code from
+3ac5b4f. All 19 previous station and product hashes matched.
+The 16-day quarterly sample reproduced all fields for the first
+three days of each quarter. Day four in January was already in the
+archive. Only April, July and October added new days.
+
+| Selection | Speed pairs | Speed MAE, MLWind / blend / hybrid | Vectors | Mean vector error, blend → hybrid | Direction MAE ≥1 m/s | Direction MAE ≥2.5 m/s |
+|---|---:|---|---:|---|---|---|
+| Fourth days | 4,336 | 1.286 / 1.394 / 1.347 | 1,810 | 2.118 → 1.919 | 40.01° → 38.80° | 27.94° → 25.68° |
+| Days 1–4 of each quarter | 17,453 | 1.315 / 1.407 / 1.350 | 7,276 | 2.166 → 1.984 | 40.55° → 39.96° | 29.25° → 27.96° |
+| All 22 days | 23,917 | 1.307 / 1.379 / 1.327 | 10,012 | 2.144 → 1.947 | 40.27° → 39.88° | 28.57° → 27.24° |
+
+Speed MAE in m/s weights 48 reporting sites equally. MLWind is
+the point control. The blend uses the dated gridded GP and REA-L.
+Vectors use the 19 SwissMetNet sites. The 16-day hybrid detected
+241 of 948 winds above 8 m/s with 224 false alarms. The gridded
+blend detected 123 with 179 false alarms. In valleys the hybrid
+detected just 6 of 148 with 48 false alarms, versus 10 with 76
+for the blend. On all 22 days the hybrid detected 8 of 185 valley
+events with 69 false alarms. This sample still overweights winter.
+The annual comparison lacks 343 days.
+
+### Uncertainty and early observations
+
+The joint archive checks recovered all 1,152 station-hour pairs
+per 2019 day. Local reconstructions from held-out cell GP moments
+matched the stored bounds to the expected outward rounding.
+Use cell TPI in the statistical calculation and station TPI in
+the verification groups. The January control 6035020 reproduced
+the earlier overall 91.11% coverage. The old envelope_score
+diagnostic classified valleys by cell TPI. SLFAR2 and SLFTU3
+cross the −50 m threshold when using the mast location, raising
+the January valley sample from 192 to 240. Overall scores are
+unchanged.
+
+| Joint day | Valid speed pairs | Packed coverage | Mean width, m/s | Outside below / above |
+|---|---:|---:|---:|---|
+| 2019-04-04 | 1,022 | 86.30% | 5.92 | 104 / 36 |
+| 2019-07-04 | 1,109 | 92.34% | 4.24 | 65 / 20 |
+| 2019-10-04 | 1,132 | 90.55% | 5.25 | 61 / 46 |
+| 2005-01-03 | 96 | 93.75% | 4.21 | 6 / 0 |
+
+Pooled packed coverage for the three new 2019 days was 89.83%.
+The unrounded reconstruction for all 22 days covered 90.40%
+of 23,917 observations, 84.84% at high sites and 92.60% in
+valleys. Of 1,227 observed strong winds, 436 exceeded the upper
+limit. This is a diagnostic conditional on the outcome. Moving
+only the lower endpoint increased coverage to 91.51% and
+changed the pooled interval score from 6.728 to 6.718 m/s.
+The 22-day result uses station reconstructions. Full gridded
+bounds were retained for only four of those days.
+
+In the historical stream, 6035103 at ccc2162 verified 72 hours,
+two joins and three daily winds. The first gap begins 4 January
+2005 at 00 UTC, with 7,302 days remaining. The 3 January run
+used 21 reports each hour. At the four excluded masts, 6035051
+reproduced all first-day GP, REA-L and hybrid controls before
+the 3 January extraction. A two-hour DWH query 6035049 agreed
+with the full day 6035050. Six ten-minute samples per hour
+reproduced corrected scalar speeds within 0.05 m/s. One hour
+at SCM lacked a complete direction series.
+
+| 3 January 2005 | REA-L | Gridded blend | Hybrid |
+|---|---:|---:|---:|
+| Speed MAE, 96 pairs, m/s | 0.649 | 0.729 | 0.582 |
+| Vector error, 95 pairs, m/s | 1.136 | 1.302 | 1.077 |
+| Direction MAE ≥2.5 m/s, 25 pairs | 11.37° | 11.37° | 14.29° |
+| Speed MAE at three 10 m masts, m/s | 0.490 | 0.643 | 0.558 |
+
+BRL, GRE and SCM measured at 10 m. BUF measured at 15 m.
+Removing BUF reverses the ranking against REA-L. Four masts
+in light winds cannot establish national skill in the early years.
+
+### Cost of joint production
+
+Weather and finishing used four CPUs, solving used eight, and
+the separate April packing job used two. The one uninterrupted
+historical day used 2.98 shared CPU-hours. The uninterrupted
+July verification day used 3.29, including station extraction.
+The April stages used 3.17 and the October interruption and
+recovery together used 3.25. None required GPUs. Independent
+control runs, audits and station scoring are additional costs.
+
+For planning, use the three uninterrupted weather stages (435.3 s),
+all 16 shared solves including the previous 12 (1,047.2 s), and
+the only integrated historical finish (71 s). Scaling by CPU
+count over 7,305 days gives **21,100 shared CPU-hours and zero
+GPU node-hours**, or about 131 serial days before queueing.
+Scaling the single historical day alone gives 21,800 CPU-hours.
+The finish estimate is particularly uncertain. The sample mixes
+early and dense reporting, and several runs shared one node.
+Do not infer a measured saving over the earlier separate-pass
+estimate from these different timing samples.
+
+The 27 pilot wind files scale to 3.03 TB. The four joint bounds
+files total 297,296,096 bytes and scale to another 0.54 TB.
+Allow **about 3.6 TB** for both products plus metadata, packaging
+and independent validation storage. The 343 remaining 2019 days
+would require roughly 1,000 shared CPU-hours and 168 GB with
+verification finishes averaging 100.5 s, before exceptional
+retries, observation checks or sustained I/O effects.
