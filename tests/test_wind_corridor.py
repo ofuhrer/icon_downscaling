@@ -384,3 +384,24 @@ def test_new_2019_day_requires_independent_cell_check():
     np.testing.assert_array_equal(compare_targets(sample, values), [0, 0])
     with pytest.raises(AssertionError):
         compare_targets(sample, values[:, ::-1])
+
+
+def test_projected_window_checks_both_midnight_inputs():
+    from hybrid_wind.corridor_window_audit import midnight, START, HOUR
+
+    left = dict(
+        first_hour=1, inputs=list(range(30)), hours=24, kind="bounded_trial", forcing="direct"
+    )
+    right = dict(left, first_hour=25, inputs=left["inputs"].copy())
+    right["inputs"][1] = left["inputs"][25]
+    previous = ((left, "same"), {"closing": "checked"})
+
+    def check(opening):
+        midnight(previous, ((right, "same"), {"opening": opening}), START + 24 * HOUR)
+
+    check("checked")
+    with pytest.raises(ValueError, match="predictors"):
+        check("other")
+    right["inputs"][1] = 9
+    with pytest.raises(ValueError, match="incompatible"):
+        check("checked")

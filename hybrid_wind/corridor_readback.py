@@ -28,10 +28,14 @@ REV = "b78d8948dc8be13c642e25122bec68b083ba671e"
 JOBS = {"2020-02-11": 6036045, "2020-07-15": 6036046, "2023-01-01": 6036047}
 
 
-def compare_pilot(root, trial, e):
-    short = root / "hybrid/check-6036039"
+PILOT = (6036039, "0a156e8dd81c6bb8b6f0992cd268f9ecc333f5efa108909ae6c283ddf9a580b5")
+
+
+def compare_pilot(root, trial, e, pilot=PILOT):
+    job, sha = pilot
+    short = root / f"hybrid/check-{job}"
     evidence = sealed(short, "evidence")
-    if digest(evidence) != "0a156e8dd81c6bb8b6f0992cd268f9ecc333f5efa108909ae6c283ddf9a580b5":
+    if digest(evidence) != sha:
         raise ValueError("changed pilot")
     (prior,) = (short / "result").glob("*.nc")
     with np.load(evidence) as a:
@@ -48,9 +52,8 @@ def compare_pilot(root, trial, e):
     print("matched both full packed limits", flush=True)
 
 
-def check(root, day, geo, tpi):
-    job = JOBS[day]
-    cycle, base_id, _, control = CASES[day]
+def check(root, day, geo, tpi, *, job, case, revision, pilot=None):
+    cycle, base_id, _, control = case
     work = root / f"hybrid/check-{job}"
     archive = root / f"hybrid/block-{base_id}"
     base, meta, ident = published(archive)
@@ -62,7 +65,7 @@ def check(root, day, geo, tpi):
     old = archive / "target.npz"
     post = sealed(root / f"data/cycle-{cycle}", "posterior")
     if (
-        key != (REV, *ident[1:])
+        key != (revision, *ident[1:])
         or ident[:2] != (SOURCE, HICAR)
         or digest(base) != control
         or digest(old) != meta["inputs"][26]
@@ -92,7 +95,7 @@ def check(root, day, geo, tpi):
             fit,
         ]
         if (
-            recipe != dict(revision=REV, weather="all", source=expected, trees=TREES)
+            recipe != dict(revision=revision, weather="all", source=expected, trees=TREES)
             or expected[2:4] != [MODEL, STATIC]
             or t["recipe"] != e["recipe"]
             or t["weather"] != "all"
@@ -128,8 +131,8 @@ def check(root, day, geo, tpi):
             raise ValueError("unverified limits")
         np.testing.assert_array_equal(e["hashes"], receipt["hashes"])
         np.testing.assert_array_equal(e["bounds"], np.stack(capture.hours, axis=1))
-        if day == "2020-02-11":
-            compare_pilot(root, wind, e)
+        if pilot is not None:
+            compare_pilot(root, wind, e, pilot)
         print(day, "verified target rim, 24 packed pairs and station limits", flush=True)
         edges, vec, rows, phases = [], [], [], []
         with nc.Dataset(base) as a, nc.Dataset(wind) as b:
@@ -173,7 +176,9 @@ def check(root, day, geo, tpi):
         )
 
 
-def run(root):
+def run(root, *, jobs=JOBS, cases=CASES, revision=REV, pilots=None):
+    if pilots is None:
+        pilots = {"2020-02-11": PILOT}
     geo = root / "sek2020_v1/grid.npz"
     grid = root / "hybrid/withhold-6033154/grid.npz"
     if digest(geo) != GRID or digest(grid) != STATIC:
@@ -181,8 +186,17 @@ def run(root):
     with np.load(geo) as b, np.load(grid) as g:
         np.testing.assert_array_equal(b["e"], g["x"])
         np.testing.assert_array_equal(b["n"], g["y"])
-        for day in JOBS:
-            check(root, day, b, g["TOPO_TPI_2000M"])
+        for day, job in jobs.items():
+            check(
+                root,
+                day,
+                b,
+                g["TOPO_TPI_2000M"],
+                job=job,
+                case=cases[day],
+                revision=revision,
+                pilot=pilots.get(day),
+            )
 
 
 if __name__ == "__main__":
