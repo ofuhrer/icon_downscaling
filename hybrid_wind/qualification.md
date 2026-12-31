@@ -14,6 +14,13 @@ node-hours and 3.57 TB** for the three 10 m fields and experimental
 limits. Budget separately for staging, validation and retries.
 See the [storage comparison with MLWind](terrain_calibration.md#hourly-storage-and-the-mlwind-comparison).
 
+Keep the 250 m cell as the primary forecast for verification.
+The [within-cell station estimate](terrain_calibration.md#sampling-the-wind-inside-a-250-m-cell)
+preserved the mean speed and vector and improved prominent-site
+speed on five additional days. It also increased valley speed
+error on all five. Neither this estimate nor its uncertainty
+is qualified for a finer-resolution product.
+
 The [concurrent replay](terrain_calibration.md#concurrent-station-and-wind-replay)
 matched 8 January and 7 July 2019 exactly, including the packed
 uncertainty fields. With eight allocated CPUs, the two cases took

@@ -588,6 +588,18 @@ At 11/12 high sites the station TPI was outside the four-cell
 range. Check terrain definitions and subgrid relief before a
 new national trial. See the [terrain test](../hybrid_wind/terrain_calibration.md#replacing-station-terrain-under-identical-weather).
 
+At b892e60 job 6036595 matched 50 m terrain to station and
+cell predictors. At e5f08e5 five prominence ranks approximated
+the 25-point GP mean within 0.020 m/s MAE for 2020. At a163942
+jobs 6036597–98 used the 25 local targets to sample the projected
+wind at the instrument without changing the cell mean. On eight
+days speed MAE fell from 1.102 to 1.036 m/s but valley MAE rose.
+At 71b161d, jobs 6036599 and 6036601 confirmed lower high-site
+and higher valley MAE on all five additional days. On 9–10 January
+2019 it missed all 59 strong valley reports and raised valley
+false alarms from 2 to 21. Keep the unchanged projected field
+for monthly pilots. See the [station results](../hybrid_wind/terrain_calibration.md#sampling-the-wind-inside-a-250-m-cell).
+
 At 5f68801 job 6036339 traced the 9–10 January inputs. At
 c31ebb2 the station update removed 76 and 51 background hits.
 Projection changed neither hit count. Two weaker updates raised

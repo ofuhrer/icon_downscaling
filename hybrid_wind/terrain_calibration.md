@@ -1417,6 +1417,15 @@ timestamps the largest difference was 3.40 × 10⁻⁷ m/s or less.
 The quality mask selects 402,681 reports, including 101,373
 at 12 high sites.
 
+The query in this experiment used the station predictor
+coordinates already snapped to 50 m. At SLFNAS the survey
+northing lies 0.176 m south of a 250 m boundary, but the
+snapped point lies north of it. The other 47 cells agree.
+Using survey coordinates in the [subcell replay](#sampling-the-wind-inside-a-250-m-cell)
+changes overall hourly MAE from 1.2789 to 1.2794 and MAE
+of station means from 0.8366 to 0.8381 m/s. Neither the high
+nor valley group changes.
+
 At ab330e9 the first 16 combinations grouped both TPI scales.
 At 7fbce4d the 32 combinations separated five predictor groups.
 These are horizontal coordinates, elevation and its difference
@@ -1465,6 +1474,94 @@ check how the two terrain products define TPI and whether a
 finer DEM can recover within-cell relief without using withheld
 station data. Compare the cell average and the prediction at
 the instrument separately. Retain the current grid for now.
+
+### Sampling the wind inside a 250 m cell
+
+At b892e60, job 6036595 extracted 11 × 11 patches of 50 m
+terrain around the 48 verification cells. Elevation, both
+prominence indices and both 2 km slope derivatives matched
+the stored grid centre and the snapped station predictors
+exactly. This agrees with nearest-point terrain sampling in
+mlwind-preprocessing c5047e95. The contrast comes from
+location within the cell, even when the data source is identical.
+
+At e5f08e5, repeat the [fixed-weather test](#replacing-station-terrain-under-identical-weather)
+on the central 5 × 5 points, keeping the parent model elevation
+fixed and recomputing the terrain height difference. The original
+station control reproduced the hourly GP within 3.40 × 10⁻⁷ m/s.
+These are 2020 development results. The area reference is the
+mean of 25 modelled speeds. It has no independent measurement.
+
+| Static terrain | Speed MAE at 48 sites | 12 high sites | 13 valley sites | High hits / false alarms |
+|---|---:|---:|---:|---:|
+| At instrument, parent model height | 1.224 | 1.684 | 1.244 | 3,065 / 468 |
+| At cell centre | 1.279 | 1.910 | 1.229 | 2,553 / 389 |
+| Average inputs before prediction | 1.257 | 1.872 | 1.193 | 2,096 / 388 |
+| Average 25 predictions | 1.272 | 1.921 | 1.198 | 1,496 / 202 |
+| Average five predictions | 1.274 | 1.919 | 1.204 | 1,540 / 215 |
+
+Use ranks 3, 8, 13, 18 and 23 in ascending order of 500 m
+prominence. Against the 25-point mean over all model times,
+the five-point mean differs by 0.020 m/s in mean absolute
+terms vs 0.123 at the centre. At high sites the differences
+are 0.040 vs 0.373 m/s. Approximating a modelled area mean
+more closely does little for agreement with high instruments.
+
+**Station sampling after the national solve.** Given the 25
+local directional speed targets x, scale the cell's hourly
+speed and both horizontal components at point i by
+`(x[i] + 0.5) / (mean(x) + 0.5)`, with speeds in m/s. The
+offset damps calm-wind contrasts. Take the closest 50 m
+location inside the station's surveyed cell. Keep the weather,
+skyline, sector exposure and model elevation at 250 m. No
+observation at the withheld instrument enters this calculation.
+Direction stays fixed and the 25-point mean reproduces the
+cell quantities within 6 × 10⁻¹⁵ m/s. This does not establish
+50 m mass continuity or recalibrate the speed limits.
+
+At 49cbe6d, jobs 6036597–98 replayed the eight seasonal
+days. At a163942, mean hourly absolute error fell from
+1.102 to 1.036 m/s, with 30 of 48 sites improving. The
+paired difference was −0.066 m/s (95% spatial resampling
+interval −0.134 to −0.005 conditional on the dates).
+High sites improved from 1.890 to 1.605 (11 of 12).
+Valleys deteriorated from 0.925 to 0.945, with no hits in
+24 strong reports either way. Equal-site vector error at 19
+sites fell from 1.619 to 1.555 m/s. The directional point
+model gave 1.037 m/s speed MAE. These dates informed the
+diagnosis, so the comparison is retrospective.
+
+**Five additional dates with the same formula.** Job 6036599
+at e8963a9 replayed January 2019. Job 6036601 at fcfbe40
+used the original blocked 2020 trees and 2023 transfer trees.
+The largest centre error was 2.87 × 10⁻⁶ m/s or less. At
+71b161d compare the unchanged cell with the instrument estimate.
+Speed MAEs use equal station weights. Vector errors here pool
+valid station-hours. Hits require observed and predicted speed
+strictly above 8 m/s. Each arrow runs from cell to instrument.
+
+| Date | Speed MAE (m/s) | Hits / observed | False alarms | Vector error (m/s) | MLWind speed MAE | Point blend MAE | HICAR speed MAE / vector error |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 9 Jan 2019 | 2.177 → 2.192 | 21 → 26 / 109 | 31 → 66 | 2.690 → 2.560 | 2.104 | 2.203 | — |
+| 10 Jan 2019 | 1.369 → 1.323 | 0 → 8 / 76 | 11 → 19 | 2.218 → 2.087 | 1.356 | 1.331 | — |
+| 11 Feb 2020 | 2.526 → 2.574 | 185 → 201 / 286 | 124 → 156 | 3.060 → 3.007 | 2.171 | 2.365 | 4.352 / 3.433 |
+| 15 Jul 2020 | 0.810 → 0.797 | 0 → 0 / 3 | 0 → 0 | 1.361 → 1.340 | 0.980 | 0.942 | 0.896 / 1.268 |
+| 1 Jan 2023 | 1.428 → 1.287 | 34 → 37 / 85 | 5 → 12 | 1.853 → 1.662 | 1.516 | 1.476 | — |
+
+High-site speed MAE fell on every date. Valley MAE rose
+on every date. On 9–10 January the operator recovered 13
+additional high-site hits at the cost of 43 extra false
+alarms overall. It missed all 59 strong valley reports and
+raised valley false alarms from 2 to 21. All five daily spatial
+intervals for overall speed MAE changes include zero. HICAR
+was available for the two development days only. Those
+contrasts cannot establish the annual ranking.
+
+Keep this [operator](README.md#within-cell-terrain-experiments)
+for diagnosing instrument representativeness. Use the unchanged
+250 m projection for the primary national verification. No
+new 50 m wind archive or national cost estimate follows from
+these small station calculations.
 
 ### Retaining more background wind on prominent terrain
 

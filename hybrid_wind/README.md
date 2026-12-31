@@ -2724,6 +2724,49 @@ persistence.csv for the common calendar. The paired daily
 contrasts in period.csv and attribution.csv cover only four
 months. See the [results and limitations](terrain_calibration.md#which-part-of-the-speed-distribution-changes-the-mean).
 
+### Within-cell terrain experiments
+
+Use the same driver packaging and exported identity variables
+as the [seasonal reader](#eight-seasonal-cpu-pilots) with a fresh
+live check of pp-short. Use HICAR 0294a983 throughout.
+`subcell_extract.sbatch` at b892e60 uses the February 2019
+station coordinates and SEK terrain. Retain the verified
+patch and marker under `$H/terrain-6036595`. In addition to
+the terrain-swap inputs use the original seasonal extracts,
+the January samples in corridor-6036246, the patch controls
+in corridor-6036027 and the three national replays checked
+by corridor_national_score.
+
+Run `subcell_pilot.sbatch` with one of the following arguments.
+Each run reads the original weather, verifies both centre
+targets and publishes only the 25 targets per station and
+hour. Stage each job's NPZ files, markers and samples.sha256
+in `$H/subcell-JOB` and check their hashes before use.
+
+| Argument | Revision | Job | Cases |
+|---|---|---:|---|
+| pilot | 49cbe6d | 6036597 | 5 Feb 2019 |
+| rest | 49cbe6d | 6036598 | Seven seasonal days |
+| storm | e8963a9 | 6036599 | 9–10 Jan 2019 |
+| controls | fcfbe40 | 6036601 | Feb and Jul 2020, Jan 2023 |
+
+With 71b161d on PYTHONPATH, use one BLAS thread and a fresh
+output directory per analysis. The first two commands use
+the fixed station weather. The last two evaluate the existing
+projected wind with grid weather. The source and result hashes
+are pinned for the archived runs. New runs require independently
+checking their identities before updating those pins.
+
+```bash
+python3 -m hybrid_wind.subcell "$H" pilot
+python3 -m hybrid_wind.subcell "$H" year
+python3 -m hybrid_wind.subcell_score "$H"
+python3 -m hybrid_wind.subcell_cases "$H"
+```
+
+See [station results](terrain_calibration.md#sampling-the-wind-inside-a-250-m-cell)
+for the limits on interpreting the location adjustment.
+
 ### Strong-wind diagnostics for the directional pilot
 
 Use the [streaming setup](#streaming-the-directional-targets)
