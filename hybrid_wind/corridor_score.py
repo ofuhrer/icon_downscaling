@@ -139,8 +139,18 @@ def score(h, year, ids, when, x, trial, expanded):
         groups = dict(
             all=np.ones(len(ids), bool), ground=p["ground"], high=tpi > 50, valley=tpi < -50
         )
-    np.testing.assert_allclose(fields["blend"], 0.75 * x[..., 0] + 0.25 * raw, rtol=0, atol=2e-6)
-    fields.update(rea=raw, gp=x[..., 0], conditional=center, expanded=expanded, **trial)
+    # The tree features use float32. Reconstruct each reference in its native precision.
+    if year == 2020:
+        with np.load(h / "network-width-1fbb78a/year.npz") as src:
+            original = src["dated"][:-2, 0]
+        blend = original + 0.25 * (raw - original)
+    else:
+        with np.load(sealed(h / CASES[year][1], "sample")) as src:
+            original = src["dated"]
+        blend = 0.75 * original + 0.25 * raw
+    np.testing.assert_array_equal(x[..., 0], original.astype("f4"))
+    np.testing.assert_array_equal(fields["blend"], blend)
+    fields.update(rea=raw, gp=original, conditional=center, expanded=expanded, **trial)
     save(Path(f"predictions-{year}.npz"), ids=ids, ending=when, obs=obs, tpi=tpi, **fields)
     scores, by_site = [], []
     for k, value in fields.items():
@@ -166,6 +176,8 @@ def score(h, year, ids, when, x, trial, expanded):
                     site=site,
                     tpi=tpi[j],
                     rank_hits=(ranked[:, j] & event[:, j]).sum(),
+                    observed_on_event=obs[event[:, j], j].mean() if event[:, j].any() else np.nan,
+                    on_event=value[event[:, j], j].mean() if event[:, j].any() else np.nan,
                     **speed_metrics(obs[:, j : j + 1], value[:, j : j + 1]),
                 )
             )
