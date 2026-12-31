@@ -2036,3 +2036,45 @@ It expects the job directories under hybrid/check-JOB, checks the
 repeated hour, and stores daily sums for the Swiss mask with each
 run's sample and product checksums. Within-parent and across-parent
 edge counts exclude edges touching cells outside the mask.
+
+### Interpolated directional replays and station patches
+
+Use 4d2d260 with the same model, data and resource settings
+as the bounded trials above. Append `--linear` to both
+`corridor_grid` commands. Store cell results in corridor-6035948,
+pilot in corridor-6035949 and trial samples in corridor-6035950
+through corridor-6035952. Repeat the local `corridor_check` at
+3ddbec9 or later with the new cell directory. The weather tag and
+the pinned hashes separate the two interpolation schemes.
+
+Append `--linear` to the `corridor_domain` command at 874b57b. Keep
+job 6035953's closed daily files in corridor-6035953 alongside the
+earlier corridor-6035860 files. From a new directory using 1858c71
+on PYTHONPATH, run
+
+```sh
+python3 -m hybrid_wind.corridor_compare "$H" "$H/corridor-6035953"
+```
+
+The CSV files contain equal-site speed and pooled vector scores,
+spatially paired changes, station details, continuity and speed
+interval diagnostics. The two 2020 days use HICAR and held-out
+quarter calibration. Reconstruct the envelope around each projected
+wind from the same expanded percentiles. No trial publishes limits.
+
+For the sensitivity of the GP itself, use 930561d with four Slurm
+CPUs on pp-long and set both OPENBLAS_NUM_THREADS and OMP_NUM_THREADS
+to four. Leave the conditioning network fixed. Run from a new
+scratch folder with TREE_FILE as above, using separate allocations
+for the one-hour pilot and the three 24-hour cases.
+
+```sh
+python -m hybrid_wind.corridor_patch "$SCRATCH/icon_hicar" pilot
+python -m hybrid_wind.corridor_patch "$SCRATCH/icon_hicar" day
+```
+
+Retain the small daily NPZ files and markers in corridor-6036023
+and corridor-6036027 respectively. Compare them locally with
+`python3 -m hybrid_wind.corridor_patch_score "$H" "$H/corridor-6036027"`.
+These jobs use the completed 250 m targets of the interpolated
+replays to test the control cells before changing GP inputs.

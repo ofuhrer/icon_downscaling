@@ -441,10 +441,26 @@ update on the national grid. Speed MAE changed from 2.527 to
 10 of 49 storm valley events. At 0c77fb9 check 6035860
 reproduced all 14 variables of pilot 6035854. The excess
 speed jump across 1 km parent boundaries increased in all 72
-hours within Switzerland. Compare interpolating the auxiliary
-wind components against replication in this diagnostic before
-expanding the trial. The frozen verification and bounds stay
-unchanged. See hybrid_wind/terrain_calibration.md.
+hours within Switzerland.
+
+At 4d2d260 the interpolated correction inputs in jobs 6035950–52
+reduced the excess jump relative to replication in every hour,
+but it still exceeded the original in all 72 (audit 6035953 at
+874b57b). The storm pilot 6035949 repeated exactly. At 1858c71
+equal-site speed errors were 2.527, 0.819 and 1.421 m/s.
+The seasonal cases retained gains. Reconstructed limits missed
+34/54 strong valley hours. Mattmark missed all 24 storm events
+and Kesch had 22 false alarms.
+
+At 930561d jobs 6036023/27 interpolated the GP weather inputs
+in 17 × 17 patches around each held-out cell. At cd5be03 the
+corrected target showed 82–91% less excess jump than with
+replicated GP inputs. Before projection the target MAE changed
+by −0.014, −0.016 and +0.004 m/s. Test full GP interpolation
+on one national storm hour before scaling, including target
+agreement, support taper, pressure projection and interval checks.
+Keep original verification and bounds frozen. See
+hybrid_wind/terrain_calibration.md.
 
 At 0714140 two Alpine sites accounted for 77–89% of the strong
 negative-TPI winds in 2019, 2020 and 2023. At 93be8a6 the expanded

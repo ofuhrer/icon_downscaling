@@ -276,11 +276,7 @@ day. The signed change in speed is trial minus original.
 
 The excess jump increased in **all 72 hours**. This is a spatial
 continuity warning. It does not establish the true physical gradient.
-Compare continuous interpolation of the parent wind components
-against replication when computing the new predictors, holding the
-GP, terrain and numerical solver fixed. Recheck the storm, both
-quieter cases, interval coverage and annual projected skill before
-choosing a replacement for the frozen workflow.
+The next test isolates interpolation of the new predictors.
 
 The three pp-long jobs on eight CPUs took 786, 782 and 782 s
 (6035856–6035858), or 5.22 allocated CPU-hours in total. Each
@@ -291,6 +287,115 @@ was under 14 GiB. The largest absolute flux residual was
 publication checks and audits in scratch, reused saved wind
 inputs and GP maps and omitted uncertainty generation and durable
 transfer. These times cannot replace the end-to-end estimate.
+
+### Interpolating wind components for the directional correction
+
+At 4d2d260, replace the replicated winds in the residual trees
+with bilinear interpolation at 250 m cell centres. Recompute
+speed from U and V for hourly 10 m wind and model level 71.
+Use the interpolated instantaneous 10 m vector to select the
+500 m exposure. Preserve the archived station GP, including its
+replicated weather, as well as the fitted trees, static terrain,
+forcing, boundary treatment and numerical solver. Use HICAR
+0294a983 throughout. The 48-cell check (6035948) agreed exactly
+with every target sampled from the subsequent national replays.
+
+After storm pilot 6035949, daily jobs 6035950–52 took 770, 762
+and 766 s on eight pp-long CPUs, or 5.11 allocated CPU-hours in
+total using saved inputs. The maximum mass residual was
+1.53 × 10⁻¹³ kg m⁻² s⁻¹. Independent readback 6035953 at 874b57b
+matched all 14 variables of the repeated storm hour and checked
+the original GP and forcing against both trials.
+
+Each entry is the excess speed jump in m/s across 1 km boundaries
+relative to other adjacent pairs. The interpolation removed 46%,
+29% and 39% of the **additional** excess introduced by the trees.
+The excess remained above the original in all 72 hours and below
+the replicated trial in all 72. In each daily average the largest
+of the four offsets was still the parent boundary.
+
+| Day | Original hybrid | Replicated correction | Interpolated correction |
+|---|---:|---:|---:|
+| 11 Feb 2020 | 0.1107 | 0.1216 | 0.1165 |
+| 15 Jul 2020 | 0.0170 | 0.0334 | 0.0287 |
+| 1 Jan 2023 | 0.0290 | 0.0481 | 0.0407 |
+
+At 1858c71 compare equal-site hourly speed MAE in m/s for the
+same 3,302 observations. The two 2020 dates are development
+cases with the respective quarter excluded from tree fitting.
+January 2023 is a transfer case. HICAR is available only in 2020.
+
+| Day | Point MLWind | Point blend | Grid blend | HICAR | Original hybrid | Replicated | Interpolated |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| February | 2.171 | 2.365 | 2.499 | 4.352 | 2.527 | 2.528 | 2.527 |
+| July | 0.980 | 0.942 | 0.980 | 0.896 | 0.887 | 0.821 | 0.819 |
+| January | 1.516 | 1.476 | 1.611 | — | 1.493 | 1.424 | 1.421 |
+
+The improvement from interpolation alone was at most 0.0033 m/s.
+Only the July 95% spatial interval excluded zero. Against the
+original hybrid, changes were −0.001 [−0.028, +0.029], −0.068
+[−0.102, −0.034] and −0.072 [−0.114, −0.033] m/s. Pooled vector
+errors were 3.049, 1.367 and 1.831 m/s, with direction MAE 27.48°,
+37.79° and 42.15°. These three days cannot establish annual skill.
+
+Apply the same expanded statistical percentiles at station cells,
+changing only the projected speed used in the envelope. These are
+unpacked reconstructions. Overall coverage changed from 86.1%
+to 86.3%, 93.4% to 94.9% and 88.0% to 88.8%. The nominal 90%
+envelope still missed **34 of 54** valley speeds above 8 m/s,
+all on the high side. February valley MAE rose from 2.660 to
+2.711 m/s. Hits remained 10 of 49 and false alarms rose to 24.
+Mattmark had 24 misses and Kesch had 22 false alarms. A uniform
+increase in valley speed would aggravate the latter error. July
+high-TPI MAE rose from 1.086 to 1.119 m/s. Keep this variant
+experimental.
+
+### Interpolating the GP weather predictors
+
+At 930561d, jobs 6036023 and 6036027 tested 17 × 17 cell
+patches around each of the 48 matched cells. Each patch has
+four edges at each offset along both axes on each of 17 lines.
+Count overlapping patches separately. The three days used the
+same dated conditioning reports, statistical model, terrain and
+interpolated tree predictors as above. Only the GP prediction
+locations received different weather inputs. Check the original
+GP within 2e-5 m/s at all 13,872 patch entries per hour and
+use its archived values for the control. Corrected controls
+matched exactly. At cd5be03 the repeated pilot hour matched
+exactly in all three variants.
+
+The vector variant interpolates U and V at 10 m (instantaneous
+and hourly), model levels 71 and 80, 700 and 850 hPa. Recompute
+speeds and the directional lookup for local exposure. The full
+variant also interpolates all remaining gridded NWP predictors,
+including Z0, temperature, W and the preceding and following
+hour's scalar speeds. Keep static 250 m predictors fixed.
+
+These results are for the **directional target before the
+bounded update and pressure projection**. The jump is the
+patch mean across minus within 1 km parents. The error is
+equal-site speed MAE at the actual matched cells. Units are m/s.
+Columns give replicated GP weather, vectors only and full
+interpolation in that order.
+
+| Day | Excess jump | Speed MAE |
+|---|---|---|
+| February | 0.1691 → 0.1253 → 0.0157 | 2.459 → 2.441 → 2.445 |
+| July | 0.0490 → 0.0349 → 0.0087 | 0.863 → 0.857 → 0.847 |
+| January | 0.0604 → 0.0377 → 0.0076 | 1.420 → 1.412 → 1.424 |
+
+Full interpolation reduced the mean excess by 82–91% in the
+patches, with reductions in all 72 hours. With the archived
+2020 column responses, the bounded pre-projection MAE fell from
+2.556 to 2.547 in February and 0.842 to 0.830 in July.
+Storm valley hits fell from 13 to 12 of 49 with 32 false alarms
+in both cases. This does not resolve the exposed valley issue.
+The small January transfer penalty warrants checking against
+the vector variant. The patch sample cannot establish national
+continuity or final skill. Next run one national storm hour with
+full GP weather interpolation. Verify the reconstructed cells,
+preserve the support taper and check both pressure projection and
+intervals before extending the comparison.
 
 ## Which stations account for the strong winds?
 

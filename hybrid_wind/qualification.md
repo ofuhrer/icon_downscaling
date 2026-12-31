@@ -54,9 +54,15 @@ hourly conditioning. On the [three projected days](terrain_calibration.md#bounde
 the bounded version improved speed and vector errors in July 2020
 and January 2023. Overall storm errors were nearly unchanged.
 It left strong valley winds unresolved and increased speed jumps
-at parent grid boundaries in all 72 hours. Check interpolation of
-the new wind predictors before broader trials. The existing limits
-apply only to the original model.
+at parent grid boundaries in all 72 hours.
+[Interpolating the correction inputs](terrain_calibration.md#interpolating-wind-components-for-the-directional-correction)
+reduced the additional jump by 29–46% on the three national days.
+Reconstructed intervals missed 34 of 54 strong valley winds.
+[Interpolating the GP weather too](terrain_calibration.md#interpolating-the-gp-weather-predictors)
+reduced the excess jump of the statistical target by 82–91% around
+the held-out sites. This remains a patch result before the 3D
+solve. Test a full national storm hour next. Keep the verification
+series and archived limits on the original model.
 
 The earlier [conditional correction](#conditional-speed-correction)
 reduced hourly and annual-mean speed error at withheld stations
