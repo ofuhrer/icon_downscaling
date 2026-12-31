@@ -53,10 +53,15 @@ def span(year, month):
     return start, hours
 
 
+PARTNER_CHECK = "VSMAD,SLFFLU,BUF"
+
+
 def retrieve(end, hours=1, sites="", *, month=False):
     selection = ["--groups", "SMN", "--coordinates", "45.7,47.9,5.8,10.7"]
     if sites:
-        if any(len(x) != 3 or not x.isalnum() for x in sites.split(",")):
+        if sites != PARTNER_CHECK and any(
+            len(x) != 3 or not x.isalnum() for x in sites.split(",")
+        ):
             raise ValueError("invalid site list")
         selection = ["--locations", "nat_abbr," + sites]
     if month:

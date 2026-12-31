@@ -8,6 +8,8 @@
 #SBATCH --time=00:30:00
 #SBATCH --no-requeue
 set -eo pipefail
+umask 077
+export PYTHONDONTWRITEBYTECODE=1
 [ ! -f /etc/profile.d/modules.sh ] || . /etc/profile.d/modules.sh
 module use "${USER_ENV_ROOT:-/mch-environment/v8}/modules"
 module load python/3.11.7
