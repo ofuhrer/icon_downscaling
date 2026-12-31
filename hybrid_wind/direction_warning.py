@@ -35,6 +35,26 @@ def errors(measured, models, threshold):
     return eligible, valid, turn > 45, {k: angles(obs, w) for k, w in models.items()}
 
 
+def matched(valid, warn, angle, models):
+    """Standardize small turns to the station and two vector lengths of the large turns."""
+    y, site = np.where(valid)
+    table = pd.DataFrame(dict(site=site, warned=warn[y, site], wrong=angle[y, site] > 90))
+    for k in ("rea", "projected"):
+        wind = models[k][y, site, 1:].astype(float)
+        table[k] = np.floor(2 * np.hypot(*wind.T)).astype(int)
+    by = ["site", "rea", "projected"]
+    control = table[~table.warned].groupby(by).wrong.mean().rename("expected")
+    sample = table[table.warned].join(control, on=by, how="inner", validate="m:1")
+    if sample.empty:
+        return {}
+    return dict(
+        matched=len(sample),
+        matched_sites=sample.site.nunique(),
+        matched_fraction=sample.wrong.mean(),
+        matched_control=sample.expected.mean(),
+    )
+
+
 def score(period, data, ground, models):
     """Count matched reports. A strictly negative along-wind component is a reversal."""
     rows = []
@@ -51,6 +71,9 @@ def score(period, data, ground, models):
                     continue
                 for k, a in err.items():
                     v = a[mask]
+                    extra = {}
+                    if group == "large" and k == "projected":
+                        extra = matched(valid & keep, warn, a, models)
                     rows.append(
                         dict(
                             period=period,
@@ -66,6 +89,7 @@ def score(period, data, ground, models):
                             fraction=(v > 90).mean(),
                             misses_fixed=((v <= 90) & (err["rea"][mask] > 90)).sum(),
                             misses_added=((v > 90) & (err["rea"][mask] <= 90)).sum(),
+                            **extra,
                         )
                     )
     return rows

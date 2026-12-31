@@ -568,3 +568,19 @@ def test_direction_warning_is_based_on_models_only_and_excludes_calm_vectors():
     pred[0, 1, 2] = np.nan
     with pytest.raises(ValueError):
         errors(obs, dict(rea=rea, projected=pred), 2.5)
+
+
+def test_direction_warning_matches_site_and_both_vector_lengths():
+    import numpy as np
+    from hybrid_wind.direction_warning import matched
+
+    warn = np.array([[True, True], [False, False], [False, False], [False, False]])
+    valid = np.ones_like(warn)
+    angle = np.array([[135, 0], [0, 0], [120, 0], [145, 0]])
+    raw = np.tile([3, 1.1, 0], (4, 2, 1))
+    pred = raw.copy()
+    pred[0, 1, 1] = 2.5
+    raw[-1, 0, 1] = 1.5
+    assert matched(valid, warn, angle, dict(rea=raw, projected=pred)) == dict(
+        matched=1, matched_sites=1, matched_fraction=1, matched_control=0.5
+    )
