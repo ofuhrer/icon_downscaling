@@ -564,6 +564,17 @@ The candidate missed all 76 observations above 8 m/s and its
 limits covered only 42. Keep the original budget pending matched
 concurrency tests.
 
+At 28f8372 jobs 6036515–18 and 6036525–28 added eight sampled
+2019 days for the directional model. All independent readbacks
+at 5c30018 passed. At 42f92e0 the four days sharing one CPU host
+took 1,303 s together versus 566 s for four different dates on
+separate hosts. At c2ac122 speed MAE was 1.102 m/s vs 1.217 for
+the grid blend and 1.182 for MLWind. Only the first difference
+was clear. Mean vector error was 1.619 vs 1.710 for the corrected
+grid blend. The station adjustment removed all five background
+valley hits in 24 events. No annual or HICAR result follows.
+See [the eight days](../hybrid_wind/terrain_calibration.md#eight-additional-days-in-2019).
+
 At 5f68801 job 6036339 traced the 9–10 January inputs. At
 c31ebb2 the station update removed 76 and 51 background hits.
 Projection changed neither hit count. Two weaker updates raised

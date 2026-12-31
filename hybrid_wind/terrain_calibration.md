@@ -1179,6 +1179,136 @@ upper bound. Diagnose where the signal is lost between the
 raw input, statistical correction and final projection before
 expanding the pilot. A single day cannot establish annual skill.
 
+### Eight additional days in 2019
+
+[These pilots](README.md#eight-seasonal-cpu-pilots) test the
+directional model on days outside the original 47-day sample.
+At 28f8372, NumPy default_rng(2019) selected two dates without
+replacement in each of February, May, August and November.
+These four months had no dates in the earlier selection. The
+dates were fixed before the new national runs. Point predictions
+for this year had already been examined. The statistical update
+was fitted on 2020 and excludes the 48 verification sites from
+both calibration and contemporaneous inputs. This does not
+establish independence of all underlying predictors.
+
+All producers used eight shared pp-long CPUs per date and
+HICAR pin 0294a983. They retained the 27e992e preparation,
+f65469e calibration and bf5839f trees. The four-CPU reader
+at 5c30018 checked the products, the 25 input endpoints,
+the station fields and the local reconstruction of the wind
+before projection. Its January control 6036520 reproduced
+the two previous 10 January extracts byte for byte. Attempt
+6036519 stopped before extraction with a missing path variable.
+
+At 42f92e0 the timings below include startup, live input
+retrieval, computation, output checks and repeat private
+publication. The readback jobs are separate. Warm timers are
+means over hours 2–24. The wind timer subtracts the nested
+station wait and read. It still includes other input waits.
+The two processes overlap.
+
+| CPU placement | One shared host | Four shared hosts |
+|---|---:|---:|
+| Date in Feb, May, Aug, Nov respectively | 5, 16, 10, 30 | 9, 14, 31, 6 |
+| Producer jobs in month order | 6036515–18 | 6036525–28 |
+| Readbacks in month order | 6036521–24 | 6036529–32 |
+| Allocation per day (s) | 1,303 | 561–566 |
+| Time for four simultaneous days (s) | 1,303 | 566 |
+| Allocated CPU-hours for four days | 11.58 | 5.01 |
+| Warm station step (s/h) | 28.6–29.3 | 14.3–14.5 |
+| Warm wind step less station wait (s/h) | 41.7–41.9 | 15.5–15.6 |
+| First station wait and read (s) | 92.4–93.7 | 53.4–56.7 |
+| Remaining 23 waits and reads combined (s) | 6.9–8.3 | 1.8–2.2 |
+
+All first-group jobs ran on nid001225. The second group ran
+on nid001226, 1227, 1229 and 1230. The last wind endpoint
+preceded the last station map by 519–551 s and 248–255 s
+respectively. Warm station checkpoint writes averaged under
+0.42 s each. Both station inference and wind work slowed on
+the common host. The four-host batch delivered 611 simulated
+days per wall day against 265 on one host, with the same
+32 allocated CPUs. The batches differ in dates, concurrent
+load, starting time and resources available on each host.
+They do not isolate the cause of the slowdown or provide a
+matched comparison to the four-GPU batch. Straight-line
+scaling gives 9,152 versus 21,152 allocated CPU-hours for
+7,305 days. Keep the staged estimate separate.
+
+Together the eight independent readbacks used 1.027 CPU-hours.
+The paired daily files totalled 3,894,890,568 bytes. That scales
+to 3.56 TB at this compression rate. The peak flux residual was
+below 9.50 × 10⁻¹⁴ kg m⁻² s⁻¹. Station reconstructions agreed
+with the gridded statistical fields to within 1.91 × 10⁻⁶ m/s.
+
+At c2ac122 the speed comparison used 8,762 reports at 48 sites
+and the vector comparison used 3,644 at 19. Weight sites equally.
+Changes are projected minus control with paired 95% intervals
+from 5,000 resamples of 50 km tiles conditional on these dates.
+The projected model scored 1.102 m/s speed MAE and 1.619 m/s
+mean vector error. Both grid blends use 25% REA-L speed and
+keep its direction. The corrected blend substitutes the new
+cell estimate for the original GP in the remaining 75%.
+
+| Metric and control | Control error (m/s) | Sites improved | Change (m/s) | Spatial interval |
+|---|---:|---:|---:|---:|
+| Speed, grid blend | 1.217 | 37/48 | −0.114 | −0.154 to −0.078 |
+| Speed, corrected grid blend | 1.120 | 24/48 | −0.018 | −0.052 to +0.016 |
+| Speed, point MLWind | 1.182 | 33/48 | −0.080 | −0.167 to +0.009 |
+| Speed, point blend | 1.135 | 29/48 | −0.033 | −0.108 to +0.054 |
+| Speed, directional point model | 1.037 | 18/48 | +0.066 | +0.008 to +0.136 |
+| Speed, adjusted before projection | 1.108 | 28/48 | −0.006 | −0.023 to +0.011 |
+| Vector, grid blend | 1.872 | 17/19 | −0.252 | −0.363 to −0.155 |
+| Vector, corrected grid blend | 1.710 | 15/19 | −0.091 | −0.189 to −0.012 |
+| Vector, adjusted before projection | 1.638 | 16/19 | −0.019 | −0.049 to +0.005 |
+
+Against either grid blend the angular MAE fell from 37.30° to
+36.19° at observed speeds ≥1 m/s and 23.65° to 21.89° at
+≥2.5 m/s. Both spatial intervals for the difference include
+zero. The vector benefit over the corrected grid blend cannot
+be attributed solely to the final pressure projection.
+
+For the 347 station-hours above 8 m/s, hits fell from 211 in
+the background to 112 after statistical adjustment and 105
+after projection. False alarms fell from 321 to 39 to 33.
+The projection removed eight hits and added one. Two dates,
+9 February and 14 May, accounted for 97 of the final 105 hits.
+The 13 valley sites had no hits in 24 observed events after
+adjustment or projection. Their speed MAE was 0.925 m/s versus
+1.085 for MLWind. The 12 high-TPI sites had 79 hits in 266
+events and MAE 1.890 versus 1.792 for MLWind. Nominal 90%
+limits covered 91.9% overall and 212/347 (61.1%) above 8 m/s.
+These days add no HICAR comparison or annual result.
+
+### How much can a sample say about a period mean?
+
+At bb61413, `season_sampling` drew 5,000 samples of whole days
+without replacement for each design. Retain 31 sites with at
+least 90% reporting every month of 2019. For each site, estimate
+the target's signed mean error by starting with the known
+period error of the dated point blend (75% GP and 25% REA-L).
+Add the sampled target-minus-blend error totals expanded by
+the ratio of available days to sampled days per stratum, divided
+by the site's full valid report count. Preserve the same
+observation gaps. Compare with the expanded sample alone.
+
+| Known target | Strata | Days sampled | Error of estimated site biases, sample only → with blend (m/s) |
+|---|---|---:|---:|
+| Directional point model, 2019 | 12 months | 12 | 0.154 → 0.041 |
+| Same | 12 months | 24 | 0.108 → 0.029 |
+| Same | 12 months | 48 | 0.074 → 0.020 |
+| Original projected hybrid, 47 days | 5 contiguous periods | 5 | 0.221 → 0.060 |
+| Same | 5 contiguous periods | 10 | 0.147 → 0.040 |
+| Same | 5 contiguous periods | 20 | 0.088 → 0.024 |
+
+The errors above are mean absolute deviations from known site
+biases across draws and sites. They measure sampling error,
+not the accuracy of the winds. Applying an absolute value
+to each estimated bias can still inflate the score. The eight
+new dates give zero representation to eight months, so these
+backtests do not justify an annual estimate for the projected
+directional model.
+
 ### Where the strong winds were lost
 
 Job 6036339 at 5f68801 (HICAR 0294a983, four pp-long CPUs,

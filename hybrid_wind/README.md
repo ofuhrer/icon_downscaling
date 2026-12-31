@@ -9,30 +9,34 @@ evaluation after checking actual training and observation availability.
 
 ## Current status
 
-The national pilot runs on shared CPUs. The tested archive unit
-is a complete UTC day. The first four days of 2005 and last day
-of 2024 passed verification of winds and limits. The [joint workflow](#joint-weather-and-uncertainty-workflow)
-computes speed and interval maps together and passed a two-hour
-interruption and restart. See the [two-CPU estimate](terrain_calibration.md#cost-after-twelve-additional-days)
-and [independent comparison](terrain_calibration.md#independent-comparison-over-47-days).
-The [CPU and CUDA replays](#replay-with-concurrent-reads-or-a-single-gpu)
-measure streaming on the same archived cases. The [coupled
-replay](#replay-with-live-station-analysis) includes concurrent
-weather preparation, station inference and private publication.
-The [directional pilot](terrain_calibration.md#streaming-the-directional-correction-through-publication)
-adds the bounded update and verifies the stored products across
-three consecutive days. [Strong winds](terrain_calibration.md#verification-on-10-january-2019),
-high-site uncertainty and full-year performance remain unresolved.
+The national 250 m prototype runs end to end. **Keep it in pilot
+use.** Full-year accuracy after the terrain calculation, strong
+winds and uncertainty at exposed sites remain unresolved.
 
-The [conditional speed correction](#conditional-speed-correction)
-improved the two annual point comparisons against the dated
-blend. The [bounded correction](terrain_calibration.md) reduced
-the projected storm penalty. Keep all research variants out
-of the original production and verification archives.
+- **Archive.** All [240 input months](qualification.md#extending-the-inventory)
+  passed the catalogue check. The original historical workflow
+  has verified products for 1–4 January 2005 and 31 December 2024.
+  It passed an interruption and restart. The other 7,300 historical
+  days still require decoding, processing and verification.
+- **Validation.** On [47 selected days in 2019](terrain_calibration.md#independent-comparison-over-47-days),
+  the original hybrid reduced mean vector error at all 19 sites with
+  vectors compared with a gridded blend. Speed MAE was 1.264 m/s
+  against 1.259 for point MLWind and 1.250 for the point blend.
+  The directional correction improved annual point estimates in
+  2019 and 2023. The [eight further days](terrain_calibration.md#eight-additional-days-in-2019)
+  test the projected directional model in four other months.
+- **Throughput.** [Concurrent processing](terrain_calibration.md#where-more-overlap-could-help)
+  reduced a matched CPU run from 1,127 to 642 s. A separate
+  [four-GPU test](terrain_calibration.md#four-simultaneous-directional-replays)
+  implies roughly 364 elapsed node-hours for 20 years if its
+  short rate holds. The [staged CPU estimate](terrain_calibration.md#cost-after-twelve-additional-days)
+  remains about 9,400 shared CPU-hours, with 3.57 TB for hourly
+  surface winds and provisional limits. Both exclude exceptional
+  retries and separate validation.
 
 Use the [calendar pilot procedure](#consecutive-verification-pilots)
-for historical windows. The older single-hour and research cases
-below document development and separate controls.
+for historical windows. Keep research variants separate from
+the original verification and historical archives.
 
 ## First hypothesis
 
@@ -2654,6 +2658,44 @@ as CSV tables.
 ```bash
 python3 -m hybrid_wind.corridor_stream_score "$LOCAL_HYBRID" "$EXTRACTED"
 ```
+
+### Eight seasonal CPU pilots
+
+At 28f8372 use the [directional pilot](#streaming-the-directional-targets)
+with mode `direction-pilot`, HICAR 0294a983 and the same preparation,
+calibration and tree pins. The producer window manifest SHA-256 is
+`3c3ffbfe3d73aebe17e7b8c6d9f6ebf4d0dbdf59ff6b305fe0636366d7274e4e`.
+Use `season_sample.WAVES` in order, one fresh national day per job.
+Use the station arguments from `window_plan.request` for each day.
+The first four jobs shared a CPU host. The second four each requested
+a distinct idle pp-long host. Neither group required exclusive access.
+
+Use 5c30018 for the independent checks, with driver.sha256 digest
+`fad449977ea63ba49b2f30085ab474abdd50046b0ef926a788d68909066adc84`.
+Export REPO_ROOT, COORDINATOR_COMMIT, DRIVER_SHA and HICAR_COMMIT
+for this reader. From its root, after checking pp-long, submit
+`hybrid_wind/season_read.sbatch` with an afterok dependency on
+the producer. Pass its day (YYYY-MM-DD), job ID, station digest
+and expected counts. Check terminal states, the sources file
+and both extract digests before scoring. Keep each day's NPZ,
+marker and SHA-256 file in a private local directory and the
+corresponding reconstruction files in its trace subdirectory.
+
+For each group, collect jobs, times, day and weather logs as for
+[the GPU capacity test](#four-simultaneous-directional-replays).
+Use 42f92e0 for timing, c2ac122 for scoring and bb61413 for the
+sampling backtest. Use separate output directories with each
+snapshot on PYTHONPATH. Set H to the local hybrid data root.
+
+```bash
+python3 -m hybrid_wind.season_capacity "$GROUP_LOGS" "$GROUP"  # first or second
+python3 -m hybrid_wind.season_score "$H" "$EXTRACTS" both
+python3 -m hybrid_wind.season_sampling "$H"
+```
+
+The [results](terrain_calibration.md#eight-additional-days-in-2019)
+are conditional on these dates. Keep them separate from both the
+original 47-day comparison and the historical pilot.
 
 ### Strong-wind diagnostics for the directional pilot
 

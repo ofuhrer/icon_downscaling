@@ -146,6 +146,16 @@ through durable publication. The fresh 9 January replay took
 884 s while sharing a host with the recovery. Keep the original
 budget until matched tests quantify the effect of concurrency.
 
+On [eight additional 2019 dates](terrain_calibration.md#eight-additional-days-in-2019),
+the directional hybrid scored 1.102 m/s speed MAE compared with
+1.217 for the grid blend and 1.182 for MLWind. The difference
+against MLWind remains uncertain. Vector error fell by 0.091 m/s
+even against a blend using the corrected cell speeds. The model
+missed all 24 strong valley observations. Four days on separate
+shared CPU hosts took 566 s together. Four different days on a
+single shared host took 1,303 s. Account for placement when
+testing throughput. Keep the candidate experimental.
+
 [On 10 January](terrain_calibration.md#verification-on-10-january-2019)
 the projected model had speed MAE of 1.369 m/s against 1.404
 for the grid blend and 1.356 for point MLWind. Neither difference
