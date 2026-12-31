@@ -283,3 +283,27 @@ def test_overlap_uses_start_day_and_rejects_partial_repeats():
             match(invalid, selected)
     with pytest.raises(ValueError):
         match(ends, ["2019-01-10"])
+
+
+def test_point_vector_only_uses_direction_and_preserves_speed():
+    import numpy as np
+    from hybrid_wind.monthly_vectors import orient
+
+    speed = np.array([[10.0, 0.0]])
+    x = orient(speed, np.array([[3.0, -4.0]]), np.array([[4.0, 3.0]]))
+    np.testing.assert_allclose(x, [[[10.0, 6.0, 8.0], [0.0, 0.0, 0.0]]])
+    with pytest.raises(ValueError):
+        orient(speed, speed, speed)
+
+
+def test_omit_month_counts_start_times_and_preserves_site_denominators():
+    import numpy as np
+    from hybrid_wind.monthly_vectors import sensitivity
+
+    times = np.array(
+        ["2019-01-10T11", "2019-02-01T00", "2019-02-04T13", "2019-03-01T00"], dtype="datetime64[h]"
+    )
+    values = np.array([[1.0, 3.0], [3.0, np.nan], [-2.0, 1.0], [4.0, -3.0]])
+    assert sensitivity(values, times) == dict(omit_min=0.0, omit_max=2.5)
+    values[0, 1] = np.nan
+    assert sensitivity(values, times) == {}
