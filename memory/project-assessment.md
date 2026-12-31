@@ -609,6 +609,14 @@ update reduced 47 background hits to 18 and removed 26 false
 alarms. Projection lost two more hits. Verify this tradeoff on the
 [matched dates](../hybrid_wind/terrain_calibration.md#first-day-of-the-matched-2023-sample).
 
+At 37641aa the 24 projected dates in 2019 reduced speed MSE
+against the gridded blend by 0.325 m²/s². Within-day MSE changed
+by +0.004. Against the stronger corrected surface blend with
+cancellation, mean vector error improved by 0.057 m/s at 19 sites
+and 0.002 at 12 standard masts. The four largest estimated gains
+were at BUF, COV, PIL and ROE. Repeat this fixed grouping in 2023.
+See [errors by timescale](../hybrid_wind/terrain_calibration.md#error-by-timescale-and-mast-exposure).
+
 At 401498b estimated annual vector error at 12 standard masts
 was 1.527 vs 1.529 m/s for the corrected surface blend with
 cancellation, paired difference −0.002 ± 0.006 m/s from day

@@ -2891,6 +2891,25 @@ vectors. The period estimates compare represented months
 at fixed stations, with day sampling errors separate from
 the [spatial comparisons](terrain_calibration.md#vector-skill-at-standard-masts).
 
+### Separating wind errors by timescale
+
+At 37641aa use the same single-threaded environment and checked
+24-day 2019 sample as above. Run in a fresh directory.
+
+```bash
+python3 -m hybrid_wind.wind_timescales "$H" "$SAMPLE"
+```
+
+For the matched comparison append the 2023 sample path, audited
+SHA-256 and batch number (1–6) or `all` for all 24 dates. The
+paired rows use only common sites and calendar hours with valid
+reports in both years. Keep speed and vector masks separate.
+See [the error decomposition](terrain_calibration.md#error-by-timescale-and-mast-exposure).
+Use `vector_period` from 39ae3a1 or later to reproduce the
+one-day-per-month sensitivity checks in `subsets.csv`. The
+2023 annual calculation requires the complete 24-date sample
+and leaves the final two excluded hours missing.
+
 ### Diagnosing terrain effects on station means
 
 Use the archived point predictions at 8893511, both groups

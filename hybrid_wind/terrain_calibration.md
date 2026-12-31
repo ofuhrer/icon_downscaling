@@ -1692,6 +1692,80 @@ control has no vertically resolved transport or mass constraint.
 The comparisons are retrospective. No annual projected ranking
 or production timing for the new control follows.
 
+### Error by timescale and mast exposure
+
+At e7ddfe9 split each station's mean squared error into three
+additive parts. First take the squared mean error over the period.
+Then measure the variance of daily mean errors about that site
+mean, weighting days by report count. The remainder is the mean
+squared hourly departure from each day's mean error. Midnight
+closes the previous UTC day. Keep gaps and use identical reports
+within each comparison. For vectors sum the two component losses.
+Average across sites with equal weights. This describes the source
+of squared error. It does not remove biases from the forecasts.
+
+**Point predictions.** At 48 sites the directional model lowered
+total speed MSE relative to MLWind by 0.353 m²/s² in 2019 and
+0.293 in 2023. Reductions in the squared site means of the errors
+account for 0.289 and 0.283 respectively. Within-day MSE rose by
+0.026 and 0.025, with both spatial intervals crossing zero.
+The RMS amplitude of within-day fluctuations was 64% of observed
+in both years against 56% for MLWind. Greater amplitude alone
+does not ensure better timing.
+
+On the 402,681 development reports in 2020, within-day speed MSE
+was 1.182 for the blocked directional point model, 1.178 for
+MLWind, 1.167 for 75% MLWind plus 25% REA-L and 1.822 for
+HICAR. The point model beat HICAR on this measure at 46 of 48
+sites. Use the [development limitations](#station-predictions-over-whole-years).
+There is no matched HICAR field for the 2023 trial.
+
+**National sample.** On the 24 verified 2019 dates these are
+direct MSEs in m²/s². The first term measures bias over the
+sample, so it is sensitive to which days were drawn.
+
+| Speed prediction | Site | Between days | Within days | Total |
+|---|---:|---:|---:|---:|
+| Remapped model levels | 1.565 | 2.027 | 2.400 | 5.992 |
+| After station update | 0.841 | 0.680 | 1.314 | 2.835 |
+| After projection | 0.875 | 0.677 | 1.319 | 2.872 |
+| Original grid blend | 1.149 | 0.732 | 1.315 | 3.196 |
+| 75% point MLWind + 25% station REA-L | 0.910 | 0.655 | 1.257 | 2.821 |
+| Point MLWind | 0.945 | 0.693 | 1.241 | 2.879 |
+
+The station update provided most of the gain over the remapped
+wind. Compared to the original grid blend, the projected wind
+lowered total MSE by 0.325 [0.158, 0.529] but changed within-day
+MSE by +0.004 [−0.040, +0.047]. Within-day speed MSE exceeded the
+point blend by 0.063 [0.014, 0.108]. The ranges use 5,000 paired
+resamples of 50 km tiles, conditional on the selected dates.
+
+**Vectors.** Use the corrected grid blend with the [within-hour
+cancellation factor](#vector-skill-at-standard-masts). Across
+19 sites the projected vector MSE was 4.822 vs 5.323. The reduction
+of 0.502 comprised 0.088 in site bias, 0.330 between days and
+0.084 within days. At the 12 standard masts the reduction was
+only 0.093 [0.010, 0.189]. The spatial intervals for the
+within-day gain included zero in both groups.
+
+At 39ae3a1 the 2019 estimated annual mean vector error at standard
+masts improved by 0.0023 m/s with a day sampling SE of 0.0063.
+Across all 4,096 one-day-per-month subsets, projection beat
+the corrected surface control in 2,588 at standard masts and
+4,096 over all 19 sites. Relative to its own input after the
+station adjustment, projection lowered estimated vector error by
+0.0128 m/s at standard masts and won in all subsets. These are
+sensitivity checks on the available days at fixed sites.
+
+At 37641aa freeze the four largest 2019 estimated gains against
+the corrected surface model for replication. BUF, PIL and ROE
+have recorded heights of 15, 7.57 and 12 m respectively. COV
+has nonzero roof height. On the 24 sampled days mean vector
+error fell by 0.295 m/s at these four stations and rose by
+0.006 at the other 15. The selection was made after inspecting
+2019. A height effect cannot be separated from terrain and local
+exposure with this comparison.
+
 ### Which part of the speed distribution changes the mean?
 
 At 6a1bb3c, split each hourly speed into its value capped at
