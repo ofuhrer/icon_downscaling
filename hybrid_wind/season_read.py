@@ -11,7 +11,7 @@ from .corridor_stream_sites import extract
 from .daily import sealed
 from .produce import digest
 from .publish import write_text
-from .season_sample import WAVES, MONTHLY, REPLICATION
+from .season_sample import WAVES, MONTHLY, REPLICATION, MINIMUM
 
 PRODUCER = (
     "28f837200e4a802bca498477b3ae28991f1a091f",
@@ -28,7 +28,15 @@ REPLICA = (
 )
 
 
+SPARSE = (
+    "727a1cad82a3361ab96a2c7dd7304c3eb8160b55",
+    "b1fa33dcbb9f8563b385cea25d04fd5a24c7b23ff962269edbf7cfbb2bcdd3cf",
+)
+
+
 def producer(day):
+    if day == MINIMUM:
+        return SPARSE
     if day in REPLICATION:
         return REPLICA
     if day not in MONTHLY:

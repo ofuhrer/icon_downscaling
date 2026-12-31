@@ -220,10 +220,11 @@ def test_prominence_interpolation_and_irreducible_convex_gap():
 
 def test_old_and_new_producer_pins_remain_separate():
     from hybrid_wind.season_sample import EXTENSION
-    from hybrid_wind.season_read import producer, PRODUCER, ADDITIONAL, REPLICA
+    from hybrid_wind.season_read import producer, PRODUCER, ADDITIONAL, REPLICA, SPARSE
     from hybrid_wind.season_sample import REPLICATION
 
-    assert len({PRODUCER, ADDITIONAL, REPLICA}) == 3
+    assert len({PRODUCER, ADDITIONAL, REPLICA, SPARSE}) == 4
+    assert producer("2005-07-24") == SPARSE
     for day in REPLICATION:
         assert producer(day) == REPLICA
     for batch in WAVES:
@@ -232,7 +233,7 @@ def test_old_and_new_producer_pins_remain_separate():
     for batch in EXTENSION:
         for day in batch:
             assert producer(day) == ADDITIONAL
-    for day in ("2019-01-10", "2019-05-17", "2023-01-10", "2023-05-17"):
+    for day in ("2005-07-23", "2019-01-10", "2019-05-17", "2023-01-10", "2023-05-17"):
         with pytest.raises(ValueError):
             producer(day)
 
