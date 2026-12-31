@@ -38,13 +38,30 @@ def reports(x, y):
     if not np.isfinite(raw[good]).all():
         raise ValueError("missing station weather")
     common = good & (raw >= 6) & (raw < 10)
+    # Some training sites never reach 6 m/s in REA-L.
+    hits = common.sum(0)
+
+    def average(v):
+        return np.divide(
+            np.where(common, v, 0).sum(0, dtype=float),
+            hits,
+            out=np.full(len(hits), np.nan),
+            where=hits > 0,
+        )
+
+    bins = {}
+    for start in range(6, 10):
+        use = common & (raw >= start) & (raw < start + 1)
+        bins[f"reports_{start}"] = use.sum(0)
+        bins[f"strong_{start}"] = (use & (y > 8)).sum(0)
     return dict(
         n=good.sum(0),
         strong=((y > 8) & good).sum(0),
-        support=common.sum(0),
+        support=hits,
         events=((y > 8) & common).sum(0),
-        raw=np.nanmean(np.where(common, raw, np.nan), 0),
-        speed=np.nanmean(np.where(common, y, np.nan), 0),
+        raw=average(raw),
+        speed=average(y),
+        **bins,
     )
 
 

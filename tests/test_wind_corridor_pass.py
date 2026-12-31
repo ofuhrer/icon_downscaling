@@ -44,3 +44,15 @@ def test_neighbours_use_training_scale_and_fixed_weather_band():
         7,
         8.5,
     ]
+
+
+def test_weather_bins_observe_lower_edges_and_keep_missing_support():
+    from hybrid_wind.pass_support import reports
+
+    z = np.zeros((5, 2, 11))
+    z[:, 0, 1] = [6, 6.9, 7, 8, 9]
+    y = np.full((5, 2), 9.0)
+    with np.errstate(all="raise"):
+        result = reports(z, y)
+    assert [result[f"strong_{i}"][0] for i in range(6, 10)] == [2, 1, 1, 1]
+    assert result["support"][1] == 0 and np.isnan(result["speed"][1])
