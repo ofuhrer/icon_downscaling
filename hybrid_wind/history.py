@@ -100,8 +100,10 @@ def sample(cycle):
         )
 
 
-def predict(file, stations, model, grid, *, width_hours=None):
+def predict(file, stations, model, grid, *, width_hours=None, correction=None):
     """Optionally replay selected hours with GP uncertainty and no changes to the cycle."""
+    if correction is not None and width_hours is None:
+        raise ValueError("a trial correction requires isolated replay hours")
     from analysis.wind2020.extract import B, chunk
     from .exposure import select
     from .checkpoint import restore, store
@@ -168,6 +170,11 @@ def predict(file, stations, model, grid, *, width_hours=None):
                 raise ValueError("expected a contiguous interval replay of a closed cycle")
             scale = calibrate(gp, sites[hours], obs[hours])
             width = np.empty((len(hours), len(y), len(x)), dtype="f4")
+            shadows = {}
+            if correction is not None:
+                from .conditional import correct
+
+                shadows = {k: np.empty_like(width) for k in ("conditional", "lower", "upper")}
         for index, h in enumerate(hours):
             if stop_after and h == stop_after:
                 print("checkpoint test stopped before", t[h], flush=True)
@@ -197,6 +204,16 @@ def predict(file, stations, model, grid, *, width_hours=None):
                         mat[:, :, j] = v[h, row // 4 : row // 4 + 8].repeat(4, 0).repeat(4, 1)
                 speed, mu, sd = gp.predict(context, mat.reshape(-1, len(gp.names)))
                 out[h, sl] = speed.reshape(shape)
+                if correction is not None:
+                    rea = mat[..., gp.names.index("NWP_WSPEED_10M_AV")].ravel()
+                    tpi = mat[..., gp.names.index("TOPO_TPI_2000M")].ravel()
+                    a, b = correct(correction, speed, rea, tpi, mu, sd)
+                    for k, vals in zip(
+                        ("conditional", "lower", "upper"),
+                        (gp.moments(a, b)[0], *intervals(gp, a, b)),
+                        strict=True,
+                    ):
+                        shadows[k][index, sl] = vals.reshape(shape)
                 if width_hours is not None:
                     lower, upper = intervals(gp, mu, sd)
                     width[index, sl] = (upper - lower).reshape(shape) * (
@@ -213,7 +230,7 @@ def predict(file, stations, model, grid, *, width_hours=None):
                 flush=True,
             )
         if width_hours is not None:
-            return dict(speed=out[hours], width=width, identity=identity, **scale)
+            return dict(speed=out[hours], width=width, identity=identity, **scale, **shadows)
         save(
             Path("posterior.npz"),
             x=x,

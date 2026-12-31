@@ -6,10 +6,8 @@ import sys
 import numpy as np
 from scipy.ndimage import map_coordinates
 
-from .exceedance import latent
 from .holdout import MODEL
 from .network_replay import inputs
-from .network_spread import PLAN, REFERENCE
 from .portable import Frozen
 from .produce import digest
 from .replay import save
@@ -92,6 +90,9 @@ def blocks(ending):
 
 
 def prepare(root, pilot):
+    from .exceedance import latent
+    from .network_spread import PLAN, REFERENCE
+
     h = root / "hybrid"
     network = h / "network20-ba07284"
     plan = h / "quality-747e56d/plan-2020.npz"

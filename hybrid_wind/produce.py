@@ -42,7 +42,7 @@ def digest(path):
 def quality(kind, target, hours):
     lag = np.zeros(len(hours), dtype="i1")
     counts = np.full(len(hours), 0 if kind == "diagnostic_only" else -1, dtype="i4")
-    if kind in {"historical_mlwind", "withheld_mlwind"}:
+    if kind in {"historical_mlwind", "withheld_mlwind", "conditional_trial"}:
         with np.load(target) as a:
             lag, counts = a["lag_fill"], a["context_count"]
             if (
@@ -249,7 +249,14 @@ def run(
                 kind = str(a["conditioning"].item())
                 if kind == "withheld_mlwind" and (not direct or n != 1 or "support" not in a):
                     raise ValueError("withheld targets require one aligned direct hour")
-                if kind not in {"operational_mlwind", "historical_mlwind", "withheld_mlwind"}:
+                if kind == "conditional_trial":
+                    if (
+                        not direct
+                        or "support" not in a
+                        or not re.fullmatch("[0-9a-f]{64}", str(a["table_sha"]))
+                    ):
+                        raise ValueError("expected direct trial with calibration provenance")
+                elif kind not in {"operational_mlwind", "historical_mlwind", "withheld_mlwind"}:
                     raise ValueError("unrecognized conditioning")
     if workers != 1:
         segments(n, workers)

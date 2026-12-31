@@ -2503,3 +2503,25 @@ def test_transferred_calibration_excludes_first_week(monkeypatch):
     assert flag["ends"][-1] == np.datetime64("2020-12-31T22")
     with pytest.raises(ValueError):
         transfer.train({"ending": ends[:-1]})
+
+
+def test_conditional_replay_cannot_change_production_or_mix_fold_tables(tmp_path, monkeypatch):
+    from hybrid_wind import conditional_grid as mod
+    from hybrid_wind.history import predict
+    from hybrid_wind.produce import digest
+    from hybrid_wind.replay import save
+
+    file = tmp_path / "tables.npz"
+    save(file, q1=np.array([1]), q3=np.array([3]))
+    sha = digest(file)
+    file.rename(tmp_path / (sha + ".npz"))
+    file.with_suffix(".npz.ready").rename(tmp_path / (sha + ".npz.ready"))
+    monkeypatch.setattr(mod, "FOLDS", sha)
+    assert mod.table_for(tmp_path, "2020-02-11")[0].item() == 1
+    assert mod.table_for(tmp_path, "2020-07-15")[0].item() == 3
+    with pytest.raises(ValueError):
+        mod.table_for(tmp_path, "2023-01-01")
+    with pytest.raises(ValueError):
+        mod.hours("all")
+    with pytest.raises(ValueError, match="isolated replay"):
+        predict(None, None, None, None, correction=np.zeros(1))
