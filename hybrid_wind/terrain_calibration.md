@@ -84,6 +84,214 @@ storm field had a +0.267 m/s interior shift. These replays used 6.56
 allocated CPU-hours and zero GPUs. They reused the weather and both
 statistical fields. Exclude them from end-to-end cost extrapolation.
 
+## Wind direction relative to the terrain
+
+### Station predictions over whole years
+
+The [experiment at 8893511](README.md#flow-relative-to-the-terrain)
+tests whether the direction of flow relative to the surrounding
+terrain helps distinguish exposed valleys from sheltered ones. Run the
+same dated GP and learn a correction in m/s with 48 shallow regression
+trees. No coordinates, station names or site climatologies enter the
+trees. Each fit samples the same 400,000 available station-hours for all
+three predictor sets. The 121 possible conditioning stations use leave-one-out
+predictions. The additional 268 can supply training responses but never
+condition the simultaneous wind analysis. The 83 excluded IDs include
+all 48 evaluation sites.
+
+1. Use dated GP speed, REA-L 10 m speed, 500 m and 2 km TPI and elevation.
+2. Add speed at REA-L model level 71.
+3. Add the archived 500 m exposure and four wind-relative angles. For
+   each of 32 directions take the steepest signed elevation angle on
+   the 250 m DEM at distances 250 to 3,000 m in 250 m steps. Interpolate
+   angles along the upwind, downwind and two perpendicular directions.
+   At each of 10 m and model level 71 use the cross-flow minus along-flow
+   average and the upwind minus downwind angle. Dampen both contrasts
+   below 1 m/s. The calculation treats east and north components as
+   parallel to the LV95 axes, neglecting local grid convergence.
+
+Hold out each 2020 quarter and a week either side for development.
+For transfer fit once on 2020 after excluding the first week and
+the two end hours, with the existing calendar gaps. Draw from
+3,055,433 eligible responses. Evaluate 2019 and 2023 unchanged.
+The comparisons are retrospective. Previous diagnostics on those
+sites and years influenced the choice of predictors. The response
+model never trained on the evaluation IDs or transfer years.
+The underlying MLWind network and simultaneous observed inputs
+retain their [previous limitations](qualification.md#independent-evaluation-freeze).
+
+Equal-site MAE in m/s on matched reports. Each entry gives hourly
+MAE followed by the MAE of station means over the available hours.
+The blocked 2020 values pool four different fits. HICAR is the
+200 m comparison on the same development hours. The comparison
+below concerns point forecasts before gridding and projection.
+
+| Model | 2020 development | 2019 transfer | 2023 transfer |
+|---|---:|---:|---:|
+| Reports | 402,681 | 396,835 | 396,519 |
+| HICAR | 1.367 / 0.906 | — | — |
+| Point MLWind | 1.201 / 0.743 | 1.261 / 0.740 | 1.219 / 0.745 |
+| Dated 75% GP, 25% REA-L | 1.183 / 0.735 | 1.266 / 0.765 | 1.231 / 0.766 |
+| Expanded residual table | 1.076 / 0.570 | 1.162 / 0.605 | 1.115 / 0.586 |
+| Scalar predictors | 1.065 / 0.572 | 1.145 / 0.602 | 1.103 / 0.595 |
+| Add wind speed aloft | 1.062 / 0.568 | 1.143 / 0.595 | 1.103 / 0.590 |
+| Add directional predictors | 1.054 / 0.552 | 1.124 / 0.569 | 1.086 / 0.570 |
+
+Most of the error reduction against point MLWind was already
+present with scalar predictors. The additional directional terms
+reduced hourly MAE against the model with wind speed aloft by
+0.019 m/s in 2019 and 0.016 in 2023. The paired 95% intervals for
+trial minus control were [−0.039, −0.004] and [−0.033, −0.003].
+Use 5,000 joint draws of 50 km tiles and circular seven-day blocks.
+The corresponding intervals for changes in annual-mean error
+both included zero. Against MLWind the full correction improved
+hourly MAE at 42 and 39 of 48 sites, and annual means at 37 and
+38 sites.
+
+### Excluding nearby observations
+
+At ef42fb5 remove all context and calibration stations within
+10 km of any test mast. Reconstruct the GP offsets used in training
+and refit the same trees. Apply them to the already verified
+buffered GP estimates for the transfer years. This leaves 98
+possible context and 182 additional calibration stations, with
+2,205,429 eligible 2020 responses. The exclusion covers residual
+training and GP conditioning. It cannot remove any influence on
+the original pretrained MLWind weights. The MLWind comparator
+keeps its full reporting network.
+
+| Year | Buffered blend hourly / mean MAE | Buffered correction hourly / mean MAE | Hourly change vs buffered blend, 95% interval | Station mean change vs buffered blend, 95% interval |
+|---|---:|---:|---:|---:|
+| 2019 | 1.276 / 0.767 | 1.149 / 0.603 | −0.127 [−0.170, −0.084] | −0.164 [−0.235, −0.098] |
+| 2023 | 1.240 / 0.765 | 1.102 / 0.573 | −0.138 [−0.173, −0.102] | −0.193 [−0.243, −0.137] |
+
+The correction with nearby reports removed still beat full-network
+point MLWind on both measures. For the 31 sites in each year reporting
+at least 90% of each month, station mean MAE was 0.534 vs 0.674 m/s
+for MLWind in 2019 and 0.615 vs 0.793 in 2023. Keeping REA-L direction
+fixed at the 19 vector sites reduced pooled vector error from 1.949
+to 1.781 and from 1.910 to 1.742 m/s against the corresponding buffered
+blend. This isolates speed skill. It cannot establish a directional
+improvement.
+
+### The strong-wind limitation
+
+With the standard reporting network, counting wind speeds above
+8 m/s in the 13 valleys gives the following point results.
+
+| Year | Observed | REA-L hits / false alarms | Dated blend | Directional correction |
+|---|---:|---:|---:|---:|
+| 2019 | 2,410 | 1,234 / 4,050 | 137 / 565 | 90 / 341 |
+| 2023 | 1,907 | 702 / 3,569 | 82 / 409 | 46 / 257 |
+
+On the 1,417 strong Mattmark hours in 2019, mean observed speed
+was 11.75 m/s. REA-L gave 7.65, the dated GP 2.99 and the new
+correction 4.50. REA-L detected 578 with 122 false alarms. The
+correction detected none. Selecting the highest 1,417 corrected
+values among reporting hours would recover 979. This diagnostic
+uses the observed event count in hindsight. It demonstrates partial
+skill in ranking hours despite a severe local amplitude error.
+In 2023 the correction detected only six of 1,386 events. At
+Flüela Hospiz the corresponding counts were 42/441 and 30/214.
+The additional predictors improve average speed but leave the
+event frequency unreliable. The cause of the local bias remains
+unresolved. Do not transfer uncertainty limits from the frozen
+model to these new predictions without calibration.
+
+### Transfer from station coordinates to the grid
+
+At 304f6f7 the portable numeric tree tables reproduced every
+held-out station prediction in the three years exactly. Job
+6035853 at bf5839f sampled the national predictor grids using
+the frozen 2020 storm and summer days and the 2023 control.
+Use nearest 250 m cells and the parent 1 km weather at each cell.
+Compute the rays using the local gridded DEM elevation. The
+directional target reduced speed MAE relative to the original dated GP from 2.506 to 2.459 m/s in February, 1.022
+to 0.867 in July and 1.704 to 1.420 on 1 January 2023.
+
+A better target can still lead to a worse analysis. Apply
+the [same column response](#bounding-the-statistical-correction)
+at e57f82b to the two 2020 days with stage traces from 6034400.
+Before mass projection, the ordinary 75% update toward the new
+target increased February MAE from 2.558 to 2.641 m/s and false
+alarms from 145 to 165. The bounded target gave 2.556 m/s with
+146 false alarms. It raised valley MAE from 2.714 to 2.771.
+July MAE changed from 0.921 to 0.840 with the ordinary update
+and 0.844 with the bounded one. Use the bounded update for the
+national trial. Retain the existing model for verification.
+
+### Bounded directional correction after projection
+
+Job 6035854 at e57f82b tested 01–02 UTC in the February storm.
+Job 6035860 at 0c77fb9 checked all 14 variables of the repeated hour
+against the complete day and found exact agreement. HICAR remained
+at 0294a983 throughout. The comparison used the same direct wind
+inputs and frozen GP as the original analysis. Only the target
+changed. Keep the original target within 12 cells of the domain rim
+and ramp the correction to full strength by cell 40, where the
+original support reaches one. All Swiss cells had full support.
+
+Each pair is the original result followed by the bounded trial.
+Speed MAE weights stations equally. Vector and angular errors pool
+individual reports at the 19 vector sites. Direction uses observed
+hourly speed at least 1 m/s and nonzero observed mean vectors.
+
+| Day | Speed pairs | Speed MAE (m/s) | Vector error (m/s) | Direction MAE (°) | Hits / false alarms |
+|---|---:|---:|---:|---:|---|
+| 11 February 2020 | 1,145 | 2.527 → 2.528 | 3.048 → 3.051 | 27.45 → 27.44 | 189/129 → 190/129 |
+| 15 July 2020 | 1,123 | 0.887 → 0.821 | 1.442 → 1.368 | 37.81 → 37.81 | 0/0 → 0/0 |
+| 1 January 2023 | 1,034 | 1.493 → 1.424 | 1.950 → 1.830 | 42.27 → 42.13 | 30/1 → 32/2 |
+
+The paired 95% spatial intervals for change in speed MAE were
+[−0.028, +0.031], [−0.099, −0.032] and [−0.110, −0.031] m/s
+using 5,000 draws of 50 km tiles conditional on each day. The
+trial improved on the original at 26, 35 and 31 sites respectively.
+Against a cheap 75% corrected-target and 25% REA-L blend, projection
+and the bounded adjustment together changed speed MAE by +0.011,
+−0.055 and −0.004 m/s. Only the July interval excluded zero.
+Equal-site vector errors fell by 0.268, 0.144 and 0.128 m/s against
+that cheap control, with all three spatial intervals below zero.
+
+The overall results obscure remaining problems. February valley
+speed MAE rose from 2.660 to 2.716 m/s and vector error from 3.065
+to 3.214. Both models detected 10 of 49 events, with false alarms
+increasing from 22 to 24. Both missed all five January valley events.
+July speed MAE rose from 1.086 to 1.118 m/s at high-TPI sites.
+
+### Spatial continuity and cost
+
+Check all 660,634 Swiss cells at 0c77fb9. Mean absolute differences
+between adjacent 250 m speeds increased within 1 km parent cells and
+across their boundaries. The excess jump across a parent boundary
+is the mean across 329,091 such neighbouring pairs minus the mean
+across 987,533 pairs internal to parent cells. Each pair is counted
+once along east or north. Values below are m/s, averaged over the
+day. The signed change in speed is trial minus original.
+
+| Day | Mean change | Within parent | Across boundary | Excess jump |
+|---|---:|---:|---:|---:|
+| February | −0.038 | 0.766 → 0.784 | 0.877 → 0.905 | 0.111 → 0.122 |
+| July | −0.237 | 0.211 → 0.233 | 0.228 → 0.266 | 0.017 → 0.033 |
+| January | −0.189 | 0.368 → 0.392 | 0.397 → 0.440 | 0.029 → 0.048 |
+
+The excess jump increased in **all 72 hours**. This is a spatial
+continuity warning. It does not establish the true physical gradient.
+Compare continuous interpolation of the parent wind components
+against replication when computing the new predictors, holding the
+GP, terrain and numerical solver fixed. Recheck the storm, both
+quieter cases, interval coverage and annual projected skill before
+choosing a replacement for the frozen workflow.
+
+The three pp-long jobs on eight CPUs took 786, 782 and 782 s
+(6035856–6035858), or 5.22 allocated CPU-hours in total. Each
+spent 21–23 s building static rays and 86–92 s evaluating the
+correction over 24 hours including compilation. Peak batch RSS
+was under 14 GiB. The largest absolute flux residual was
+1.54 × 10⁻¹³ kg m⁻² s⁻¹. The jobs included repeat
+publication checks and audits in scratch, reused saved wind
+inputs and GP maps and omitted uncertainty generation and durable
+transfer. These times cannot replace the end-to-end estimate.
+
 ## Which stations account for the strong winds?
 
 At 0714140 the 13 valley sites split into five at station elevation

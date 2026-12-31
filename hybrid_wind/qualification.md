@@ -37,7 +37,18 @@ or replacing the staged workflow. The private trial remains
 separate from the 47-day selection. It missed all 33 strong
 valley hours on this date.
 
-The new [conditional correction](#conditional-speed-correction)
+The [directional correction](terrain_calibration.md#wind-direction-relative-to-the-terrain)
+reduced point speed error against MLWind and the dated blend in
+2019 and 2023, including with a 10 km exclusion for calibration and
+hourly conditioning. On the [three projected days](terrain_calibration.md#bounded-directional-correction-after-projection),
+the bounded version improved speed and vector errors in July 2020
+and January 2023. Overall storm errors were nearly unchanged.
+It left strong valley winds unresolved and increased speed jumps
+at parent grid boundaries in all 72 hours. Check interpolation of
+the new wind predictors before broader trials. The existing limits
+apply only to the original model.
+
+The earlier [conditional correction](#conditional-speed-correction)
 reduced hourly and annual-mean speed error at withheld stations
 against the dated blend in 2019 and 2023. The gain persisted
 with a [10 km exclusion](#excluding-stations-within-10-km).

@@ -413,6 +413,28 @@ from +0.145 to +0.015 m/s and the extra false alarms from 28 to
 five. July and January MAE improved by 0.031 and 0.057 m/s over
 the frozen projection. Retain 27e992e as the verification model.
 
+At 8893511 flow-relative DEM angles, wind speed aloft and
+station residual trees reduced hourly point MAE from 1.261 to
+1.124 m/s vs MLWind in 2019 and from 1.219 to 1.086 in 2023.
+Errors in station means fell from 0.740 to 0.569 and 0.745 to
+0.570. At ef42fb5 removing sites within 10 km from both residual
+calibration and hourly conditioning retained most gains. At
+Mattmark in 2019 the ordinary directional correction detected
+none of 1,417 observed strong winds, although selecting that many
+highest ranked hours in hindsight recovered 979.
+
+At e57f82b jobs 6035856–6035858 applied the bounded directional
+update on the national grid. Speed MAE changed from 2.527 to
+2.528 m/s in February 2020, 0.887 to 0.821 in July 2020 and
+1.493 to 1.424 in January 2023. Both models detected only
+10 of 49 storm valley events. At 0c77fb9 check 6035860
+reproduced all 14 variables of pilot 6035854. The excess
+speed jump across 1 km parent boundaries increased in all 72
+hours within Switzerland. Compare interpolating the auxiliary
+wind components against replication in this diagnostic before
+expanding the trial. The frozen verification and bounds stay
+unchanged. See hybrid_wind/terrain_calibration.md.
+
 At 0714140 two Alpine sites accounted for 77–89% of the strong
 negative-TPI winds in 2019, 2020 and 2023. At 93be8a6 the expanded
 calibration lowered point speed MAE by 0.047 m/s in both transfer

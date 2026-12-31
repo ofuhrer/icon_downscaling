@@ -1924,3 +1924,83 @@ station analysis two threads. The eight-CPU trial gives it four.
 Both keep two remapping threads. Only the eight-CPU trial passed.
 Keep four threads for station inference. The current driver rejects
 the failed configuration before retrieval.
+
+### Flow relative to the terrain
+
+For this point and national sensitivity test use the frozen controls
+above. Work privately in a fresh directory for each command. Set
+H to the absolute local tmp/hybrid folder. Keep VECLIB_MAXIMUM_THREADS,
+OPENBLAS_NUM_THREADS and OMP_NUM_THREADS at one for the point work.
+Use scikit-learn 1.9.0 for fitting. Preserve the fitted numeric tables
+with the outputs. The cluster inference step uses Numba without sklearn.
+
+* At 4d4de8b use the verified window snapshot on a pp-long CPU job
+  with the same SEK_INPUT, BLOSC and Python environment as point_year.
+  Set HC and RESULTS to the private work directory, set SEK_GRID as
+  for point_year, and run `python -m hybrid_wind.flow_inputs "$SCRATCH/icon_hicar/hybrid"`.
+  Job 6035850 read only weather fields from x.zarr. Copy both sealed
+  flow files, markers and digests to flow-6035850 under H. The reader
+  checks them against annual runs 6033949 and 6034530.
+* At 8893511 run both commands below. Retain each directory under H
+  as corridor-development-8893511 and corridor-transfer-8893511.
+  The first run excludes each 2020 test quarter and a week on either side
+  from its fit. The second uses one 2020 fit for both years.
+* At ef42fb5 run the 10 km exclusion using the corresponding point
+  replays and the conditional-buffer-8230286 deletion reference.
+* At 304f6f7 export five models, one for each quarter plus one for
+  transfer. Require exact annual agreement before using trees.npz.
+  Its SHA-256 is `a1fa46750768bc4c9386771b60be6ba8bdc1a75b70667a7ca73fcde420dcd297`.
+
+```bash
+python3 -m hybrid_wind.corridor_score "$H" development
+python3 -m hybrid_wind.corridor_score "$H" transfer
+python3 -m hybrid_wind.corridor_buffer "$H"
+python3 -m hybrid_wind.corridor_trees "$H"
+```
+
+Stage trees.npz privately in scratch by validating the digest,
+renaming and marking ready. Export TREE_FILE with the absolute path.
+Use the frozen daily inputs in conditional_grid.CASES. In an allocated
+pp-long CPU job with the verified driver snapshot on PYTHONPATH, the
+same data paths as above, GCC-compatible Python 3.11.7 and the solver
+environment, first extract the three days at the 48 matched cells.
+Set both HICARPREP_RBF_THREADS and NUMBA_NUM_THREADS to the number
+of allocated CPUs. Use the same ICON_EXTPAR as conditional_grid.sbatch.
+
+```bash
+python -m hybrid_wind.corridor_grid "$SCRATCH/icon_hicar" cells
+```
+
+Job 6035853 used bf5839f. Keep those three NPZ files and markers in
+corridor-6035853 under H. Check them locally at e57f82b using
+`python3 -m hybrid_wind.corridor_check "$H" "$H/corridor-6035853"`.
+Use e57f82b for the bounded national replay. Start with one hour.
+Set COORDINATOR_COMMIT and HICAR_COMMIT to the full revisions and
+write sources with four lines in the order shown below. Retain
+only the private sample, its checksums, marker and sources locally.
+
+```bash
+printf '%s\n' "$COORDINATOR_COMMIT" "$HICAR_COMMIT" "$DAY" "$MODE" >sources
+python -u -m hybrid_wind.corridor_grid "$SCRATCH/icon_hicar" "$DAY" "$MODE"
+test -f sample.npz.ready && sha256sum sample.npz > sample.partial.sha256 &&
+  sha256sum -c sample.partial.sha256 && mv sample.partial.sha256 sample.sha256
+```
+
+Pass the local trial folder as the last argument of corridor_check.
+Use MODE=pilot for 01–02 UTC on DAY=2020-02-11. Require agreement
+with the previously sampled targets and original speed and vectors
+before increasing to MODE=day. Keep these experiments separate
+from the historical and verification archives.
+
+For the projected daily comparison use corridor_check at 0c77fb9
+with the same reference cells and a trial folder containing sources,
+sample.npz, its ready marker and sample.sha256. The projected files
+come from e57f82b with HICAR 0294a983. Jobs 6035854 and 6035856–6035858
+used pp-long with eight allocated CPUs. The read-only spatial job
+6035860 ran after all three days on two pp-long CPUs from 0c77fb9.
+In a fresh job folder run
+`python -m hybrid_wind.corridor_domain "$SCRATCH/icon_hicar"`.
+It expects the job directories under hybrid/check-JOB, checks the
+repeated hour, and stores daily sums for the Swiss mask with each
+run's sample and product checksums. Within-parent and across-parent
+edge counts exclude edges touching cells outside the mask.
