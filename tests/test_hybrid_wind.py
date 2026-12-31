@@ -3442,3 +3442,24 @@ def test_network_grid_signs_and_exclusions():
     np.testing.assert_array_equal(total[0], [3, 3, 2, 4, 3, 1, 1, 1])
     np.testing.assert_array_equal(total[1], total[3])
     assert total[2, 2] == 3
+
+
+def test_reporting_trial_requires_unchanged_pilot():
+    from hybrid_wind.network_grid_score import check_pilot
+
+    day = dict(
+        ids=np.arange(48),
+        control=np.array("f"),
+        counts=np.arange(24),
+        totals=np.ones((24, 4, 8)),
+        mean_abs_quantiles=np.ones(4),
+    )
+    pilot = dict(
+        day, totals=np.ones((1, 4, 8)), counts=np.array([1]), mean_abs_quantiles=np.zeros(4)
+    )
+    check_pilot(day, pilot)
+    with pytest.raises(AssertionError):
+        check_pilot(day, dict(pilot, counts=np.array([2])))
+    day["totals"][1, 0, 0] += 1
+    with pytest.raises(AssertionError):
+        check_pilot(day, pilot)
