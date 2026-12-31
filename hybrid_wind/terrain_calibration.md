@@ -1169,6 +1169,104 @@ trend. Before using the series for trends, compare a fixed network
 with the evolving network under multiple years of actual weather
 and test whether the shifts persist in projected national fields.
 
+### Reporting changes under different weather
+
+[Repeat the network comparison](README.md#testing-network-adjustments-in-other-years)
+at the 48 withheld points. Predictions precede the mass projection.
+Keep the same 2020 calibration split as above. The 2019 and 2023
+weather is independent of calibration, although both transfer
+years have already been examined during development. These are
+retrospective sensitivity tests.
+
+**Constant membership.** Select the 19 of 121 conditioning stations
+reporting for more than half of each of the 20 calendar years,
+using availability only. At least 12 report in every archive hour.
+Keep their actual gaps. At 19c7735 repeat the twenty-mask test above
+under 2020 weather. The median range across masks falls from
+0.01667 to 0.00028 m/s. The maximum falls from 0.28032 at Ricken
+to 0.02655 at SLFEL2. Ricken's own range becomes 0.00099 m/s.
+Nine sites originally exceeded a 0.05 m/s range, none now do.
+This stabilizes membership at a cost in hourly skill.
+
+**Transfer.** At 052f5f9 with HICAR 0294a983, Balfrin pp-long
+pilot 6036341 used 120 hours in 2019 and 118 in 2023. The
+annual job 6036343 reproduced every pilot value and report count
+exactly. They used four CPUs for 45 and 117 s respectively, for
+point replays only. The annual job checked the original GP predictions
+to 1e−8 m/s on all 8,760 and 8,758 eligible hours. Keep the final
+two 2023 intervals excluded. With 2019 and 2023 weather respectively,
+the actual network provided 112–120 and 106–121 reports per hour.
+Restricting reports to those also available at the matching UTC
+interval in 2005 leaves 17–33 and 16–33. Constant membership leaves
+17–19 and 15–19. No observations from 2005 enter these estimates.
+
+At d958877 the directional model reproduced both annual references
+exactly. For each site, compute a multiplier from the ratio of mean
+2020 predictions with the actual network to those under the 2005
+reporting pattern, using all 8,758 model hours and quarter-specific
+fits. Multiply each sparse hourly estimate in the two transfer years
+by that same site factor. This uses no target observations. The
+shift column measures the mean absolute difference of site means
+against the actual network over **all model hours**. MAEs use only
+hours with verification observations, 396,835 and 396,519 reports,
+giving equal weight to each site. All speeds are in m/s.
+
+| Weather | Network | Shift | Hourly MAE | MAE of means | Hits >8 m/s | False alarms |
+|---|---|---:|---:|---:|---:|---:|
+| 2019 | Actual | 0 | 1.124 | 0.569 | 5,683 | 1,972 |
+| 2019 | Fixed 19 | 0.0312 | 1.145 | 0.583 | 5,367 | 1,792 |
+| 2019 | 2005 | 0.0289 | 1.144 | 0.582 | 5,414 | 1,801 |
+| 2019 | 2005 adjusted | 0.0068 | 1.139 | 0.571 | 5,438 | 1,802 |
+| 2023 | Actual | 0 | 1.086 | 0.570 | 5,243 | 1,714 |
+| 2023 | Fixed 19 | 0.0275 | 1.105 | 0.575 | 5,069 | 1,553 |
+| 2023 | 2005 | 0.0257 | 1.104 | 0.575 | 5,096 | 1,569 |
+| 2023 | 2005 adjusted | 0.0076 | 1.102 | 0.574 | 5,088 | 1,567 |
+
+The fixed network increases hourly MAE by 0.021 [0.010, 0.034]
+and 0.018 [0.009, 0.030] m/s. Valley hits fall from 90 to 57 and
+46 to 35. Removing EBK alone from the actual network raises
+Ricken's all-hour mean by 0.299 and 0.248 m/s. Under the 2005
+pattern the Ricken shifts are +0.306 and +0.261 m/s. The multiplier
+reduces these to +0.023 and −0.031. No adjusted site shifts by more
+than 0.052 m/s. Agreement with the denser model can still increase
+error against observations.
+
+**Observed changes.** At 626e65f compare 2023 minus 2019 means
+on matched UTC hours at each station. Of 376,654 paired reports
+at 48 sites, 199,838 are at 23 sites with at least 90% paired
+coverage in every month. Simulate network growth by imposing
+2005 availability in 2019 only. The adjusted case applies the
+2020 multiplier to that sparse year. Each cell gives MAE of
+changes in m/s. The final rows use the original point baselines.
+
+| Network or method | All 48 | Monthly coverage subset |
+|---|---:|---:|
+| Actual each year | 0.1575 | 0.1069 |
+| Simulated expansion | 0.1736 | 0.1146 |
+| Adjusted expansion | 0.1619 | 0.1105 |
+| Fixed 19 both years | 0.1608 | 0.1106 |
+| Point MLWind | 0.1530 | 0.1090 |
+| Dated blend | 0.1551 | 0.0948 |
+| Point REA-L | 0.1688 | 0.0822 |
+| No change | 0.2149 | 0.1651 |
+
+Relative to simulated expansion, adjustment improves 28 of 48
+sites. The MAE difference is −0.0118 [−0.0277, −0.0007] m/s.
+Omitting Ricken gives −0.0048 [−0.0121, +0.0024]. The monthly
+coverage subset gives −0.0041 [−0.0117, +0.0024]. All intervals
+use 5,000 paired draws of 50 km tiles and circular seven-day blocks
+with the same calendar draws for both years. These quantify sampling
+sensitivity conditional on the two years. Ricken has only 5,778
+paired hours. Its observed change was +0.371 m/s against −0.482
+under simulated expansion, −0.144 after adjustment and −0.147
+using actual networks. The adjustment leaves the sign error intact.
+
+Retain actual reports for hourly analysis. Use the fixed network
+as a sensitivity control. Test these network effects on projected
+grid winds before applying any adjustment or interpreting trends.
+A point multiplier alone cannot establish a physically consistent
+vector adjustment or homogeneous climate series.
+
 ## Which stations account for the strong winds?
 
 At 0714140 the 13 valley sites split into five at station elevation

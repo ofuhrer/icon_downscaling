@@ -133,8 +133,13 @@ non-rooftop 10 m masts. Only one was a high-TPI site. With
 [2020 weather and 20 reporting patterns](terrain_calibration.md#twenty-reporting-networks-under-fixed-weather),
 the median range of annual point estimates at 48 sites was
 0.017 m/s. Ricken had a range of 0.280 m/s, largely due to
-Ebnat-Kappel. Check network stability in projected fields
-before interpreting historical trends.
+Ebnat-Kappel. [Fixing membership at 19 sites](terrain_calibration.md#reporting-changes-under-different-weather)
+reduced Ricken's range to 0.001 m/s but raised overall hourly
+MAE by about 0.02 m/s in both transfer years. A 2020 adjustment
+reduced mean shifts against the actual network by 76% and 70%
+under the 2005 reporting pattern. Its benefit for observed
+changes was uncertain without Ricken. Keep actual reports and
+check network stability in projected fields before trend use.
 
 The earlier [conditional correction](#conditional-speed-correction)
 reduced hourly and annual-mean speed error at withheld stations

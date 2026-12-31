@@ -2528,3 +2528,41 @@ history.npz stores annual means by reporting year, method
 year stays fixed. Use sites.csv for changes and years.csv for
 matched report counts. See [exposure](terrain_calibration.md#exposure-network-composition-and-sensor-height)
 and [reporting changes](terrain_calibration.md#twenty-reporting-networks-under-fixed-weather).
+
+### Testing network adjustments in other years
+
+For the [transfer and matched change tests](terrain_calibration.md#reporting-changes-under-different-weather)
+use the same point setup, thread limits and H as above. At
+052f5f9 stage a private git archive of hybrid_wind, analysis/wind2020,
+preprocessing and scripts/check_slurm_partition.sh on Balfrin.
+Create driver.sha256 over those files relative to that directory.
+Export REPO_ROOT pointing to this snapshot, DRIVER_SHA as the
+SHA-256 of driver.sha256, and full COORDINATOR_COMMIT and
+HICAR_COMMIT for 052f5f9 and 0294a983. Use the existing 27e992e
+model, 0ca3ede archive mask, db4cad5 station inputs and the
+6033949 and 6034530 point samples under the project scratch root.
+Confirm cluster role and check pp-long before each submission.
+Set job paths to the snapshot as for other private point jobs.
+
+Run network_transfer.sbatch with argument pilot (6036341). After
+a successful pilot, pass year and the absolute path to the pilot
+net-transfer-6036341 directory (6036343). Retrieve the sealed annual
+outputs and sources as net-transfer-6036343 under H. Check both
+SHA-256 files. Locally run each command from a fresh directory.
+
+```bash
+# 19c7735, retain as fixed-mask-19c7735
+python3 -m hybrid_wind.corridor_history_effect "$H" fixed
+# d958877, retain as network-calibration-d958877
+python3 -m hybrid_wind.network_transfer_score "$H"
+# 626e65f, retain as network-change-626e65f
+python3 -m hybrid_wind.network_change "$H"
+```
+
+The fixed replay also uses report-sensitivity-3346016/year.npz
+in the scoring step. Compare sites.csv from the fixed and
+unrestricted histories. Use scores.csv for the hourly transfer
+and stations.csv for the 2023 minus 2019 differences. In the last
+changes.csv, dated and expansion prefixes indicate which reference
+was subtracted. The 2020 multipliers are diagnostics for the point
+predictions only. No published winds or interval estimates change.

@@ -542,8 +542,14 @@ Keep the directional fit. At 66493c0 applying 20 reporting
 patterns to fixed 2020 weather gave a median annual speed
 range of 0.017 m/s at 48 sites before projection. Ricken's
 range was 0.280 m/s. Removing Ebnat-Kappel alone raised its
-mean by 0.269 m/s at 3346016. Check network shifts in projected
-fields under multiple weather years before trend analysis.
+mean by 0.269 m/s at 3346016. At 19c7735 fixing membership at 19
+sites reduced Ricken's range to 0.001 m/s. Jobs 6036341 and
+6036343 at 052f5f9 showed that using these 19 sites raised
+hourly MAE by about 0.02 m/s in 2019 and 2023. At d958877 a
+2020 multiplier reduced annual shifts from the 2005 network
+by 76% and 70%. At 626e65f the improvement in observed change
+was uncertain without Ricken. Retain actual reports and test
+network sensitivity on projected fields before trend use.
 See hybrid_wind/terrain_calibration.md.
 
 At 0714140 two Alpine sites accounted for 77–89% of the strong
