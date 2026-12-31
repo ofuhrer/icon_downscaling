@@ -261,3 +261,20 @@ def test_trial_limits_round_trip(tmp_path):
     )
     with np.load(tmp_path / "evidence.npz") as f:
         np.testing.assert_allclose(f["bounds"], [[[1.0, 0.0]], [[6.005, 4.005]]])
+
+
+def test_interpolated_packed_limits_reject_inward_rounding():
+    from hybrid_wind.corridor_national_score import compare_bounds
+
+    a = np.ones((1, 2))
+    sample = dict(
+        lower=1.002 * a,
+        upper=4.001 * a,
+        conditional=3 * a,
+        bounds=np.array([[[1.0, 0.0]], [[6.005, 4.005]]]),
+    )
+    x = np.array([[5.0, 1.0]])
+    np.testing.assert_allclose(compare_bounds(sample, x), [[[1.002, 0.0]], [[6.001, 4.001]]])
+    sample["bounds"][1, 0, 0] = 6.0
+    with pytest.raises(ValueError, match="rounded"):
+        compare_bounds(sample, x)
