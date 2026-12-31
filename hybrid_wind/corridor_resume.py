@@ -26,7 +26,16 @@ from .produce import digest
 from .retain_holdout import HICAR
 
 
-def run(root, day, *, check_serial=False):
+# Independently checked three-hour files for the two 2020 weather cases.
+COMPACT = {"2020-02-11": 6036167, "2020-07-15": 6036168}
+COMPACT_REV = "f1203514000b3c2f072aaae705bbf34ada09f73e"
+
+
+def run(root, day, *, check_serial=False, check_compact=False):
+    if check_compact and (
+        day not in COMPACT or int(os.environ.get("STOP_AFTER_GP", 0)) not in (1, 3)
+    ):
+        raise ValueError("expected a short 2020 comparison")
     if check_serial and day != "2023-01-01":
         raise ValueError("serial checkpoint reference covers only 1 January 2023")
     cycle = root / f"data/cycle-{CASES[day][0]}"
@@ -101,6 +110,16 @@ def run(root, day, *, check_serial=False):
                 baseline = restore(root / "hybrid/check-6036143/maps", when, original, block.shape)
                 if baseline is None or not np.array_equal(checked_maps(baseline), block):
                     raise ValueError(f"different serial checkpoint at {when}")
+            if check_compact:
+                original = identity(key[:-3], COMPACT_REV, compact=True)
+                baseline = restore(
+                    root / f"hybrid/check-{COMPACT[day]}/maps", when, original, block.shape
+                )
+                if baseline is None:
+                    raise ValueError("missing compact control")
+                np.testing.assert_array_equal(checked_maps(baseline), block)
+                np.testing.assert_array_equal(gp, base[h])
+                np.testing.assert_array_equal(trial, corrected[h])
             speed = field(w["speed"], h)
             bounds = envelope(lo.astype(float), hi.astype(float), center.astype(float), speed)
             codes = pack_bounds(*bounds, speed, native)
@@ -127,6 +146,8 @@ def run(root, day, *, check_serial=False):
                 errors,
                 flush=True,
             )
+        if check_compact:
+            print("matched all five compact checkpoint fields", stop, flush=True)
         if check_serial:
             print("matched all five serial checkpoint fields", stop or len(times), flush=True)
 

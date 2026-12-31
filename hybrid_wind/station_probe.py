@@ -193,7 +193,9 @@ def trial(root, mode):
             return gp
 
         stack.enter_context(patch.object(history, "Frozen", build))
-        run(root, "2023-01-01", check_serial=True)
+        day = os.environ.get("PROBE_DATE", "2023-01-01")
+        serial = day == "2023-01-01"
+        run(root, day, check_serial=serial, check_compact=not serial)
         (gp,) = models
         gp.report()
         if device is not None:

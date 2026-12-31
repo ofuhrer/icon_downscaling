@@ -26,7 +26,9 @@ export OPENBLAS_NUM_THREADS=4 OMP_NUM_THREADS=4
 export SEK_INPUT=/scratch/mch/illornsj/mlwind/2_operational_input
 export SEK_GRID=/store_new/mch/msclim/mlwind/1_deliverables/output-dataset
 export BLOSC=$s/terrain-radiation-env-v1/lib/libblosc.so
-printf '%s\n' "$COORDINATOR_COMMIT" "$HICAR_COMMIT" "$DRIVER_SHA" "$@" >sources
+export PROBE_DATE=${PROBE_DATE:-2023-01-01}
+echo "date $PROBE_DATE OMP_WAIT_POLICY=${OMP_WAIT_POLICY:-default}"
+printf '%s\n' "$COORDINATOR_COMMIT" "$HICAR_COMMIT" "$DRIVER_SHA" "$PROBE_DATE" "${OMP_WAIT_POLICY:-default}" "$@" >sources
 py=$s/seasonal_8day_alpha1_sxoff_rrtmgp_v1/venv/bin/python
 "$py" -V
 export NUMBA_CACHE_DIR=$work/cache HICARPREP_RBF_THREADS=4 NUMBA_NUM_THREADS=4
