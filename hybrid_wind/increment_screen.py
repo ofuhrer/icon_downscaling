@@ -6,6 +6,7 @@ import sys
 import numpy as np
 import pandas as pd
 
+from .bounded_replay import REFERENCE
 from .conditional_grid_score import reference
 from .daily import sealed
 from .dense_score import speed_metrics
@@ -14,10 +15,7 @@ from .replay import save
 from .stage_score import align
 
 TRACE = "bca04020fd3414b12e179236f31f074e756855e757829357762e882b8868e9fd"
-DAYS = {
-    "2020-02-11": (6034841, "9229c8e0fd162f4eefcd00b196afe1aa8cf7426f19cd801885edc07243b583b7"),
-    "2020-07-15": (6034842, "50513095a5f36330e60838937afe4683c6d012081924778be83ee1fda6ec0163"),
-}
+DAYS = {day: pair for day, pair in REFERENCE.items() if day.startswith("2020-")}
 
 
 def targets(base, gp, center, raw, lower, upper):

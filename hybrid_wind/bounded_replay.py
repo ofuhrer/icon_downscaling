@@ -15,14 +15,14 @@ from .conditional_grid import CASES, hours
 from .daily import sealed
 from .daily_product import published, indices
 from .holdout import SOURCE
-from .increment_screen import DAYS
 from .produce import FIELDS, HOUR, digest, run
 from .replay import save
 from .retain_holdout import HICAR
 from .boundary import GRID
 
 REFERENCE = {
-    **DAYS,
+    "2020-02-11": (6034841, "9229c8e0fd162f4eefcd00b196afe1aa8cf7426f19cd801885edc07243b583b7"),
+    "2020-07-15": (6034842, "50513095a5f36330e60838937afe4683c6d012081924778be83ee1fda6ec0163"),
     "2023-01-01": (6034849, "59037298f0763eae3dcddc6fdddc08957cc7137932252beb793bcbb0e99e9cf1"),
 }
 
