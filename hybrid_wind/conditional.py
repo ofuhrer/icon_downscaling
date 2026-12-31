@@ -167,7 +167,7 @@ def prepare(root, pilot):
         model=MODEL,
         plan=PLAN,
     )
-    print("hours, independent residuals, sites", len(ix), valid.sum(), n)
+    print("hours, leave-one-out residuals, sites", len(ix), valid.sum(), n)
     if not pilot:
         with np.load("pilot.npz") as test:
             for key, values in out.items():

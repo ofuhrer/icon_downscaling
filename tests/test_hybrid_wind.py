@@ -2468,3 +2468,18 @@ def test_calibration_quarter_is_by_interval_start_with_week_gap():
     assert ends[parts[0][1]][-1] == np.datetime64("2020-04-01T00")
     with pytest.raises(ValueError):
         list(blocks(ends[:-1] - np.timedelta64(1, "h")))
+
+
+def test_conditional_scores_pair_missing_records_and_threshold():
+    from hybrid_wind.conditional_score import losses
+
+    y = np.array([[8.0, 10.0], [9.0, np.nan]])
+    speed = np.array([[7.0, 9.0], [10.0, 1.0]])
+    p = np.array([[0.1, 0.9], [0.8, 1.0]])
+    result = losses(y, (speed, speed - 1, speed + 1, p))
+    assert result["hits"] == 2 and result["false"] == 0
+    assert result["n"] == 3 and result["coverage"] == 1
+    assert result["brier"] == pytest.approx(0.02)
+    assert result["frequency_mae"] == pytest.approx(0.075)
+    with pytest.raises(ValueError):
+        losses(y, (speed, speed - 1, speed + 1, p * 2))
