@@ -65,12 +65,22 @@ SCREENS = {
 }
 
 
+LINEAR = {
+    "2020-02-11": "c81192546f1f85c70742404c6308b0498c3241795cfbcb611641c3a6e4bc46f2",
+    "2020-07-15": "519c966c6b5c7b120b0b36d627017eb96f7dca40a3d98d1271d903e98d155ffb",
+    "2023-01-01": "82d35d06ff2c08db210e2594bfa77924851f87ed0f5a33b8e6a298161de787ba",
+}
+LINEAR_REV = "4d2d260ffedde4ee63abb24c4729bdc91f0eb0b9"
+
+
 def check(h, folder, trial=None):
     rows = []
+    linear = digest(folder / "2020-02-11.npz") == LINEAR["2020-02-11"]
+    screens = LINEAR if linear else SCREENS
     for day in CASES:
         d = reference(h, day)
         path = folder / (day + ".npz")
-        if not path.with_suffix(".npz.ready").is_file() or digest(path) != SCREENS[day]:
+        if not path.with_suffix(".npz.ready").is_file() or digest(path) != screens[day]:
             raise ValueError("unpublished cells")
         with np.load(path) as cells:
             if cells["table_sha"] != TREES or cells["control_sha"] != CASES[day][3]:
@@ -114,6 +124,10 @@ def check(h, folder, trial=None):
             with np.load(sealed(trial, "sample")) as f, np.load(path) as cells:
                 if f["revision"] != rev or f["update"] != "bounded_trial":
                     raise ValueError("different driver")
+                if linear and (
+                    rev != LINEAR_REV or f["weather"] != "linear" or cells["weather"] != "linear"
+                ):
+                    raise ValueError("wrong wind interpolation")
                 for k in ("control_sha", "ids", "table_sha"):
                     np.testing.assert_array_equal(f[k], cells[k])
                 for k in ("speed", "conditional", "raw", "ending_utc"):
