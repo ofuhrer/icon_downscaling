@@ -19,3 +19,19 @@ def test_frozen_draws_and_cpu_control():
     ):
         with pytest.raises(ValueError):
             planned(invalid)
+
+
+def test_sealed_extract_requires_marker_and_matching_bytes(tmp_path):
+    import numpy as np
+    from hybrid_wind.replay import save
+    from hybrid_wind.season_read import publish_extract
+    from hybrid_wind.daily import sealed
+
+    day = WAVES[0][0]
+    path = tmp_path / (day + ".npz")
+    save(path, values=np.arange(3))
+    src, sha = publish_extract(tmp_path, day)
+    assert src == path and len(sha) == 64
+    path.write_bytes(b"incomplete")
+    with pytest.raises(ValueError, match="digest"):
+        sealed(tmp_path, day)

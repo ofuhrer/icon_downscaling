@@ -43,8 +43,11 @@ def trace(pair, targets, mix, agl, hourly, scale):
 
 def run(root, archive, day):
     job, pin, expected = CASES[day]
+    reconstruct(root, archive, day, job, pin, sealed(root / "hybrid/check-6036246", day), expected)
+
+
+def reconstruct(root, archive, day, job, pin, src, expected):
     dates = period(datetime.fromisoformat(day), 24)
-    src = sealed(root / "hybrid/check-6036246", day)
     if digest(src) != expected:
         raise ValueError("unexpected site extract")
     with np.load(src) as a:

@@ -55,8 +55,8 @@ def join(prior, current):
     compare(past, future)
 
 
-def extract(root, archive, job, day):
-    rev, sha = NEW if day == "2019-01-10" else PAIR
+def extract(root, archive, job, day, *, pin=None):
+    rev, sha = pin if pin is not None else (NEW if day == "2019-01-10" else PAIR)
     folder = archive / f"job-{job}"
     rec, wind, _ = receipt(folder, day, rev, sha)
     cycle = root / f"data/cycle-{job}"
