@@ -423,7 +423,7 @@ def test_screen_distinguishes_lost_hits_and_removed_false_alarms():
     parent = np.full(obs.shape, 10.0)
     gp = np.full(obs.shape, 4.0)
     final = np.array([[9.0, 3.0, 10.0], [1.0, 9.0, 10.0]])
-    rows, changes = analyze("test", data, parent, gp, gp, parent, gp * 0 + 0.75, final)
+    rows, changes = analyze("test", data, parent, gp, gp, parent, gp * 0 + 0.75, final, np.ones(3))
     allrows = {r["stage"]: r for r in rows if r["group"] == "all"}
     assert allrows["projected"]["hits"] == 2
     assert allrows["adjusted"]["hits"] == 0

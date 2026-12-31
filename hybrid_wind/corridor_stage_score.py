@@ -42,34 +42,49 @@ def streamed(root, folder, day):
             np.testing.assert_array_equal(a[k], d[k])
         for k in ("counts", "excluded", "e", "n"):
             np.testing.assert_array_equal(a[k], d[k])
-        base = t["initial"][..., 0]
+        scale = t["scale"]
+        np.testing.assert_allclose(scale, np.ones(len(d["ids"])), atol=1e-6, rtol=0)
+        base = t["initial"][..., 0] * scale
         gp, center = a["targets"].transpose(1, 0, 2)
         target = bounded_target(base, gp, center)
         np.testing.assert_allclose(t["target"], target, atol=1e-9, rtol=0)
-        slope = response(t["initial"], t["adjusted"], target)[..., 0]
+        slope = response(t["initial"] * scale[:, None], t["adjusted"] * scale[:, None], target)[
+            ..., 0
+        ]
         np.testing.assert_allclose(
-            base + slope * (target - base), t["adjusted"][..., 0], atol=1e-10, rtol=0
+            (base + slope * (target - base)) / scale, t["adjusted"][..., 0], atol=1e-10, rtol=0
         )
-        return d, a["raw"], gp, center, base, slope, a["wind"][:, 0]
+        return d, a["raw"], gp, center, base, slope, a["wind"][:, 0], scale
 
 
-def development(root, day):
+def development(root, day, coords, scale):
     _, _, d, s, _ = read(root, root / f"corridor-{JOBS[day]}")
     src = sealed(root / "stages-6034400", "sample")
     if digest(src) != TRACE:
         raise ValueError("wrong development trace")
     with np.load(src) as t:
         wind = align(t, d)
-    initial = wind["initial"]
-    slope = response(initial, wind["adjusted"], d["gp"])[..., 0]
-    return d, d["rea"], s["speed"], s["conditional"], initial[..., 0], slope, s["trial_speed"]
+    for k in ("ids", "e", "n"):
+        np.testing.assert_array_equal(d[k], coords[k])
+    initial = wind["initial"] * scale[:, None]
+    slope = response(initial, wind["adjusted"] * scale[:, None], d["gp"])[..., 0]
+    return (
+        d,
+        d["rea"],
+        s["speed"],
+        s["conditional"],
+        initial[..., 0],
+        slope,
+        s["trial_speed"],
+        scale,
+    )
 
 
-def analyze(day, d, surface, gp, center, base, slope, final):
+def analyze(day, d, surface, gp, center, base, slope, final, scale):
     target = bounded_target(base, gp, center)
 
     def update(t):
-        return base + slope * (t - base)
+        return (base + slope * (t - base)) / scale
 
     adjusted = update(target)
     variants = dict(
@@ -77,7 +92,7 @@ def analyze(day, d, surface, gp, center, base, slope, final):
         gp=gp,
         corrected=center,
         bounded=target,
-        background=base,
+        background=base / scale,
         adjusted=adjusted,
         projected=final,
         relax=update(retain(target, base, base)),
@@ -132,8 +147,14 @@ def analyze(day, d, surface, gp, center, base, slope, final):
 
 def run(root, folder):
     scores, changes = [], []
+    current = {day: streamed(root, folder, day) for day in CASES}
+    first, second = current.values()
+    coords, scale = first[0], first[-1]
+    np.testing.assert_array_equal(scale, second[-1])
+    for k in ("ids", "e", "n"):
+        np.testing.assert_array_equal(coords[k], second[0][k])
     for day in ["2020-02-11", "2020-07-15", *CASES]:
-        data = streamed(root, folder, day) if day in CASES else development(root, day)
+        data = current[day] if day in CASES else development(root, day, coords, scale)
         rows, transitions = analyze(day, *data)
         scores.extend(rows)
         changes.extend(transitions)
