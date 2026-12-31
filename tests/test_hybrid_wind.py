@@ -2525,3 +2525,31 @@ def test_conditional_replay_cannot_change_production_or_mix_fold_tables(tmp_path
         mod.hours("all")
     with pytest.raises(ValueError, match="isolated replay"):
         predict(None, None, None, None, correction=np.zeros(1))
+
+
+def test_grid_calibration_overlap_rejects_changed_components():
+    from hybrid_wind.conditional_grid_score import overlap
+
+    static = dict(
+        ids=np.array(["A", "B"]), tpi=[1, 2], revision="c", control_sha="p", table_sha="v"
+    )
+    full = dict(static, ending_utc=np.datetime64("2020-02-11T01") + np.arange(24))
+    for k in [
+        "control_speed",
+        "control_u",
+        "control_v",
+        "trial_speed",
+        "trial_u",
+        "trial_v",
+        "conditional",
+        "lower",
+        "upper",
+        "speed",
+        "peak",
+    ]:
+        full[k] = np.arange(48).reshape(24, 2)
+    pilot = {k: (v if k in static else v[1:2]) for k, v in full.items()}
+    overlap(full, pilot)
+    for k in ["trial_u", "trial_v", "trial_speed", "upper", "lower", "control_speed", "ending_utc"]:
+        with pytest.raises(AssertionError):
+            overlap(full, {**pilot, k: pilot[k] + 1})
