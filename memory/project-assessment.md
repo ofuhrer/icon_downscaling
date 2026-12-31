@@ -606,10 +606,28 @@ passed readback. On 8,604 reports the hybrid speed MAE was 1.119
 vs 1.251 m/s for the grid blend and 1.158 for MLWind. Only the
 first difference was clear. Station adjustment removed six hits
 and 31 false alarms among valley sites. All 42 strong valley
-reports at Mattmark and Flüela Hospiz were missed. The remaining
-16 dates use jobs 6036836–67. At 5a22228 the annual estimator
+reports at Mattmark and Flüela Hospiz were missed. At 5a22228 the annual estimator
 reproduced three 2019 CSVs exactly and accounts for the two excluded
 2023 hours. The eight dates represent only four months.
+
+At a51bb9f [the 2019 CPU audit](../hybrid_wind/terrain_calibration.md#national-cpu-cost-including-readback)
+gave 9,463 allocated CPU-hours plus 1,054 for independent
+readback at one producer per host. Including the four
+simultaneous days on one host raises the mixed estimate to
+11,411 plus 1,048. The 24 pairs scale to 3.56 TB. At 727a1ca
+and 588f697 jobs 6036876–77 verified [24 July 2005](../hybrid_wind/terrain_calibration.md#a-national-day-at-minimum-historical-support)
+with only 17–18 reports, including the archive minimum. On
+96 corrected speeds the hybrid MAE was 0.672 m/s vs 0.528
+remapped and 0.915 grid blend. At the three standard masts
+these were 0.609, 0.552 and 0.776. No strong winds were observed.
+Keep this directional stress test outside the historical release.
+
+At a51bb9f the next four matched 2023 dates passed (6036836–43).
+Across [12 days](../hybrid_wind/terrain_calibration.md#which-valley-misses-extend-beyond-two-alpine-sites)
+station adjustment removed all 12 background valley hits
+and 86 false alarms. The projected limits covered 7/66 strong
+reports at Mattmark and Flüela Hospiz and 8/8 at ROE and COM.
+The remaining 12 dates use jobs 6036844–67.
 
 At fb73a88 and 3db9747 jobs 6036869–70 reproduced all four
 station network replays. With the 2005 reporting mask, 90% point

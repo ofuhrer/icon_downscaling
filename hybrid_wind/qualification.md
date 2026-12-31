@@ -14,6 +14,15 @@ node-hours and 3.57 TB** for the three 10 m fields and experimental
 limits. Budget separately for staging, validation and retries.
 See the [storage comparison with MLWind](terrain_calibration.md#hourly-storage-and-the-mlwind-comparison).
 
+The [directional pilot audit](terrain_calibration.md#national-cpu-cost-including-readback)
+uses the 24 sampled national days of 2019. The projected archive
+size is 3.56 TB. With one producer per host the rate scales to
+9,463 allocated CPU-hours for production plus 1,054 for independent
+verification. Including the four days that shared a host raises
+the mixed estimate to 11,411 plus 1,048. These alternative costs
+apply to the streamed research workflow. Keep the original staged
+estimate separate.
+
 Keep the 250 m cell as the primary forecast for verification.
 The [within-cell station estimate](terrain_calibration.md#sampling-the-wind-inside-a-250-m-cell)
 preserved the mean speed and vector and improved prominent-site

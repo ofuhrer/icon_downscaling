@@ -1,11 +1,13 @@
 # Wind corrections over complex terrain
 
-**Keep the frozen 250 m model for the full 2019 comparison.** A bounded
-correction removed most of the storm penalty of the first calibrated
-model and improved two other days. It still missed every strong valley
-wind on the January test day. No variant has a verified annual projected
-field. The station evidence below suggests separating the decision about
-the central wind estimate from the decision about its uncertainty.
+**Continue the matched 2023 verification with the frozen model.**
+The [24 national days in 2019](#verified-24-day-sample-and-2019-estimates)
+and [eight matched dates in 2023](#eight-matched-dates-across-four-months)
+show lower hourly speed MAE than the grid blend. The advantage over
+MLWind is uncertain. Both years expose large errors for strong winds
+at specific valley sites. No variant has a verified annual projected
+field. Treat station uncertainty and climatological trends separately
+from hourly speed skill.
 
 Use the [frozen protocol](qualification.md#independent-evaluation-freeze)
 and [conditional GP](qualification.md#conditional-speed-correction). The
@@ -1648,6 +1650,40 @@ The advantage over the inexpensive corrected surface model is
 sensitive to the dates at standard masts. These four days cannot
 establish annual rankings.
 
+#### National CPU cost including readback
+
+At a51bb9f [join each successful Slurm allocation](README.md#accounting-for-national-pilots)
+to the two file hashes, two extract hashes, measured byte counts
+and mass residual from its independent reader. All producers used
+eight pp-long CPUs per day. Readers used four and reconstructed the
+winds before projection. These include development diagnostics.
+No job in this comparison used a GPU.
+
+| Daily sample | Days | Producer seconds/day | Reader seconds/day | Production CPU-hours | Readback CPU-hours |
+|---|---:|---:|---:|---:|---:|
+| 2019, all | 24 | 703.0 | 129.2 | 37.49 | 3.44 |
+| 2019, one producer per host | 20 | 583.0 | 129.9 | 25.91 | 2.89 |
+| 2019, four simultaneous producers on one host | 4 | 1,303.0 | 125.8 | 11.58 | 0.56 |
+| 2023, first eight matched dates | 8 | 578.1 | 132.8 | 10.28 | 1.18 |
+
+One producer per host refers to overlapping jobs in the sample.
+Other loads are unknown. At the 20-day rate the 7,305 days would
+use **9,463 allocated CPU-hours for production and 1,054 for
+readback**. The mixed 24-day rate gives 11,411 plus 1,048.
+At the one-host four-producer rate the producer alone would use
+21,152 CPU-hours. These are separate placement scenarios. Dates
+and load vary together. The totals omit the failed reader 6036519,
+queueing, retries, static preparation and any extra archive management.
+
+The 24 wind and limit pairs used 9,961,025,635 and 1,731,199,005
+bytes respectively. Scaling the daily means gives 3.032 TB for
+the hourly surface winds and 0.527 TB for limits, **3.56 TB total**
+before staging or replication. The 24-level diagnostic state is
+transient. The first eight matched 2023 pairs used 3,894,477,230
+bytes. Maximum mass residual was below 1.44 × 10⁻¹³ kg m⁻² s⁻¹
+over both sets. This audit supports the storage budget and makes
+placement a material assumption in CPU estimates.
+
 #### Eight matched dates across four months
 
 At 1760076 add 15 January, 15 April, 17 July and 6 October to
@@ -1684,6 +1720,32 @@ cut had 90,886 valid reports. Estimated hourly speed MAE was
 Estimated MAE of four-month means was 0.691 versus 0.787 m/s, with
 a hybrid mean bias of −0.302 m/s. These estimates cover only those
 four months. Annual inference requires the full 24-day sample.
+
+#### Which valley misses extend beyond two Alpine sites?
+
+The next four 2023 dates (5 February, 16 May, 10 August and
+30 November) passed checks in jobs 6036836–43 at the same
+producer and reader pins. At a51bb9f score `replica_batch3`
+and use `wind_timescales` group 3 with sample SHA-256
+`6bc5c3eaa2b59d7b48ab7d2c6bc055dd3677597b4912483d9ed13af0e1332646`.
+On these four dates alone, speed MAE was 1.254 m/s on 4,324 reports,
+versus 1.410 for the grid blend and 1.299 for MLWind. Mean vector
+error was 1.927 versus 2.277 for the grid blend. Against the corrected
+surface vector, the projected field improved by 0.098 m/s at all
+19 sites combined but lost 0.019 at the 12 standard masts.
+
+Pool **event counts only** with the first eight dates. All 74
+strong valley reports were missed after station adjustment and
+remained missed after projection. The grid blend and MLWind
+also missed all 74. Of these reports 50 came from Mattmark, 16
+from Flüela Hospiz, six from ROE and two from COM. The original
+remapped wind detected 12 with 86 false alarms in the valley
+group. Six of its hits came from ROE and COM. The final intervals
+covered all eight strong reports at ROE and COM but only 7/66 at
+the other two sites. Investigate separately where the background
+already misses the event and where a correction removes a hit.
+These 12 days leave four months unsampled and another four with
+only one day.
 
 ### Vector skill at standard masts
 
@@ -2868,6 +2930,43 @@ only 26 of 44 strong observations, with all 18 misses above
 the upper limit. Keep the actual network. Test adjustments
 upstream of projection against same-weather dense controls
 before applying them to historical winds.
+
+### A national day at minimum historical support
+
+The [calendar check](README.md#day-with-the-fewest-reporting-stations)
+found one hour ending at 04 UTC on 24 July 2005 with only 17
+reports in the 121-site conditioning network. The other 23 hours
+had 18. Keep the frozen directional model, actual dated reports
+and identical exclusions. This stress test selected on availability
+is separate from the random samples. At 727a1ca job 6036876 used
+535 s on eight pp-long CPUs. Reader 588f697 job 6036877 used 164 s
+on four, or 1.37 allocated CPU-hours combined. HICAR pin 0294a983.
+The daily pair used 488,262,421 bytes. Peak mass residual was
+7.03 × 10⁻¹⁴ kg m⁻² s⁻¹ or less. The independent reader verified
+the two packed bounds across the grid, checked speed and vectors
+and reproduced the station targets within 4.77 × 10⁻⁷ m/s.
+
+At b5f05bf, scored at a51bb9f, all 96 corrected observations from
+the four available SwissMetNet sites matched the dated installation
+and grid cell. Entries are speed MAE in m/s, signed projected bias
+and counts within the nominal 90% limits.
+
+| Site | Height | REA-L | Grid blend | Remapped | After station update | Projected | Bias | Within |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| BRL | 10 m | 0.668 | 0.899 | 0.606 | 0.796 | 0.788 | +0.278 | 21/24 |
+| BUF | 15 m | 0.661 | 1.332 | 0.454 | 0.909 | 0.862 | +0.829 | 21/24 |
+| GRE | 10 m | 0.579 | 0.669 | 0.478 | 0.470 | 0.468 | −0.010 | 24/24 |
+| SCM | 10 m | 0.591 | 0.760 | 0.572 | 0.572 | 0.571 | −0.076 | 23/24 |
+| All | mixed | 0.625 | 0.915 | 0.528 | 0.687 | 0.672 | +0.255 | 89/96 |
+| Standard | 10 m | 0.613 | 0.776 | 0.552 | 0.613 | 0.609 | +0.064 | 68/72 |
+
+The adjustment increased MAE particularly at BUF. Even at standard
+masts, the remapped background had the smallest MAE. At the minimum
+hour the hybrid overpredicted all four reports by an average of
+0.650 m/s. The largest measured speed over the day was 5.1 m/s.
+This verifies execution with sparse inputs. The small calm sample
+cannot establish an early-archive skill ranking or strong-wind
+performance. Only scalar observations were available for this test.
 
 ### Speed uncertainty when station reports are missing
 

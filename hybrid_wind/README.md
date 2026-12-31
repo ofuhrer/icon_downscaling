@@ -25,15 +25,24 @@ winds and uncertainty at exposed sites remain unresolved.
   means was 0.682 m/s vs 0.674 for MLWind. Only one of 80 strong valley
   reports was detected. A [20-year holdout panel](qualification.md#historical-verification-coverage-and-changes-of-installation)
   is available for independent station checks. Its coverage changes
-  markedly over time.
+  markedly over time. On the [sparsest day](terrain_calibration.md#a-national-day-at-minimum-historical-support)
+  the directional pilot passed national readback. Four stations
+  provided 96 speed observations and no strong winds.
+- **Sparse inputs.** [Replaying the 2005 reporting pattern](terrain_calibration.md#speed-uncertainty-when-station-reports-are-missing)
+  reduced overall point coverage by less than half a percentage
+  point in both transfer years. Local changes were larger. Even
+  with actual reports only 36% and 25% of strong valley observations
+  fell inside the provisional point limits.
 - **Throughput.** [Concurrent processing](terrain_calibration.md#where-more-overlap-could-help)
   reduced a matched CPU run from 1,127 to 642 s. A separate
   [four-GPU test](terrain_calibration.md#four-simultaneous-directional-replays)
   implies roughly 364 elapsed node-hours for 20 years if its
-  short rate holds. The [staged CPU estimate](terrain_calibration.md#cost-after-twelve-additional-days)
-  remains about 9,400 shared CPU-hours, with 3.57 TB for hourly
-  surface winds and provisional limits. Both exclude exceptional
-  retries and separate validation.
+  short rate holds. The [national CPU audit](terrain_calibration.md#national-cpu-cost-including-readback)
+  implies about 9,463 allocated CPU-hours plus 1,054 for independent
+  readback with one producer per host. The 24-day mix of placements
+  implies 11,411 plus 1,048. The same 24 pairs scale to 3.56 TB for
+  archived surface winds and provisional limits. Allow separately
+  for staging and retries.
 
 Use the [calendar pilot procedure](#consecutive-verification-pilots)
 for historical windows. Keep research variants separate from
@@ -2881,6 +2890,56 @@ python3 -m hybrid_wind.monthly_sensitivity "$H" "$SAMPLE" "$SAMPLE_SHA"
 The two missing hours at the end of 2023 reduce December completeness
 and receive zero weight in errors. The qualifying 31 stations can differ
 between years. Use `matched_changes` to evaluate changes at common sites.
+
+### Day with the fewest reporting stations
+
+Use `window_plan.minimum_request(H)` from 727a1ca with HICAR 0294a983.
+It checks the complete daily calendar and returns the 48 excluded
+station IDs and the date, monthly package digest and 24 hourly counts.
+Use the [seasonal CPU procedure](#eight-seasonal-cpu-pilots) for
+24 July 2005 only. Stage the checked July station package by digest.
+Pass the returned arguments to `stream_day.sh` with `direction-pilot`.
+The 48 IDs specify extraction locations even when no instrument reported.
+Keep this day separate from both annual draws and the historical
+release. The producer digest is
+`b1fa33dcbb9f8563b385cea25d04fd5a24c7b23ff962269edbf7cfbb2bcdd3cf`.
+
+Use reader 588f697 with driver digest
+`2c78fd72f0f19d863ea2d1c6e4f49ebfe1a76bf2047d9007009f6e0ce59b1331`
+and the same counts and monthly digest in `season_read.sbatch`.
+Check the sources and both sealed extracts, then store them under
+`$H/low-results` as for the [matched sample](#matched-2023-replication).
+Use the [dated panel](#dated-verification-and-input-audits) to
+verify each reported location in the correct 250 m cell. At b5f05bf
+or later run in a fresh directory with one BLAS thread.
+
+```bash
+python3 -m hybrid_wind.sparse_day "$H" "$H/low-results"
+```
+
+### Accounting for national pilots
+
+At a51bb9f, keep each reader's `season-JOB/sources` next to the
+verified station and trace extracts. For one sample at a time
+obtain the producer and reader IDs from those files and folder
+names. Save UTC allocation records as `jobs.txt` under LOGS.
+
+```bash
+TZ=UTC sacct -X -j "$IDS" -Pn -o JobID,State,Partition,ExitCode,ElapsedRaw,AllocCPUS,NodeList,AllocTRES,Start,End
+```
+
+Copy only the corresponding reader logs into LOGS, preserving the
+`net-driver-REV` subdirectories from project scratch. Run locally
+in an empty directory with the pinned sources on PYTHONPATH.
+
+```bash
+python3 -m hybrid_wind.season_cost "$H" "$LOGS" 2019
+```
+
+Use `eight` for the first eight matched 2023 dates, `2023` for
+all 24, or `minimum` for the stress test. The [cost comparison](terrain_calibration.md#national-cpu-cost-including-readback)
+uses elapsed seconds times allocated CPUs. Overlap counts include
+only producers in that sample on the same node.
 
 ### Vector controls at standard masts
 
