@@ -179,3 +179,19 @@ def test_paired_points_keep_equal_site_weights():
     point[0, 0] = np.nan
     with pytest.raises(ValueError):
         paired_points(d, trial, dict(point=point))
+
+
+def test_patch_offsets_and_component_cancellation():
+    from hybrid_wind.corridor_patch import patches, jumps, smooth, LEVELS
+
+    row, col, ix = patches(np.arange(40, 44), np.arange(47, 43, -1))
+    assert len(ix) == 4
+    np.testing.assert_array_equal(jumps(row // 4 + col // 4), np.tile([1, 0, 0, 0], (4, 1)))
+    np.testing.assert_array_equal(jumps(row + col), np.ones((4, 4)))
+    fields = {"WSPEED_p1h_10M_AV": np.array([[4.0, 2.0], [1.0, 3.0]])}
+    for level in LEVELS:
+        fields["U_" + level] = np.array([[-4.0, 4.0], [-4.0, 4.0]])
+        fields["V_" + level] = np.zeros((2, 2))
+        fields["WSPEED_" + level] = np.full((2, 2), 4.0)
+    s = smooth(fields, np.array([[0.5], [0.5]]))
+    assert s["WSPEED_10M_AV"][0] == 0 and s["WSPEED_p1h_10M_AV"][0] == 2.5
