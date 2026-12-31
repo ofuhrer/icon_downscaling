@@ -67,9 +67,7 @@ def predictors(x, variant):
     return x[..., :end]
 
 
-def fit(x, y, train):
-    from sklearn.ensemble import HistGradientBoostingRegressor
-
+def sample_residuals(x, y, train):
     if x.shape[:2] != y.shape or train.shape != (len(y),) or train.dtype != bool:
         raise ValueError("misaligned training sample")
     valid = np.isfinite(x[..., 0]) & train[:, None]
@@ -85,6 +83,13 @@ def fit(x, y, train):
         raise ValueError("invalid predictors")
     residual = y[i, j].astype(float) - z[:, 0]
     print("eligible and sampled", len(ids), len(z), flush=True)
+    return z, residual
+
+
+def fit(x, y, train):
+    from sklearn.ensemble import HistGradientBoostingRegressor
+
+    z, residual = sample_residuals(x, y, train)
     return {
         k: HistGradientBoostingRegressor(
             max_leaf_nodes=7,
