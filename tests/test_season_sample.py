@@ -325,3 +325,21 @@ def test_linear_cancellation_uses_only_adjacent_hours_and_preserves_constant_win
         linear(t[::-1], wind)
     with pytest.raises(ValueError):
         linear(t[1:5], wind[1:5])
+
+
+def test_reflecting_the_endpoint_preserves_the_hourly_direction():
+    import numpy as np
+    import pandas as pd
+    from hybrid_wind.turning_proxy import symmetric, predict
+
+    a = np.array([0.0, 3.0, 3.0, 3.0])
+    zero = a * 0
+    b = np.array([0.0, 3.0, 3.0, 9.0])
+    c = np.array([0.0, 0.0, 4.0, 0.0])
+    r = symmetric(a, zero, b, c)
+    np.testing.assert_allclose(r, [0.0, 1.0, 0.6, 0.5])
+    np.testing.assert_allclose(symmetric(zero, -a, c, -b), r)
+    table = pd.DataFrame(dict(speed=[1.0, 2.0], ratio=[0.7, 0.9]))
+    np.testing.assert_allclose(predict(table, np.array([0.0, 1.5, 8.0])), [0.0, 0.8, 0.9])
+    with pytest.raises(ValueError):
+        symmetric(a, zero, b, c + np.nan)
