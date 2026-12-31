@@ -28,3 +28,31 @@ def test_all_hours_agree_with_direct_errors_and_reject_bad_calendar():
     predicted[1, 1] = np.nan
     with pytest.raises(ValueError):
         reconstruct(obs, x, predicted, ix, np.ones(len(obs)))
+
+
+def test_population_effects_match_paired_error_differences():
+    import pandas as pd
+    from hybrid_wind.annual_population import population_change
+
+    rows = []
+    for year in (2019, 2023):
+        for panel, offset in zip(("own", "intersection", "fixed_sites", "paired"), (10, 6, 5, 3)):
+            for method, speed in [
+                ("grid_blend", 4),
+                ("mlwind", 2),
+                ("projected", offset if year == 2023 else 1),
+            ]:
+                rows.append(
+                    dict(year=year, panel=panel, site="A", method=method, hourly=speed, bias=-speed)
+                )
+    frame = pd.DataFrame(rows)
+    for r in population_change(frame).itertuples():
+        assert (r.total, r.annual_selection, r.joint_selection, r.missing_hours, r.matched) == (
+            9,
+            4,
+            1,
+            2,
+            2,
+        )
+    with pytest.raises(ValueError):
+        population_change(frame.iloc[:-1])

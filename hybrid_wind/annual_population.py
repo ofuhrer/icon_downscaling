@@ -58,12 +58,45 @@ def scores(point, sample, mask, ix, weight, proxy):
     return out
 
 
+def population_change(frame):
+    """Attribute the 2023 minus 2019 difference in MAE gaps, in a fixed order."""
+    order = ["own", "intersection", "fixed_sites", "paired"]
+    rows = []
+    for metric in ("hourly", "bias"):
+        table = frame.pivot(index=["year", "panel", "site"], columns="method", values=metric)
+        if table.isna().any().any():
+            raise ValueError("incomplete station scores")
+        for control in ("mlwind", "grid_blend"):
+            loss = table.projected.abs() - table[control].abs()
+            scores = loss.groupby(["year", "panel"]).mean().unstack()[order]
+            diff = scores.loc[2023] - scores.loc[2019]
+            pieces = diff.iloc[:-1].to_numpy() - diff.iloc[1:].to_numpy()
+            row = dict(
+                metric=metric,
+                control=control,
+                total=diff.own,
+                annual_selection=pieces[0],
+                joint_selection=pieces[1],
+                missing_hours=pieces[2],
+                matched=diff.paired,
+            )
+            np.testing.assert_allclose(row["total"], pieces.sum() + diff.paired, rtol=0, atol=1e-12)
+            rows.append(row)
+    return pd.DataFrame(rows)
+
+
 def run(h):
     points = [
         read(h / f"corridor-transfer-8893511/predictions-{year}.npz", PREDICTIONS[year])
         for year in (2019, 2023)
     ]
     valid, shared, ix, sizes = align(*points)
+    annual = [align_points(p, year) for p, year in zip(points, (2019, 2023), strict=True)]
+    intersection = np.logical_and.reduce(
+        [annual_sets(p["ending"], np.isfinite(p["obs"]))[1] for p in annual]
+    )
+    if (shared & ~intersection).any() or not shared.any():
+        raise ValueError("inconsistent shared sites")
     grid = h.parent / "sek2020/grid.npz"
     if digest(grid) != GRID:
         raise ValueError("changed station coordinates")
@@ -75,11 +108,12 @@ def run(h):
         e, n = f["sx"][j], f["sy"][j]
     rows = []
     stations = []
-    for original, year, days in zip(points, (2019, 2023), (MONTHLY, REPLICATION), strict=True):
+    for original, point, year, days in zip(
+        points, annual, (2019, 2023), (MONTHLY, REPLICATION), strict=True
+    ):
         folder, sha = SAMPLES[year]
         sample = read(h / folder / "sample.npz", sha)
         _, old = compare(original, sample, days)
-        point = align_points(original, year)
         usable = np.isfinite(point["obs"])
         own = annual_sets(point["ending"], usable)[1]
         if (shared & ~own).any() or (valid & ~usable).any():
@@ -92,6 +126,7 @@ def run(h):
         for proxy in ("blend", "directional", "mlwind"):
             for panel, mask, keep in (
                 ("own", usable, own),
+                ("intersection", usable, intersection),
                 ("fixed_sites", usable, shared),
                 ("paired", valid, shared),
             ):
@@ -140,7 +175,9 @@ def run(h):
                                 **stats,
                             )
                         )
-    pd.concat(stations).to_csv("sites.csv", mode="x", index=False)
+    site_data = pd.concat(stations)
+    site_data.to_csv("sites.csv", mode="x", index=False)
+    population_change(site_data).to_csv("composition.csv", mode="x", index=False)
     table = pd.DataFrame(rows)
     table.to_csv("contrasts.csv", mode="x", index=False)
     print(table[table.proxy == "blend"].round(4).to_string(index=False))
