@@ -2709,6 +2709,165 @@ hits in February. The alternative columns only describe the
 station update. A changed pressure solution would also respond
 to increments in neighbouring cells.
 
+### How many strong winds can local reweighting recover?
+
+For each of the 13 sites with 2 km TPI below −50 m, count hours
+with measured speed strictly above 8 m/s. These are station-hours,
+often repeated within a storm. Keep the January window separate
+because it overlaps the seasonal sample.
+
+At 016a5d5 replay the national cell update from the 25 endpoints.
+The archived pre-projection speeds agree within 1e−9 m/s. At fixed
+target the component increment is linear in adjustment strength.
+At fixed strength the components are affine in target speed.
+The mean of the two endpoint norms is convex in either variable
+separately. Check the corners for an optimistic bound before
+pressure adjustment. Allow strength from zero through the archived
+75% with the same vertical decay. Then also allow the target to
+range between the smallest and largest of the dated GP, directional
+cell prediction and parent REA-L. A separate scalar bound takes
+the largest of those three speeds and the remapped background.
+
+| Sample | Observed | Background | Adjusted | Projected | Best strength | Also vary target | Scalar bound |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 24 days in 2019 | 80 | 25 | 2 | 1 | 25 | 32 | 32 |
+| 24 days in 2023 | 120 | 21 | 0 | 0 | 21 | 25 | 27 |
+| 1–10 January 2019 | 215 | 163 | 22 | 14 | 163 | 173 | 174 |
+
+The adjustment suppresses real wind in January. Across the monthly
+samples even the best local scalar blend could recover only 59/200.
+The bounds do not constrain a new pressure solve or new predictors.
+Among the remaining 141 reports, interpolating surface components
+to the grid cell recovered none. Instantaneous level 80 crossed
+the threshold twice and level 71 did so 47 times. Taking either
+level recovered 47 with 1,247 false alarms in 13,657 eligible hours.
+Mattmark and Flüela accounted for 93 of the 94 still missed. In
+January either level recovered 34 of 41 with 693 false alarms.
+
+A separate station-coordinate check at 1c0b054 uses four surface
+speeds (dated GP, directional point model, REA-L and point MLWind)
+and level 71. Use all eligible hours in each year, excluding leap day
+in 2020 and the last two hours in 2020 and 2023. No projected
+national annual winds enter this check.
+
+| Year | Strong valley reports | All four ≤8 | Also level 71 ≤8 | Of those, at the two sites |
+|---|---:|---:|---:|---:|
+| 2019 | 2,410 | 1,176 | 491 | 469 |
+| 2020 | 1,774 | 1,196 | 765 | 753 |
+| 2023 | 1,907 | 1,205 | 713 | 694 |
+
+The two sites account for 1,916/1,969 (97.3%) of this subset.
+In 2020 HICAR crossed 8 m/s on 119 of all 1,774 strong reports
+but on none of these 765. Rechecking the original HICAR, station
+and predictor arrays gave a maximum of 5.01 m/s there.
+This selection is retrospective and does not diagnose sensor error.
+
+### Can vertical wind information improve the station correction?
+
+Keep the same 400,000 draws, 48 holdouts and blocked splits as
+the directional point control. At 10d2ef3 add vector difference
+length, relative speed difference and normalized dot and cross
+products of hourly surface and instantaneous level 71 winds.
+All-site hourly MAE changed from 1.0536 to 1.0540 m/s in 2020,
+1.1235 to 1.1244 in 2019 and 1.0864 to 1.0853 in 2023. All paired
+50 km / seven-day intervals for hourly and annual-mean MAE
+differences included zero.
+
+At 20322f3 retain some positive excess of raw surface speed over
+the original point prediction. Ramp from zero to full weight over
+4–8 m/s and TPI 0 to −50 m. Test agreement in direction and speed
+between the two levels. At f7ad91c replace agreement with a ramp
+over 25–75% predicted exceedance probability. Compare the general
+classifier with classifiers trained where raw speed exceeded 4 m/s.
+Each cell gives equal-site valley hourly MAE in m/s and pooled
+hits / false alarms. Years 2019 and 2023 were previously examined.
+
+| Point variant | 2020 | 2019 | 2023 |
+|---|---:|---:|---:|
+| Original | 1.0521 · 52/248 | 1.1195 · 90/341 | 1.0349 · 46/257 |
+| Four additional predictors | 1.0586 · 57/226 | 1.1304 · 90/294 | 1.0407 · 51/239 |
+| Aligned winds | 1.0754 · 217/710 | 1.1600 · 354/1282 | 1.0775 · 217/1018 |
+| No alignment requirement | 1.1685 · 578/2488 | 1.3134 · 1234/4059 | 1.2185 · 702/3574 |
+| General classifier | 1.0617 · 161/494 | 1.1384 · 198/867 | 1.0508 · 90/683 |
+| Fast subset | 1.0621 · 154/519 | 1.1401 · 233/921 | 1.0528 · 110/711 |
+| Fast subset with both levels | 1.0604 · 157/499 | 1.1384 · 244/896 | 1.0516 · 120/697 |
+
+The aligned rule gained 104 hits with 11 extra false alarms at
+Mattmark in 2019. At the 11 sites outside the pair it gained 97
+with 839 extra false alarms. In 2023 the corresponding gains were
+95/5 and 58/689. Retain the original model and all evaluation sites.
+
+### Do the two partner masts see a persistent wind axis?
+
+Compare hourly archive directions directly against model bearings.
+Keep these results separate from vector averages of six ten-minute
+pairs at the SwissMetNet holdouts. The installations listed for all
+three years are Mattmark dam (10 m, 2,200 m elevation) and Flüela
+Hospiz (6.5 m, 2,390 m). An hourly report does not resolve the flow
+across a 250 m cell. We do not adjust mast height or use either site's
+reports as predictors.
+
+On 8–9 January 2019 the ten-minute query returned 277 records at
+Mattmark and none at Flüela. Mattmark's available-sample hourly
+means agreed with the reference within 0.051 m/s. The hourly query
+returned all 144 records including the control Buffalora. These
+records repeated exactly in the annual retrieval. For all three years
+the archive speeds matched the original eligible targets at all three
+sites within 2e−6 m/s. Twelve strong reports had no direction. Keep
+them in speed scores. This checks data handling, not instrument accuracy.
+
+At fb4919c double the meteorological angles, take the circular mean
+then halve to estimate a two-way axis. For an exploratory transfer
+test freeze the axis from strong reports after the first ten days of
+2019. Count directions within 22.5° of either end of that axis.
+The last column uses REA-L at the station on the same hours.
+
+| Site | Year | Strong with direction | Year's own axis | Observed along fixed axis | REA-L along fixed axis |
+|---|---:|---:|---:|---:|---:|
+| Mattmark | 2019 | 1,417 | 162.7° | 1,368 | 782 |
+| Mattmark | 2020 | 1,178 | 161.5° | 1,081 | 519 |
+| Mattmark | 2023 | 1,376 | 162.4° | 1,330 | 598 |
+| Flüela | 2019 | 441 | 128.6° | 346 | 272 |
+| Flüela | 2020 | 396 | 139.8° | 288 | 276 |
+| Flüela | 2023 | 213 | 151.7° | 116 | 135 |
+
+At Mattmark, 3,779/3,971 strong directions follow 162.8°/342.8°
+versus 1,899/3,971 for REA-L. The axis also captures most moderate
+winds. Alignment alone cannot predict strong flow. At Flüela, the
+2019 axis (127.4°/307.4°) transfers less well. The 2019 counts include
+the fitting period.
+
+At c6a35ae compare observed speeds ≥2.5 m/s with REA-L ≥1 m/s.
+Within each month match by 30° REA-L sector, REA-L speed class
+(edges 1, 2.5, 5 and 8 m/s) and observed class (≤8 or >8).
+Weight each shared cell by the smaller count in the two years.
+This controls some sampling differences and does not pair exact storms.
+For 2019 versus 2023, Mattmark shifted +0.85° (weight 2,917 across
+11 months). Flüela shifted +14.87° (weight 2,232). All 12 monthly
+contrasts at Flüela were positive, from +11.0° to +21.0°. The
+2019 to 2020 shifts were +0.77° and +4.65° respectively. Station
+codes were unchanged. Review instrument orientation and exposure
+history before interpreting trends. Neither a hardware change nor
+a climatic shift is established by this comparison.
+
+For measured speed >8 m/s on the two national monthly samples,
+compare average absolute bearing errors and mean speeds on hours
+with directions for every method.
+
+| Site and year | Hours | REA-L → projected error | Observed | Background → adjusted → projected speed (m/s) |
+|---|---:|---:|---:|---:|
+| Mattmark 2019 | 40 | 43.6° → 34.3° | 11.96 | 6.84 → 4.34 → 4.11 |
+| Mattmark 2023 | 81 | 41.2° → 32.0° | 10.18 | 6.24 → 4.22 → 4.06 |
+| Flüela 2019 | 12 | 75.0° → 94.6° | 9.44 | 2.70 → 2.42 → 2.31 |
+| Flüela 2023 | 30 | 41.7° → 44.9° | 9.07 | 2.29 → 2.16 → 1.91 |
+
+At Mattmark, better direction coexists with a large speed deficit
+already present before the station adjustment. At Flüela, even the
+direction result depends on the sample. In the separate January
+window the projected error was 12.8° against 18.6° for REA-L on
+22 strong hours. Retain both sites and report them separately.
+Do not tune a correction to these holdouts.
+
 ### Are the strong valley winds a few hours early or late?
 
 At da34dc6 use [the same annual point series](#station-predictions-over-whole-years)

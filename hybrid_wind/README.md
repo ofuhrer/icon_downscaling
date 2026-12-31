@@ -42,6 +42,13 @@ winds and uncertainty at exposed sites remain unresolved.
   An optional [direction warning](terrain_calibration.md#direction-errors-and-weak-horizontal-vectors)
   passed national readback on 8 January. It missed most errors
   above 90° at measured speeds ≥2.5 m/s.
+- **Strong winds.** At 141 of the 200 strong valley reports
+  [all four local speeds](terrain_calibration.md#how-many-strong-winds-can-local-reweighting-recover)
+  were at or below 8 m/s. The [partner directions](terrain_calibration.md#do-the-two-partner-masts-see-a-persistent-wind-axis)
+  show a persistent axis at Mattmark and a roughly 15° shift
+  at Flüela from 2019 to 2023 after matching weather classes.
+  Retain both sites. Check exposure history before interpreting
+  interannual direction changes.
 - **Terrain.** The [terrain screen](#terrain-representation-and-uncertainty)
   flags 15.5% of Swiss grid centres. The eight flagged stations had
   roughly twice the hourly speed error of the remaining 40, but
@@ -1679,6 +1686,54 @@ at f926b5e and
 at ddcf953. The latter checks every mast against the raster
 and produces terrain_support.png. The raster and figure require
 rasterio. The figure also requires matplotlib.
+
+### Strong valley winds and partner directions
+
+Use HICAR 0294a983, absolute H pointing to the private hybrid
+archive and fresh working directories with the indicated source
+on PYTHONPATH. For the [local bounds](terrain_calibration.md#how-many-strong-winds-can-local-reweighting-recover)
+use the pilot, development and transfer loop under
+[preferred axis](#typical-rea-l-wind-strength-and-preferred-axis)
+with corridor_shear at 10d2ef3 and valley_probability at f7ad91c.
+Run `python3 -m hybrid_wind.valley_flow "$H" YEAR` at 20322f3 for
+2020 then 2019 and 2023. Run valley_ceiling at 016a5d5 with the
+same two arguments, replacing YEAR with ten, 2019 and 2023.
+
+At bd33a7d stage valley_levels.sbatch like season_read.sbatch on
+pp-long. The driver manifest SHA-256 is
+`6718193da9381799c18d7ec85b3d26a780c8207156dea13d2d95d1343e00e68b`.
+Pass the reader ID 6037127 for the pilot (6037149) then the 57
+distinct reader IDs from the three samples (6037150). Local
+levels-6037150/sources records the exact list. The concatenated
+daily SHA files in date order hash to
+`d39bc39d77ba692d6c1c1e25071fc32a44bf7469a9ac4a1fb259bbaefa6ee911`.
+At 1c0b054 run
+
+```sh
+python3 -m hybrid_wind.valley_signal "$H" "$H/levels-6037150"
+python3 -m hybrid_wind.valley_signal "$H" annual
+```
+
+For the [partner comparison](terrain_calibration.md#do-the-two-partner-masts-see-a-persistent-wind-axis)
+use directions.sbatch on pp-short. Export REPO_ROOT, COORDINATOR_COMMIT,
+HICAR_COMMIT and SAMPLE_SITES=VSMAD,SLFFLU,BUF. Start with
+SAMPLE_END=2019-01-10T00 and SAMPLE_HOURS=48. The ten-minute pilot
+used f13ae38 (6037170). For the hourly pilot at 8256397 (6037173)
+also set SAMPLE_MODE=hourly and DRIVER_SHA to the digest of the
+staged driver.sha256. Include the full preprocessing package.
+The run used `7c9d8b1409a2fc681982256d027512d0881b007e038ccf339efd846e97b6f59b`.
+Repeat for calendar years 2019, 2020 and 2023 ending at 00 UTC
+on the following 1 January with 8,760, 8,784 and 8,760 hours.
+Keep the three private directions-JOB directories and ready markers
+under H. At c6a35ae run
+
+```sh
+python3 -m hybrid_wind.partner_direction "$H"
+python3 -m hybrid_wind.partner_stability "$H"
+```
+
+Check axes.csv and national.csv against fb4919c, then inspect
+matched.csv and monthly.csv. The fixed axes are diagnostic only.
 
 ### Timing and persistence of strong winds
 

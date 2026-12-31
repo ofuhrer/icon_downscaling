@@ -611,6 +611,24 @@ over MLWind. Keep the projected trial focused on hourly and terrain
 diagnostics. Avoid close rankings of estimated interannual changes.
 See [the matched comparison](../hybrid_wind/terrain_calibration.md#matched-annual-changes-in-2019-and-2023).
 
+At 1c0b054 [local reweighting](../hybrid_wind/terrain_calibration.md#how-many-strong-winds-can-local-reweighting-recover)
+could reach only 59/200 strong valley reports with a scalar blend
+of four surface speeds. At the 13 station coordinates in 2019,
+2020 and 2023, 1,969 strong reports had all four point speeds
+and level 71 at or below 8 m/s. Mattmark and Flüela supplied
+1,916 of these. HICAR detected none of the 765 in this subset
+in 2020. The vertical and probability alternatives increased
+valley MAE. Keep the existing model.
+
+At c6a35ae [hourly partner directions](../hybrid_wind/terrain_calibration.md#do-the-two-partner-masts-see-a-persistent-wind-axis)
+show persistent alignment at Mattmark. Strong-wind direction
+improved after projection in both national samples but speeds
+averaged only about 4.1 m/s. Matching month, parent flow and
+observed speed class across 2019 and 2023 left an axis shift
+of +0.85° there and +14.87° at Flüela. Review exposure and
+instrument history before interpreting direction trends.
+Retain both holdouts and prioritize continuous verification.
+
 At 041a755 the [first ten days of 2019](../hybrid_wind/terrain_calibration.md#ten-consecutive-days-in-january-2019)
 passed all nine joins, including the resumed 8 January run.
 Six new national days used 7.63 CPU-hours plus 0.79 for readback.
