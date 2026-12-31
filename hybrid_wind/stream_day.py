@@ -96,6 +96,16 @@ def compare(path, original, n):
         return json.loads(first.signature)
 
 
+def check_prefix(reference, hashes, hours):
+    """Averaging n time intervals requires n+1 instantaneous endpoints."""
+    if (
+        len(hashes) != hours + 1
+        or reference["hours"] < hours
+        or hashes != reference["inputs"][1 : hours + 2]
+    ):
+        raise ValueError("wrong endpoints")
+
+
 def replay(cycle, original, driver, inference, mode):
     from stream_probe import configure, overlap
 
@@ -171,8 +181,7 @@ def replay(cycle, original, driver, inference, mode):
         if (cycle / "posterior.npz.ready").exists() or final.exists():
             raise ValueError("unexpected partial publication")
         ref = compare(staging, original, n)
-        if hashes != ref["inputs"][1 : 1 + n]:
-            raise ValueError("wrong endpoints")
+        check_prefix(ref, hashes, n)
         print("deliberate interruption after two hours, all 14 variables exact")
         return
     # Bind and reconcile before the first ready marker. The daily reader checks

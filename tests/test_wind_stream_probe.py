@@ -97,3 +97,13 @@ def test_checkpoint_handoff(tmp_path):
     path.write_bytes(b"bad")
     with pytest.raises(ValueError, match="checksum"):
         HourlyTargets(tmp_path, dates, stop, (2, 3))[0]
+
+
+def test_prefix_requires_all_endpoints():
+    from hybrid_wind.stream_day import check_prefix
+
+    meta = {"inputs": ["domain", "zero", "one", "two", "three", "target"], "hours": 3}
+    check_prefix(meta, ["zero", "one", "two"], 2)
+    for bad in (["zero", "one"], ["zero", "one", "wrong"], ["one", "two", "three"]):
+        with pytest.raises(ValueError, match="wrong endpoints"):
+            check_prefix(meta, bad, 2)
