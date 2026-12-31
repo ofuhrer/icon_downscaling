@@ -207,3 +207,19 @@ def test_prominence_interpolation_and_irreducible_convex_gap():
     np.testing.assert_allclose(values["gap"], [100, -125])
     with pytest.raises(ValueError):
         four_cells(x, y, z, east - 30, north, north)
+
+
+def test_old_and_new_producer_pins_remain_separate():
+    from hybrid_wind.season_sample import EXTENSION
+    from hybrid_wind.season_read import producer, PRODUCER, ADDITIONAL
+
+    assert PRODUCER != ADDITIONAL
+    for batch in WAVES:
+        for day in batch:
+            assert producer(day) == PRODUCER
+    for batch in EXTENSION:
+        for day in batch:
+            assert producer(day) == ADDITIONAL
+    for day in ("2019-01-10", "2019-05-17"):
+        with pytest.raises(ValueError):
+            producer(day)

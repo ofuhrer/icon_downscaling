@@ -17,14 +17,14 @@ from .produce import bounded_target, digest
 from .replay import save
 from .score_directions import angle_error
 from .score_pair import spatial_difference
-from .season_read import CONTROL, PRODUCER
-from .season_sample import WAVES
+from .season_read import CONTROL, producer
+from .season_sample import WAVES, EXTENSION, MONTHLY
 from .vector_control import controls
 from .window_plan import request
 
 
 def read(h, folder, day, point):
-    pin = CASES[day][1] if day == CONTROL else PRODUCER
+    pin = CASES[day][1] if day == CONTROL else producer(day)
     d = observations(h, day)
     src = sealed(folder, day)
     names, [(start, sha, counts)] = request(h, datetime.fromisoformat(day), 1)
@@ -171,6 +171,8 @@ def run(h, folder, mode):
         "first": WAVES[0],
         "second": WAVES[1],
         "both": WAVES[0] + WAVES[1],
+        **{f"batch{i}": dates for i, dates in enumerate(EXTENSION, 1)},
+        "monthly": MONTHLY,
     }[mode]
     cases = {day: read(h, folder, day, point) for day in sorted(days)}
     meta = next(iter(cases.values()))[0]

@@ -11,12 +11,24 @@ from .corridor_stream_sites import extract
 from .daily import sealed
 from .produce import digest
 from .publish import write_text
-from .season_sample import WAVES
+from .season_sample import WAVES, MONTHLY
 
 PRODUCER = (
     "28f837200e4a802bca498477b3ae28991f1a091f",
     "3c3ffbfe3d73aebe17e7b8c6d9f6ebf4d0dbdf59ff6b305fe0636366d7274e4e",
 )
+ADDITIONAL = (
+    "019a298a14edbf6208748ea3cf7fa84316d2c587",
+    "0b188a7b5ca32f5b94af8246e103b1c9c28e6cd6b10bf3d068499d59547dbe17",
+)
+
+
+def producer(day):
+    if day not in MONTHLY:
+        raise ValueError("outside the monthly sample")
+    return PRODUCER if day in WAVES[0] + WAVES[1] else ADDITIONAL
+
+
 CONTROL = "2019-01-10"
 
 
@@ -32,8 +44,8 @@ def read(root, archive, day, job):
         prior, pin, expected = CASES[day]
         if prior != job:
             raise ValueError("wrong January pilot")
-    elif day in WAVES[0] + WAVES[1] and job > 0:
-        pin = PRODUCER
+    elif job > 0:
+        pin = producer(day)
     else:
         raise ValueError("unplanned seasonal case")
     work = Path.cwd()
