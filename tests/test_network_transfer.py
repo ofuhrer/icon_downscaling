@@ -24,3 +24,17 @@ def test_networks_restrict_existing_reports_only():
     np.testing.assert_array_equal(cases["dated"][:, 2], [3.0, 6.0])
     with pytest.raises(ValueError):
         alternatives(y, early, fixed, 1)
+
+
+def test_network_scale_for_transfer_is_one_per_site():
+    from hybrid_wind.network_transfer_score import ratios
+
+    dense = np.array([[1.0, 2.0], [0.0, 2.0]])
+    early = np.array([[2.0, 0.0], [0.0, 1.0]])
+    ratio = ratios(dense, early)
+    np.testing.assert_array_equal(ratio, [0.5, 4])
+    np.testing.assert_array_equal((ratio * early).mean(0), dense.mean(0))
+    with pytest.raises(ValueError):
+        ratios(dense, early * 0)
+    with pytest.raises(ValueError):
+        ratios(dense, early[:1])
