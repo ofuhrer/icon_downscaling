@@ -13,6 +13,7 @@ from .corridor_station_effect import NETWORK_MASK, EARLY, NETWORK, WIDTH
 from .corridor_grid import TREES
 from .corridor_trees import evaluate
 from .network_replay import inputs
+from .network_transfer import standard
 from .point_year import CALENDAR
 from .produce import digest
 from .reconcile import calendar
@@ -97,7 +98,7 @@ def summarize(values):
     )
 
 
-def run(h):
+def run(h, fixed=False):
     network = h / "network20-ba07284"
     early = h / "mast-sparse-f27be6d/early.npz"
     trees = h / "corridor-trees-304f6f7/trees.npz"
@@ -119,6 +120,12 @@ def run(h):
     np.testing.assert_array_equal(when, np.datetime64("2020-01-01T01") + rows[: len(when)])
     np.testing.assert_array_equal(first[: len(when)], calendar_rows(mask["ending"], when, 2005))
     y = y[: len(when)]
+    if fixed:
+        years = (mask["ending"] - HOUR).astype("datetime64[Y]").astype(int) + 1970
+        keep = standard(mask["active"], years)
+        if keep.sum() != 19:
+            raise ValueError("unexpected long-reporting subset")
+        y = np.where(keep, y, np.nan)
     n = y.shape[1]
     (ebk,) = np.flatnonzero(mask["context"] == "EBK")
     stats = []
@@ -147,7 +154,16 @@ def run(h):
             speed = np.full_like(v, np.nan)
             for q, (_, hold) in enumerate(blocks(when), 1):
                 speed[hold] = evaluate((t[f"q{q}_offset"], t[f"q{q}_trees"]), trial[hold])
-            if year in (2005, 2020):
+            if fixed and year == 2020:
+                np.testing.assert_array_equal(obs, y)
+                save(
+                    Path("fixed.npz"),
+                    ids=ids,
+                    members=mask["context"][keep],
+                    ending=when,
+                    speed=speed,
+                )
+            if not fixed and year in (2005, 2020):
                 src = "early" if year == 2005 else "dated"
                 np.testing.assert_allclose(v, raw[src][: len(y), 0], rtol=0, atol=1e-8)
                 np.testing.assert_array_equal(
@@ -182,4 +198,6 @@ def run(h):
 
 
 if __name__ == "__main__":
-    run(Path(sys.argv[1]))
+    if sys.argv[2:] not in ([], ["fixed"]):
+        raise ValueError("unexpected network choice")
+    run(Path(sys.argv[1]), fixed=bool(sys.argv[2:]))
