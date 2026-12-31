@@ -170,3 +170,15 @@ def test_station_to_cell_attribution_uses_change_in_residual():
     assert d["net"] == -1.5
     with pytest.raises(ValueError):
         contributions(*x.T[:-1], np.ones(2))
+
+
+def test_terrain_attribution_shares_interactions_and_cancels_constant():
+    import numpy as np
+    from hybrid_wind.terrain_swap import allocate
+
+    z = np.arange(16)
+    v = 3.0 + (z & 1) + 6.0 * ((z & 6) == 6)
+    terms = allocate(v[:, None])
+    np.testing.assert_allclose(np.stack(list(terms.values())).ravel(), [1.0, 3.0, 3.0, 0.0])
+    with pytest.raises(ValueError):
+        allocate(v[:-1])
