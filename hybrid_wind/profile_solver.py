@@ -29,10 +29,10 @@ def timer(func, times, name):
     return timed
 
 
-def run(block, n, mode="original", order="serial"):
-    from stream_probe import configure, overlap
+def run(block, n, mode="original", order="serial", source="retained"):
+    from stream_probe import configure, live_reader, overlap
 
-    if order not in ("serial", "stream"):
+    if source not in ("retained", "fresh") or order not in ("serial", "stream"):
         raise ValueError("unknown schedule")
     started = perf_counter()
     (marker,) = (block / "result").glob("*.nc.ready")
@@ -61,21 +61,25 @@ def run(block, n, mode="original", order="serial"):
         block / "donors.npy",
         block / "HHL.npy",
     ]
-    if list(map(digest, inputs)) != meta["inputs"][: n + 2] + meta["inputs"][26:]:
+    hashes = meta["inputs"][: n + 2] + meta["inputs"][26:]
+    if list(map(digest, inputs)) != hashes:
         raise ValueError("changed inputs")
     with np.load(target) as f:
         targets = f["speed_m_s"][:n]
         support = f["support"]
-    dom = DirectDomain(inputs[0])
-    np.testing.assert_array_equal(dom.support.astype("f4"), support)
     sample = Path("hourly.nc")
     if sample.exists():
         raise FileExistsError(sample)
     for name in ("context_count", "lag_fill"):
         meta[name] = meta[name][:n]
-    meta.update(hours=n, inputs=list(map(digest, inputs)))
+    meta.update(hours=n, inputs=hashes)
     times = defaultdict(list)
     with ExitStack() as stack:
+        launch = perf_counter()
+        if source == "fresh":
+            wrap, check = live_reader(stack, block, dates, paths, hashes, order)
+        dom = DirectDomain(inputs[0])
+        np.testing.assert_array_equal(dom.support.astype("f4"), support)
         configure(stack, dom, mode)
         for parent, attr in [
             (DirectDomain, "load"),
@@ -88,6 +92,8 @@ def run(block, n, mode="original", order="serial"):
             stack.enter_context(
                 patch.object(parent, attr, timer(getattr(parent, attr), times, attr))
             )
+        if source == "fresh":
+            wrap(dom)
         if order == "stream":
             overlap(stack, dom, paths, dates)
         begin = perf_counter()
@@ -102,7 +108,10 @@ def run(block, n, mode="original", order="serial"):
             targets,
             support,
         )
+        if source == "fresh":
+            check()
     end = perf_counter()
+    print(source, "domain_to_close", round(end - launch, 3), flush=True)
     print(
         mode,
         order,

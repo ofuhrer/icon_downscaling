@@ -96,3 +96,78 @@ def configure(stack, dom, mode):
 def overlap(stack, dom, paths, dates):
     pool = stack.enter_context(ThreadPoolExecutor(max_workers=1))
     stack.enter_context(patch.object(dom, "load", prefetch(dom.load, paths, dates, pool)))
+
+
+def live_reader(stack, block, dates, paths, expected, order):
+    """Replay against new strict archive reads. Never expose partial endpoints."""
+    import subprocess
+    from time import perf_counter, sleep
+
+    from hybrid_wind.produce import digest
+
+    work = Path("fresh")
+    work.mkdir()
+    begin = perf_counter()
+    log = stack.enter_context((work / "extract.log").open("x"))
+    job = stack.enter_context(
+        subprocess.Popen(
+            [
+                "uenv",
+                "run",
+                "--view=rea-l-ch1",
+                "fdb/5.21:v2",
+                "--",
+                "python",
+                "-u",
+                "-m",
+                "hybrid_wind.direct",
+                "block",
+                str((block / "weights.nc").resolve()),
+                dates[0].isoformat(timespec="hours"),
+                str(len(paths) - 1),
+            ],
+            cwd=work,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+        )
+    )
+
+    def check():
+        if job.wait() != 0:
+            raise RuntimeError("archive read failed, see fresh/extract.log")
+        for k, name in enumerate(("donors.npy", "HHL.npy")):
+            if digest(work / name) != expected[-2 + k]:
+                raise ValueError("different static inputs")
+
+    if order == "serial":
+        check()
+
+    hashes = dict(zip(paths, expected[1 : 1 + len(paths)], strict=True))
+
+    def wrap(dom):
+        read = dom.load
+
+        def checked(path, time):
+            fresh = work / path.name
+            start = perf_counter()
+            ready = fresh.with_suffix(".npz.ready")
+            while not ready.is_file():
+                if job.poll() is not None and not ready.is_file():
+                    raise RuntimeError("missing endpoint, see fresh/extract.log")
+                sleep(0.1)
+            if digest(fresh) != hashes[path]:
+                raise ValueError("changed archive endpoint")
+            print(
+                "fresh",
+                time.isoformat(),
+                "elapsed",
+                round(perf_counter() - begin, 3),
+                "wait+hash",
+                round(perf_counter() - start, 3),
+                flush=True,
+            )
+            return read(fresh, time)
+
+        stack.enter_context(patch.object(dom, "load", checked))
+
+    return wrap, check
