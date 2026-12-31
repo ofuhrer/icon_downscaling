@@ -2445,3 +2445,40 @@ as CSV tables.
 ```bash
 python3 -m hybrid_wind.corridor_stream_score "$LOCAL_HYBRID" "$EXTRACTED"
 ```
+
+### Strong-wind diagnostics for the directional pilot
+
+Use the [streaming setup](#streaming-the-directional-targets)
+above. Job 6036339 used 5f68801, HICAR 0294a983 and four pp-long
+CPUs with HICARPREP_RBF_THREADS and NUMBA_NUM_THREADS set to two.
+Keep the verified 6036246 station files, 6036230 and 6036239
+block directories and their stored products. In fresh scratch run
+
+```bash
+for day in 2019-01-10 2019-01-09; do
+  python -m hybrid_wind.corridor_stages "$s" "$p" "$day" || exit 1
+done
+```
+
+Check both full remaps per day. Transfer the two dated NPZ
+files, ready markers and checked SHA-256 sidecars to
+corridor-6036339 under H. Use the [point setup](#flow-relative-to-the-terrain)
+locally, including the earlier control and 10 km comparisons.
+Use one fresh directory per command below. The first three
+used c31ebb2. Keep the third directory as event-transfer-c31ebb2
+under H. The last command at af5528f also reads point_year-6034856
+and point_year-6034857. Repeating the first three with af5528f
+reproduced the two stage tables, annual predictions and score
+tables byte for byte.
+
+```bash
+python3 -m hybrid_wind.corridor_stage_score "$H" "$H/corridor-6036339"
+python3 -m hybrid_wind.corridor_events "$H" development
+python3 -m hybrid_wind.corridor_events "$H" transfer
+python3 -m hybrid_wind.corridor_events "$H" buffer
+```
+
+See the [stage comparisons](terrain_calibration.md#where-the-strong-winds-were-lost)
+and [annual probability results](terrain_calibration.md#estimating-strong-wind-probability-directly).
+The classifier estimates event probabilities at points. No
+production model or forecast limits change.

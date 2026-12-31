@@ -524,9 +524,19 @@ join and station extraction. At 46e1f90 the candidate had
 speed MAE 1.369 vs 1.404 m/s grid blend and 1.356 point MLWind
 at 45 sites. Vector error fell by 0.220 m/s vs the grid blend.
 The candidate missed all 76 observations above 8 m/s and its
-limits covered only 42. Diagnose strong winds before extending
-the private pilot. Retain the original budget pending matched
+limits covered only 42. Keep the original budget pending matched
 concurrency tests.
+
+At 5f68801 job 6036339 traced the 9–10 January inputs. At
+c31ebb2 the station update removed 76 and 51 background hits.
+Projection changed neither hit count. Two weaker updates raised
+pre-projection MAE on all four days. Keep the current update.
+A separate direct point classifier reduced annual station
+frequency MAE by 1.22 and 1.32 percentage points versus the
+shifted GP blend in 2019 and 2023. The gain persisted with a
+10 km exclusion at af5528f. High-site counts remained about a
+third too low. Test exposure and network calibration before
+considering a gridded event probability.
 See hybrid_wind/terrain_calibration.md.
 
 At 0714140 two Alpine sites accounted for 77–89% of the strong

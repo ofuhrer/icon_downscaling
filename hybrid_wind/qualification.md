@@ -114,7 +114,18 @@ for the grid blend and 1.356 for point MLWind. Neither difference
 was decisive. The model improved vector error against the grid
 blend but missed all 76 strong station-hours. REA-L detected 28
 with 53 false alarms. Nominal 90% limits covered 42 of 76 strong
-winds. Keep the candidate experimental.
+winds. The [station update](terrain_calibration.md#where-the-strong-winds-were-lost)
+removed all 51 hits in the remapped background. Two weaker
+updates raised overall error on all four test dates before
+projection. Keep the current experimental update.
+
+A [separate point classifier](terrain_calibration.md#estimating-strong-wind-probability-directly)
+reduced mean absolute station frequency error by 1.22 and 1.32
+percentage points against the shifted blend in 2019 and 2023.
+The gain persisted with a 10 km exclusion. The sum of probabilities
+remained about one third below observed counts at high sites.
+The model has yet to demonstrate calibrated probabilities or
+an improvement over the earlier conditional distribution.
 
 The earlier [conditional correction](#conditional-speed-correction)
 reduced hourly and annual-mean speed error at withheld stations

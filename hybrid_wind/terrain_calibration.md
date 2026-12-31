@@ -902,6 +902,123 @@ upper bound. Diagnose where the signal is lost between the
 raw input, statistical correction and final projection before
 expanding the pilot. A single day cannot establish annual skill.
 
+### Where the strong winds were lost
+
+Job 6036339 at 5f68801 (HICAR 0294a983, four pp-long CPUs,
+160 s) traced 9–10 January at 48 cells using all 25 original
+3D endpoints per day. Remapping the two lowest mass levels
+at station cells agreed with full remapping at both opening
+endpoints of each day to within 7.11 × 10⁻¹⁵ m/s. The first
+attempt (6036334 at 2665295) incorrectly assumed rotation
+preserved speed to 10⁻⁹ m/s. The smoothed sine and cosine can
+have non-unit norm. Apply the bounded update in grid coordinates
+and invert that rotation before scoring. The model is unchanged.
+
+At c31ebb2, use the same cells and rotation factors with
+6034400 for the 2020 development dates. Recover the linear
+response to the target as in [the earlier experiment](#bounding-the-statistical-correction).
+The background here comes from model levels. REA-L surface
+wind is a separate predictor. Each entry below is hits / false
+alarms above 8 m/s. The last column gives mean predicted speed
+in m/s on the observed strong hours at each of the three steps.
+
+| Date | Events | Remapped | After station update | After projection | Mean speed on events |
+|---|---:|---:|---:|---:|---|
+| 9 Jan 2019 | 109 | 97 / 234 | 21 / 41 | 21 / 31 | 11.05 → 6.14 → 6.02 |
+| 10 Jan 2019 | 76 | 51 / 110 | 0 / 17 | 0 / 11 | 9.04 → 5.50 → 5.31 |
+| 11 Feb 2020 | 286 | 241 / 398 | 198 / 146 | 185 / 124 | 16.35 → 9.52 → 9.07 |
+| 15 Jul 2020 | 3 | 0 / 0 | 0 / 0 | 0 / 0 | 6.18 → 5.37 → 5.45 |
+
+On 10 January the background missed 25 events. The station
+update removed all 35 remaining high-site hits and 16 valley
+hits. On those 76 events the GP averaged 4.26 m/s, the directional
+target 4.81 and the bounded target 4.29. All three targets
+remained below threshold. The update removed 93 false alarms.
+Projection removed seven more and added one. On 9 January the
+station update also accounted for every lost hit. During the
+February storm both stages lost hits.
+
+**Sensitivity before projection.** Move the bounded target
+halfway toward the background where the background is faster.
+Taper this change linearly from zero at 4 m/s to full strength
+at 8 m/s. In a second test replace the background in this rule
+with the smaller of remapped and REA-L surface speed. The two
+inputs share forcing. The table shows extra hits / extra false
+alarms against the usual update, then equal-site speed MAE in
+m/s for the usual update and each alternative.
+
+| Date | Remapped alone | Both inputs | MAE, usual → remapped → both |
+|---|---:|---:|---|
+| 9 Jan 2019 | 39 / 118 | 24 / 77 | 2.220 → 2.630 → 2.486 |
+| 10 Jan 2019 | 30 / 31 | 9 / 9 | 1.379 → 1.555 → 1.461 |
+| 11 Feb 2020 | 31 / 182 | 27 / 142 | 2.547 → 3.866 → 3.276 |
+| 15 Jul 2020 | 0 / 0 | 0 / 0 | 0.830 → 0.836 → 0.833 |
+
+Neither rule warrants a national projection. Requiring both
+inputs recovered seven valley hits for one extra false alarm
+on 10 January, but added 50 valley false alarms for 16 additional
+hits in February. The alternative columns only describe the
+station update. A changed pressure solution would also respond
+to increments in neighbouring cells.
+
+### Estimating strong-wind probability directly
+
+At c31ebb2 use a separate classifier for the chance that hourly
+speed exceeds 8 m/s at a point. The [directional regression](#station-predictions-over-whole-years)
+and projected wind stay fixed. Use identical 2020 calibration
+draws and masks, replacing the residual fit by binary log loss
+with no class weighting. Compare the first five predictors with
+all eleven. Development holds out one quarter and seven days
+either side, in addition to the station exclusions. Transfer
+uses one fit on 400,000 examples (10,996 events) and the same
+48 test sites in both years. These are retrospective comparisons.
+The earlier limitations on the underlying MLWind model still apply.
+
+The alternative probability estimates shift the original GP
+distribution to the dated 75% GP / 25% REA-L blend or to the
+directional speed, or use the earlier conditional location
+and scale fit. For each entry the first number is mean Brier
+score across sites and the second is mean absolute station
+frequency error in percentage points. Compute annual frequencies
+on matched reporting hours. Lower is better for both.
+
+| Probability model | 2020 blocked | 2019 | 2023 |
+|---|---:|---:|---:|
+| Shift to blend | 0.02592 / 3.39 | 0.03281 / 3.91 | 0.02949 / 3.76 |
+| Shift to directional speed | 0.02493 / 3.00 | 0.03133 / 3.49 | 0.02802 / 3.38 |
+| Conditional distribution | 0.02447 / 2.54 | 0.03126 / 3.18 | 0.02757 / 2.97 |
+| Direct, scalar predictors | 0.02453 / 2.24 | 0.03082 / 2.84 | 0.02726 / 2.58 |
+| Direct, all predictors | 0.02438 / 2.22 | 0.03011 / 2.68 | 0.02685 / 2.44 |
+
+Against the shifted blend, the full classifier reduced site
+frequency error at 40 and 42 sites in 2019 and 2023. Changes
+were −1.22 [−1.64, −0.87] and −1.32 [−1.68, −0.98] percentage
+points. Brier changes were −0.00269 [−0.00621, −0.00023] and
+−0.00264 [−0.00626, −0.00033]. Paired 95% intervals use 5,000
+draws of 50 km tiles and seven-day blocks. Both metrics improve
+against the shifted directional speed in both years. Intervals
+against the conditional and scalar models include zero.
+
+At af5528f the [10 km exclusion](#excluding-nearby-observations)
+left 98 possible conditioning and 182 additional training sites.
+Repeat training and inference with only these stations. Brier
+scores were 0.03048 and 0.02693 versus 0.03301 and 0.02959 for
+the equally restricted shifted blend. Site frequency error fell
+from 3.96 to 2.87 and 3.80 to 2.54 percentage points. All four
+paired intervals against this blend exclude zero.
+
+**Remaining bias.** With the standard network the 2019 and
+2023 sums of probabilities were 14,603 and 13,724 for 19,053
+and 17,638 observed events. At high sites the sums were only
+9,943 and 9,426 against 14,752 and 14,143. At Mattmark they
+were 305 and 326 against 1,417 and 1,386. A 50% probability
+threshold detected just 124 of 2,410 and 64 of 1,907 valley
+events with 471 and 404 false alarms. This model improves some
+point probability scores while substantially underestimating
+exposed-site frequency. Keep it experimental. Test calibration
+across exposure groups and network densities before considering
+any gridded probability product or changes to the mean wind.
+
 ## Which stations account for the strong winds?
 
 At 0714140 the 13 valley sites split into five at station elevation
