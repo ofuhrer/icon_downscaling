@@ -522,6 +522,17 @@ stream at 2a1b371 recovered two station checkpoints after
 for 8–9 January 2019. Both jobs shared a host and took 831
 and 884 s. Independent audit 6036231 checked the stored pair.
 
+At c3d3f7a and 9f18687, paired station runs 6036417, 6036424
+and 6036425 on nid001065 cut warm inference from 15.92 to
+7.14 s/h with CUDA. All five station fields and both packed
+limits on reference winds matched for nine hours across three
+dates. The three short inference runs including setup saved
+26%. Threaded CPU covariance at 6036418 gave no overall gain.
+The alternate encoder at 6036426 matched three January hours
+but its timing was confounded by device variability. Keep
+the original encoder. Test CUDA inference and the wind solver
+together before changing the archive cost estimate.
+
 At 4313d4a the new 10 January run 6036239 took 565 s on eight
 CPUs through durable publication, with 2.05 s total wait and
 read time for maps 2–24. Job 6036246 checked the 9–10 January

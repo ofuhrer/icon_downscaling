@@ -2358,6 +2358,63 @@ encoder comparison fails, retain the failing evidence and
 start with the full strips in a new directory. The default
 uses full strips and serial weather and tree evaluation.
 
+### National station inference on one GPU
+
+Use the verified snapshot procedure for the national reporting
+tests below. Archive hybrid_wind, analysis/wind2020, preprocessing
+and scripts/check_slurm_partition.sh from the chosen Git revision.
+From the extracted directory create driver.sha256 locally, before
+uploading the private snapshot to scratch. Export DRIVER_SHA as
+the SHA-256 of the manifest, REPO_ROOT as the absolute staged
+directory, COORDINATOR_COMMIT as the full Git revision and
+HICAR_COMMIT as 0294a983bcd7077d8f5ca605cce19d2755deed83.
+
+```bash
+find hybrid_wind analysis preprocessing scripts -type f -print0 |
+    xargs -0 shasum -a 256 | LC_ALL=C sort > driver.sha256
+shasum -a 256 driver.sha256
+```
+
+After the cluster and usage checks, submit each test from its
+staged directory on the R&D cluster. Set PROBE_DATE and the
+arguments to match one row below. For a CPU-only allocation use
+pp-long and omit --gres. CUDA uses one device and four host
+CPUs. All runs use private output directories and stop before
+publishing any complete day. The private tests share the
+directional checkpoint format and disallow restart inputs.
+Keep the files separate from any production or restart path.
+
+```bash
+export PROBE_DATE=2023-01-01
+unset OMP_WAIT_POLICY
+cd "$REPO_ROOT"
+bash scripts/check_slurm_partition.sh normal-shared >/dev/null &&
+sbatch -p normal-shared --gres=gpu:1 --export=ALL --chdir="$PWD" \
+  -o "$PWD/net-%j.log" -e "$PWD/net-%j.err" hybrid_wind/station_probe.sbatch 1 cuda
+```
+
+| Revision | Date | Queue | Arguments | Job |
+|---|---|---|---|---:|
+| c3d3f7a | 2023-01-01 | normal-shared | 1 cuda | 6036415 |
+| c3d3f7a | 2023-01-01 | pp-long | 1 threads | 6036416 |
+| c3d3f7a | 2023-01-01 | normal-shared | 3 cuda cpu | 6036417 |
+| c3d3f7a | 2023-01-01 | pp-long | 3 cpu threads | 6036418 |
+| a8f4a7f | 2023-01-01 | pp-long | 1 fused-threads | 6036420 |
+| a8f4a7f | 2023-01-01 | normal-shared | 1 fused-cuda | 6036422 |
+| 9f18687 | 2020-02-11 | normal-shared | 3 cpu cuda | 6036424 |
+| 9f18687 | 2020-07-15 | normal-shared | 3 cuda cpu | 6036425 |
+| 9f18687 | 2023-01-01 | normal-shared | 3 fused-cuda cuda | 6036426 |
+
+Set OMP_WAIT_POLICY=PASSIVE for 6036422 and 6036426. The January trials
+require sealed serial checkpoints from 6036143. The 2020 cases
+use 6036167 and 6036168, respectively. The three-hour comparison
+includes startup under "candidate inference seconds". For warm
+steps average the final numbers on the second and third "GP mean
+max seconds" lines per mode. The GP substeps include the outer
+boundary. Do not sum overlapping timers. Require a successful
+job and the five-field comparison for each mode before using
+the [timings](terrain_calibration.md#accelerating-the-station-posterior).
+
 ### Streaming the directional targets
 
 The CPU reference test at 2a1b371 is limited to 8 and 9 January

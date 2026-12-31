@@ -108,6 +108,15 @@ reduced warm station steps from 20.40 to 17.96 s with concurrent
 interpolation and tree evaluation, then to 14.84 s using shorter
 strips near the boundary. All five map fields matched exactly
 on 1 January 2023. These rates exclude first-hour startup.
+
+The [CUDA station trial](terrain_calibration.md#accelerating-the-station-posterior)
+cut warm inference from 15.92 to 7.14 s per hour on one
+normal-shared GPU with four host CPUs. All five station fields
+and the limits packed on reference winds matched for nine
+national hours across three dates. Inference including setup
+took 26% less time. Test joint use of the GPU by the solver
+and inference before revising daily throughput.
+
 The [live directional pilot](terrain_calibration.md#streaming-the-directional-correction-through-publication)
 restarted 8 January 2019 and reproduced both 8 and 9 January
 exactly. A new day, 10 January, took 565 s on eight CPUs

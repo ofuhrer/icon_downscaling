@@ -781,6 +781,89 @@ Peak mass residual was 6.71 × 10⁻¹⁴ kg m⁻² s⁻¹. The 141 s job
 included cold startup. It did not overlap the producers or
 measure archive retrieval or durable transfer.
 
+### Accelerating the station posterior
+
+The [station trials](README.md#national-station-inference-on-one-gpu)
+at c3d3f7a and 9f18687 kept the four-thread single-precision
+encoder on the host. The CUDA path evaluated covariance between
+grid cells and reporting sites, posterior mean increments, the
+triangular solve, variance reduction and both 40-node quadratures
+in double precision. It used CUDA 12.3 and CuPy 13.6.0 on one
+PG506-232 with four Slurm CPUs on normal-shared. Conditioning,
+interpolation, residual trees, calibration, noise, quantiles
+and checkpoint writing remained on the host. The tests include
+device transfers and synchronization.
+
+Jobs 6036415 and 6036416 passed the first January hour on GPU
+and threaded CPU. For the three-hour pairs, each mode ran in
+a fresh process within a single allocation on nid001065.
+Inputs were prepared. Warm times average the second and third
+hours of the complete station calculation through checkpoint
+publication. The three-hour inference time includes predictor
+setup, terrain angles and first-use compilation inside the
+inference routine. It excludes interpreter and CUDA setup
+before the routine and independent checks afterwards. Later
+processes could reuse cached files. Jobs 6036424 and 6036425
+started together on the same node. Job 6036426 overlapped both.
+
+| UTC date | Job | First mode | CPU warm (s/h) | CUDA warm (s/h) | CPU inference (s/3 h) | CUDA inference (s/3 h) |
+|---|---:|---|---:|---:|---:|---:|
+| 1 January 2023 | 6036417 | CUDA | 14.81 | 6.48 | 67.61 | 52.88 |
+| 11 February 2020 | 6036424 | CPU | 16.02 | 7.52 | 78.00 | 50.85 |
+| 15 July 2020 | 6036425 | CUDA | 16.93 | 7.41 | 76.49 | 60.03 |
+
+All 70,596,000 float32 station map values per method matched
+the stored controls across nine hours. These are GP and directional
+speeds, centre and two quantiles per cell. Using the archived
+projected winds also reproduced both packed limits in every hour.
+The controls were the January serial run and the February and
+July compact runs above. Equality is for stored values. It does
+not establish equality of internal double-precision calculations.
+
+Across six warm hours per method, steps averaged 15.92 s on CPU
+and 7.14 s with CUDA, a 2.23× speedup. Total inference across
+the three short runs fell from 222.10 to 163.76 s (26%).
+The GPU distribution and quadrature timers combined took
+0.16–0.19 s per warm hour including transfers. The CPU encoder
+on the CUDA path took 3.64–4.36 s, versus 5.43–6.51 s for the
+same encoder on the CPU path. This variation and the shared
+host limit what we can attribute to the device alone.
+
+On pp-long, job 6036418 ran the CPU control first, then
+distributed cross covariance over four threads. Warm covariance
+fell from 2.85 to 2.63 s but whole steps rose from 15.40 to
+16.08 s. The first arm also paid for cold tree compilation.
+Job 6036420 overlapped part of this comparison on nid001225.
+All five maps and the packed limits matched. There is no
+demonstrated overall benefit from this CPU change.
+
+At a8f4a7f the alternative host encoder gathered feature
+columns in parallel and combined the bias and activation in
+place. BLAS shapes stayed fixed. Its January first-hour checks
+passed on CPU and GPU (6036420 and 6036422). Cold steps took
+42.41 and 17.34 s respectively. The GPU job used passive OpenMP
+waiting. At 9f18687, 6036426 compared both CUDA variants with
+passive waiting on the same January hours. Running the modified
+encoder first gave 5.97 vs 7.00 s per warm hour, with encoder
+time 2.55 vs 3.46 s. Both matched all five fields and packed
+limits. The ordinary CUDA arm also spent 1.25 s on the device
+distribution in hour two vs 0.12 s in hour three. Some of the
+total difference is unrelated to the encoder. Keep the original
+encoder as the three-date reference.
+
+Slurm recorded 808 s with one GPU and 368 s on CPU-only
+nodes for the nine jobs, all with four allocated CPUs. This
+experiment used 0.224 GPU-hours and 1.31 allocated CPU-hours
+including comparisons. These are shared allocations.
+
+These private probes stop before daily assembly. They do not
+measure weather retrieval, wind projection, restart or durable
+publication. The next test is concurrent station and wind
+processing on one device, with separate resource timing,
+comparison to archived fields and a forced restart. Keep the
+current archive budget until that test and sustained processing
+with publication demonstrate a change.
+
 ### Streaming the directional correction through publication
 
 The [CPU pilot](README.md#streaming-the-directional-targets)
