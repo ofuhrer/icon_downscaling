@@ -66,3 +66,30 @@ def test_directional_errors_share_masks_include_threshold_and_skip_calm():
     np.testing.assert_equal(result["angle1"]["adjusted"], [[0.0, 0.0, np.nan, np.nan]])
     np.testing.assert_equal(result["angle2.5"]["projected"], [[np.nan, 90.0, np.nan, np.nan]])
     assert result["vector"]["projected"][0, 2] == 4
+
+
+def test_difference_estimator_enumerated_days_under_missingness():
+    import numpy as np
+    from hybrid_wind.season_sampling import estimate, draws
+
+    strata = np.array([0, 0, 1, 1, 1])
+    w = draws(strata, 1, 31)
+    np.testing.assert_equal(w[:, :2].sum(1), 2)
+    np.testing.assert_equal(w[:, 2:].sum(1), 3)
+    choices = np.array(
+        [[2 * (a == d) + 3 * (b == d) for d in range(5)] for a in range(2) for b in range(2, 5)]
+    )
+    y = np.arange(240, dtype=float).reshape(120, 2) % 11
+    y[12:72, 0] = np.nan
+    y[72:, 1] = np.nan
+    x = np.arange(240, dtype=float).reshape(120, 2) % 7
+    z = x + 0.5
+    truth = estimate(y, x, np.ones((1, 5)))
+    corrected = estimate(y, x, choices, z)
+    exact = estimate(y, x, choices, x)
+    for ref, adjusted, oracle in zip(truth, corrected, exact, strict=True):
+        np.testing.assert_allclose(adjusted.mean(0), ref[0])
+        np.testing.assert_allclose(oracle, np.broadcast_to(ref, oracle.shape))
+    assert np.isnan(estimate(y, x, choices)[0]).any()
+    with pytest.raises(ValueError):
+        draws(strata, 3)
