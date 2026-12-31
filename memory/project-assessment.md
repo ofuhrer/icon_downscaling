@@ -65,19 +65,28 @@ from 6035026 before 6035053–6035054 solved and published. The
 independent reader checked all three pairs of daily products.
 April publication retry 6035105 matched the original checksum.
 
-The historical stream completed 3 January 2005 in 6035045–6035047.
-At ccc2162 audit 6035103 verified 72 consecutive hours, two joins
-and 7,302 missing days. The third day used 21 reports. Its hybrid
-speed MAE was 0.582 vs 0.729 m/s blend and 0.649 REA-L at four
-masts. At the three 10 m masts REA-L led with 0.490 vs 0.558
-hybrid. The other mast was at 15 m.
+At 1f73ae7 the joint restart check identified missing limits
+on 2 January 2005. Job 6035146 retained them from the
+original cycle after matching 24 packed grid hashes. The 3 January
+hybrid speed MAE was 0.582 vs 0.729 m/s blend and 0.649 REA-L
+at four masts. At the three 10 m masts REA-L led with 0.490 vs
+0.558 hybrid. One mast was at 15 m.
 
-The 16 shared solves averaged 1,047 s on eight CPUs. Three fresh
-joint weather stages averaged 435 s on four CPUs. Only one
-historical finish included bounds, 71 s on four CPUs. This implies
-21,100 shared CPU-hours and zero GPU node-hours for 7,305 days,
-about 3.6 TB including speed limits, plus validation and retries.
-Test sustained throughput before a production decision.
+At 7050103 two-CPU solves 6035164 and 6035240 reproduced both
+eight-CPU files byte for byte. Job 6035243 at d6f271c completed
+the first fresh two-CPU solve between f65469e weather 6035242
+and publication 6035244. At b7b5afc joint audit 6035245 verified
+winds and limits on 1–4 January 2005 and 31 December 2024.
+All 14 variables in hour 175,320 matched the independent pilot.
+The historical stream lacks 7,300 days starting 5 January 2005.
+
+The three two-CPU solves averaged 1,527 s. Eleven joint weather
+stages averaged 468 s and three historical finishes averaged
+85 s on four CPUs. Plan around 10,700 allocated shared CPU-hours,
+zero GPU node-hours and 3.6 TB with limits, plus validation
+and retries. Only one new day ran with this configuration.
+Test a short two-CPU verification chain and sustained throughput
+before a production decision.
 
 At e777d37 a six-worker replay on one CPU node matched all 14
 February variables exactly. At a795396 job 6033706 repeated July
@@ -315,14 +324,22 @@ each 48-hour window. Mean vector error fell from 2.135 to
 1.964 m/s but direction MAE was 40.79° vs 40.67°. High-site
 90% coverage was 64.2%.
 
-At f65469e inventory 6035102 verified 76,032 wind values and
-17 joins across 22 distinct days. At 9426e48 the quarterly
-comparison preserved the previous 12 days exactly. Across the
-first four days of each quarter the hybrid scored 1.350 m/s
-speed MAE against 1.407 blend and 1.315 point MLWind on 17,453
-pairs. Vector error was 1.984 vs 2.166 m/s blend. It detected
-6/148 strong valley winds. The 343 missing verification days
-would take about 1,000 CPU-hours and 168 GB with bounds.
+At 1f73ae7 inventory 6035149 verified 96,768 values and
+23 joins across 28 distinct days of 2019. At d6f271c the
+quarterly comparison preserved all previous 16 days. Across the
+first six days per quarter the hybrid scored 1.313 m/s speed
+MAE against 1.374 gridded blend and 1.296 point MLWind on 26,119
+pairs. Vector error was 1.937 vs 2.121 m/s blend. It detected
+8/199 strong valley winds. The 337 missing verification days
+would take about 504 allocated CPU-hours and 164 GB with limits
+at the projected two-CPU rate.
+
+At 0ca3ede jobs 6035185 and 6035186 held 2020 weather fixed
+and retained reports only at sites also reporting at the matched
+2005 hour. At d57aec2 the absolute projected daily mean speed
+change exceeded 0.1 m/s on 24.1% of supported cells in the
+February storm and 3.8% on the July day. Test local reporting
+effects before interpreting trends.
 
 At 4801bff trace 6034742 showed valley hits falling from 51/78
 to 2/78 after the station adjustment, then 1/78 after projection.
@@ -361,11 +378,11 @@ calibration lowered point speed MAE by 0.047 m/s in both transfer
 years but missed over 1,400 more strong winds each year. Keep
 the additional sites out of the central estimate.
 
-Across 22 days station reconstructions of the speed limits
-covered 90.4% overall and 84.8% at high sites. At aa19cde
+Across 28 days station reconstructions of the speed limits
+covered 90.7% overall and 85.8% at high sites. At aa19cde
 empirical residual quantiles increased upper misses in both
-transfer years. At 4310ef2 changing only the lower endpoint
-left 436 of 1,227 observed strong winds above the upper bound.
+transfer years. Across the 28 days changing only the lower
+endpoint left 503 of 1,393 strong winds above the upper limit.
 At 9426e48 elevation lowered MAE at five upper valley sites
 but added false alarms overall and worsened the Mattmark bias
 in both transfer years. Retain the joint workflow with the

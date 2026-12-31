@@ -10,11 +10,11 @@ evaluation after checking actual training and observation availability.
 ## Current status
 
 The national pilot runs on shared CPUs. The tested archive unit
-is a complete UTC day. Three consecutive opening days passed
-archive verification. The [joint workflow](#joint-weather-and-uncertainty-workflow)
+is a complete UTC day. The first four days of 2005 and last day
+of 2024 passed verification of winds and limits. The [joint workflow](#joint-weather-and-uncertainty-workflow)
 computes speed and interval maps together and passed a two-hour
-interruption and restart. See the [resource estimate](terrain_calibration.md#cost-of-joint-production)
-and [independent comparison](terrain_calibration.md#independent-2019-verification).
+interruption and restart. See the [two-CPU estimate](terrain_calibration.md#cost-with-two-solver-cpus)
+and [independent comparison](terrain_calibration.md#independent-holdouts-in-2019).
 Keep the analysis experimental. Strong valley winds, high-site
 uncertainty and full-year performance remain unresolved.
 
@@ -1539,3 +1539,100 @@ for the three control days. In another directory append a verified
 2019 sample folder and optionally an earlier one to isolate added
 days. The calculation reads archived site distributions and the
 original projected speeds. It leaves every product unchanged.
+
+### Check the last calendar day
+
+For 31 December 2024 use the f65469e driver with
+`--historical --joint --shared --anchor next`. The required
+neighbour is beyond the archive. If 30 December is already
+available, the predictor and wind checks still apply. After the
+historical restart check with limits, run the following at
+b7b5afc on a CPU allocation. It compares the daily last slice
+with the separate 23 UTC pilot under pilot_27e992e. Keep the
+partial file outside calendar_pilot_27e992e.
+
+```sh
+python -m hybrid_wind.archive_edges --final-day ROOT
+```
+
+### Test CPU allocation on a closed day
+
+Build a window snapshot at 7050103. Use the manifest, revision,
+HICAR pin and REPO_ROOT from that build. Leave SCOPED_FROZEN,
+WIND_WORKERS, SERIAL_REFERENCE_JOB, HISTORICAL_SHA and HELDOUT_SHA
+unset. For the 3 January 2005 control, export AREA=swiss,
+STATIC_JOB=6033247, HISTORY_JOB=6035045 and BEGIN=2005-01-03T00.
+Use INTERVALS=1 for each initial comparison and 24 for a
+validated allocation. Export INTERVALS. Use the full hashes in
+COORDINATOR_COMMIT, HICAR_COMMIT and WINDOW_SHA. Live-check
+pp-short before each submission. Set CPUS to the thread count.
+
+```sh
+bash scripts/check_slurm_partition.sh pp-short &&
+sbatch -p pp-short --cpus-per-task="$CPUS" --mem=24G --time=00:55:00 \
+  --no-requeue -o "$REPO_ROOT/cpu-%j.log" \
+  "$REPO_ROOT/hybrid_wind/block.sbatch" --cpu-check 6035046
+```
+
+The test uses the frozen 27e992e solver, requests fresh REA-L
+endpoints, checks restart and compares all variables against
+the eight-CPU reference. A short target has a different time
+axis. Compare the corresponding arrays exactly and reserve the
+whole-file hash comparison for a complete day. Use Slurm
+AllocCPUS for cost calculations. Keep these experiments in
+scratch and do not pass their IDs to the normal finish stage.
+
+### Reporting network experiment on the projected grid
+
+At 0ca3ede build the window snapshot and stage
+network20-ba07284/archive-mask.npz in the driver directory as
+archive-mask.npz. Verify MASK in network_grid.py before atomic
+publication and creation of the .npz.ready marker. Use the same
+driver, HICAR, Slurm and manifest settings as for the CPU test,
+with TEST_SITES in the original 48-site order. Set DAY to
+2020-02-11 or 2020-07-15 and SAMPLE_MODE to pilot for hour two.
+Export both variables. The script requests eight CPUs. Check
+that original projection and closure match before extending
+to SAMPLE_MODE=day.
+
+```sh
+bash scripts/check_slurm_partition.sh pp-short &&
+sbatch -p pp-short --no-requeue -o "$REPO_ROOT/net-%j.log" \
+  "$REPO_ROOT/hybrid_wind/bounded_replay.sbatch" --network
+```
+
+Copy sources, sample.npz, sample.npz.ready and sample.sha256
+from hybrid/network-grid-JOB to a private folder after Slurm
+completion. Use d57aec2 for local scoring in an empty directory.
+PILOT and FULL are the two sample folders. Omit FULL on the first
+pass. The reader verifies the complete second hour against PILOT.
+
+```sh
+python3 -m hybrid_wind.network_grid_score "$H" PILOT YYYY-MM-DD FULL
+```
+
+### Run a joint day with two solver CPUs
+
+Use the window snapshot at d6f271c for the launcher. Retain
+f65469e with its original manifest and both calibration tables.
+For example, generate the script for 4 January 2005 as follows.
+
+```sh
+python3 -m hybrid_wind.window_plan emit tmp/hybrid tmp/hybrid/window-d6f271c \
+  2005-01-04 1 run --shared --joint --historical --solver-cpus 2
+```
+
+Inspect the emitted script before submission. The weather and
+publication stages run at f65469e with four CPUs. The solve
+uses the d6f271c wrapper and a second verified manifest, with
+the same frozen 27e992e physics and remapping. It requests two
+CPUs, 24 GiB and 55 minutes. Keep the same flags for recovery.
+For an eight-CPU control use `--solver-cpus 8` to select f65469e
+for all three steps. After a failure check terminal status,
+retained inputs and publications before any retry. Run the
+joint archive checks on the closed set.
+
+For independent 2019 verification use the existing quarter
+command at d7fe2e0 or later with `fifth_sixth` or `six`.
+The latter checks the first four days in each quarter against
+the pinned q96-6035102-four-9426e48/paired.npz.

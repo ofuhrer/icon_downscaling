@@ -5,13 +5,15 @@
 for the inputs to 175,320 hourly analyses. The [station calendar](#historical-pilot)
 also passed the 20-year scheduling check. The archive still needs
 daily decoding and validation. Production remains unqualified.
-Three consecutive opening days and a [joint inference restart](terrain_calibration.md#joint-daily-pilots-and-four-days-per-quarter)
-passed. The [new resource estimate](terrain_calibration.md#cost-of-joint-production)
-is approximately **21,100 allocated shared CPU-hours, zero GPU
-node-hours and 3.6 TB** over 7,305 days for the three 10 m fields
-and two experimental speed limits. It uses 16 shared solves,
-three fresh joint weather stages and only one historical finish
-with bounds. Keep a separate allowance for validation and retries.
+The [joint daily workflow](terrain_calibration.md#calendar-endpoints-and-restart)
+passed readback of winds and speed limits for 1–4 January 2005
+and 31 December 2024. It has 7,300 historical days left.
+The [two-CPU solver tests](terrain_calibration.md#cost-with-two-solver-cpus)
+reproduced two full wind files byte for byte. The updated estimate
+is **10,700 allocated shared CPU-hours, zero GPU node-hours and
+3.6 TB** for the three 10 m fields and experimental limits.
+Only one new day has run with two solver CPUs from weather to
+publication. Allow separately for validation and retries.
 
 The new [conditional correction](#conditional-speed-correction)
 reduced hourly and annual-mean speed error at withheld stations
@@ -25,15 +27,18 @@ error on the other two days. Retain the original solver and target
 for the frozen comparison. A complete year of projected winds
 is still missing.
 
-On the [first four days of each 2019 quarter](terrain_calibration.md#independent-2019-verification)
-the hybrid reduced speed MAE from 1.407 to 1.350 m/s and mean
-vector error from 2.166 to 1.984 m/s against the matched gridded
-blend. Point MLWind scored 1.315 m/s on speed. Only 6 of 148
-strong valley winds were detected. Readback verified 22 distinct
-days including these 16. The [experimental interval](terrain_calibration.md#uncertainty-and-early-observations)
-covered 90.4% overall and 84.8% at high sites on the 22 days.
-A separate [elevation experiment](terrain_calibration.md#does-elevation-explain-the-high-valley-misses)
-barely changed overall point error and increased false alarms.
+On the [first six days of each 2019 quarter](terrain_calibration.md#independent-holdouts-in-2019)
+the hybrid reduced speed MAE from 1.374 to 1.313 m/s and mean
+vector error from 2.121 to 1.937 m/s against the gridded blend.
+Point MLWind scored 1.296 m/s on speed. Only 8 of 199 strong
+valley winds were detected. Across 28 distinct days the
+experimental station intervals covered 90.7% of reports,
+85.8% at high sites and 63.9% above 8 m/s. The projected
+year still lacks 337 days. In [two fixed-weather grid tests](terrain_calibration.md#reporting-changes-after-mass-projection)
+the reduced 2005 network shifted daily mean wind speed by
+over 0.1 m/s across 24.1% of supported cells during the storm
+and 3.8% on the summer day. Assess local network sensitivity
+before using this method for climate trends.
 
 The [2023 national day](#independent-national-day-in-2023)
 also showed lower speed and vector error than the gridded blend.
@@ -43,11 +48,11 @@ the hybrid beat HICAR on speed MAE, while HICAR led on vector error.
 For [1–7 January](#seven-consecutive-days-in-january) the hybrid
 scored 1.597 m/s for speed against 1.618 for the gridded blend
 and 1.541 for point MLWind. Nominal 90% coverage fell to 53.5%
-at high sites. The week shares four days with the 16-day sample.
+at high sites. The week shares six days with the 24-day sample.
 The [annual station controls](#independent-2019-point-benchmarks) show that short samples
 can reverse the ranking of site means. Complete the full 2019
 comparison before interpreting annual skill. The [resource
-estimates](terrain_calibration.md#cost-of-joint-production) use CPU allocations only.
+estimates](terrain_calibration.md#cost-with-two-solver-cpus) use CPU allocations only.
 
 The [2023 annual controls](#independent-replication-in-2023)
 show persistent bias in annual means across the two reserved

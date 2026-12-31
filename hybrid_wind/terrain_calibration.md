@@ -590,3 +590,237 @@ and independent validation storage. The 343 remaining 2019 days
 would require roughly 1,000 shared CPU-hours and 168 GB with
 verification finishes averaging 100.5 s, before exceptional
 retries, observation checks or sustained I/O effects.
+
+### Recovering missing historical limits
+
+At 1f73ae7, check 6035125 rejected the historical archive before
+recovery. Its three verified wind days concealed a missing gridded
+interval on 2 January 2005. The check identified cycle 6034517.
+Use HICAR pin 0294a983 throughout. No new winds were needed.
+
+Separate inference at ce20bb2 used 6035117 for the opening hour
+and 6035120 for all 24 hours. Joint inference at 8979f58 used
+6035121 for all 24 hours. The two full replays took 243 and 234 s
+on four CPUs respectively. Both reproduced all 37,651,200 GP
+values. Before retention, job 6035146 matched the first hour
+against the separate day and all 24 packed grid hashes against
+the joint day. The joint NetCDF was 80,001,460 bytes with SHA-256
+`cd70bdfaf139cebc03ec19fe2e2e7a6f82eaffa197b6a098a9c07d4dc7cf940a`.
+Readback 6035147 verified 72 consecutive hours of wind and limits,
+two midnight joins and no remaining interval gaps on those days.
+
+At d7fe2e0 the four-mast check for 2 January reproduced all earlier
+speeds and components at the same coordinates. All 24 hours had
+21 conditioning reports. Among 96 withheld observations, the
+nominal 90% interval covered 91, with two below and three above.
+Mean width was 5.67 m/s. Speed MAE was 1.218 m/s hybrid, 1.297
+gridded blend and 1.458 REA-L. Mean vector error was 2.005 m/s
+hybrid and 2.179 blend. At the three 10 m masts alone the hybrid
+speed MAE was 1.252 m/s versus 1.270 blend. The limits covered
+68 of 72 observations. The fourth mast was at 15 m.
+
+## Reporting changes after mass projection
+
+How much of the local wind change could reflect changing station
+coverage? At 0ca3ede use the published 27e992e analyses for
+11 February and 15 July 2020, with HICAR pin 0294a983. Hold the
+forcing, predictors, station values, model and support fixed.
+Retain conditioning observations only where the station also
+reported at the corresponding 2005 UTC interval start. Match by
+month, day and hour, omitting 29 February. No 2005 wind values
+enter the calculation.
+
+On the hour ending at 02 UTC, 6035183 and 6035184 reproduced the
+original GP map, projected speed, both wind components and mass
+residual exactly before reducing the network. Jobs 6035185 and
+6035186 repeated those reduced-network hours exactly within the
+full-day runs. Each took 1,095 s on eight CPUs with retained
+forcing. Maximum flux residual was below 1.72 × 10⁻¹³ kg m⁻² s⁻¹.
+Local checks at d57aec2 matched the dense fields at all 48
+withheld sites to the original station files.
+
+### Changes to the fields
+
+Positive changes mean stronger winds with fewer reports.
+Hourly results weight each of 32,928,000 supported cell-hours
+equally per day. Daily differences use the absolute change in
+the 24-hour mean at each of 1,372,000 fully supported cells.
+This region includes terrain outside Switzerland. Values are
+in m/s unless marked otherwise.
+
+| Quantity | February storm | July |
+|---|---:|---:|
+| Hourly reports, original → reduced | 118–119 → 21 | 118–120 → 18–20 |
+| Mean absolute GP change | 0.172 | 0.042 |
+| Mean signed projected change | −0.058 | +0.008 |
+| Mean absolute projected change | 0.128 | 0.029 |
+| Mean vector difference magnitude | 0.127 | 0.028 |
+| Hourly absolute changes above 1 m/s | 2.34% | 0.032% |
+| Median absolute daily mean change | 0.010 | 0.002 |
+| 95th percentile | 0.509 | 0.085 |
+| 99th percentile | 0.976 | 0.175 |
+| Maximum | 4.567 | 1.129 |
+| Daily mean changes above 0.1 m/s | 24.08% | 3.78% |
+
+Over the storm day, 453,751 cell-hours moved from above 8 m/s
+to at most 8 m/s, while 136,666 crossed in the other direction.
+These are changes between model runs. At stations there were
+286 observed events, of which 189 were detected with the original
+network and 175 after thinning. False alarms were 129 and 130.
+Both configurations missed all three July events.
+
+| Day | Speed pairs | Equal-site speed MAE, original → reduced | Vector pairs | Mean vector error, original → reduced |
+|---|---:|---:|---:|---:|
+| 11 February | 1,145 | 2.527 → 2.556 | 451 | 3.048 → 3.089 |
+| 15 July | 1,123 | 0.887 → 0.904 | 456 | 1.442 → 1.462 |
+
+The small average change in station MAE coexists with substantial
+local shifts. For a climatological product, retain the hourly
+report counts and masks and test local trend sensitivity against
+a fixed network. These two development days establish weather
+dependence in the comparison. They cannot quantify trend bias,
+instrument changes or a long-term error distribution.
+
+## Six days per quarter and the closing calendar day
+
+At f65469e run three two-day chains. The next weather stage
+depends on successful publication of the previous day. Use the
+same joint inference driver for 31 December 2024 working
+backwards from the archive boundary. Keep solver 27e992e and
+HICAR 0294a983 fixed. Slurm elapsed times below are seconds.
+Weather and publication used four CPUs each. The first seven
+solves used eight CPUs. The final solve used two.
+
+| UTC day | Weather job / s | Solve job / s | Finish job / s | Independent limits check |
+|---|---|---|---|---|
+| 2019-04-05 | 6035111 / 423 | 6035112 / 1,416 | 6035113 / 102 | 6035118 |
+| 2019-04-06 | 6035114 / 562 | 6035115 / 1,340 | 6035116 / 156 | 6035119 |
+| 2019-07-05 | 6035126 / 480 | 6035127 / 1,727 | 6035128 / 132 | 6035142 |
+| 2019-07-06 | 6035129 / 534 | 6035130 / 831 | 6035131 / 96 | 6035143 |
+| 2019-10-05 | 6035132 / 442 | 6035133 / 1,687 | 6035134 / 134 | 6035144 |
+| 2019-10-06 | 6035135 / 479 | 6035136 / 1,397 | 6035137 / 98 | 6035145 |
+| 2024-12-31 | 6035151 / 540 | 6035152 / 1,600 | 6035153 / 76 | 6035165 |
+| 2005-01-04 | 6035242 / 380 | 6035243 / 1,442 | 6035244 / 107 | 6035245 |
+
+### Independent holdouts in 2019
+
+At 1f73ae7 readback 6035149 checked 28 days, 23 joins and
+96,768 wind values. The selection digest was
+`ee92fee1d7fb440e24804b6f083d57f24948aba88222c01a5c9fcf8791635ff4`.
+All 22 previous daily hashes for both grid and stations were
+unchanged. At d6f271c the six-day quarterly verification
+matched all 16 prior days across every field. Its paired.npz
+digest was
+`6d49e13af2cbd634b192db490d706cfb3f67da5f409ce09d9ee8ea6e8a2d7078`.
+The eight fifth and sixth days include two previously available
+January days. The six new days provide 6,530 speed pairs.
+
+Speed MAE weights the 48 sites equally. The point and grid
+blends both weight GP speed at 75% and REA-L at 25%. Vector
+errors use the 19 SwissMetNet sites. All speeds are in m/s.
+
+| Selection | Speed pairs | Point MLWind | Point blend | Gridded blend | Hybrid | Vector pairs | Mean vector error, gridded blend → hybrid | Direction MAE ≥1 m/s | Direction MAE ≥2.5 m/s |
+|---|---:|---:|---:|---:|---:|---:|---|---|---|
+| Fifth and sixth days | 8,666 | 1.257 | 1.251 | 1.309 | 1.240 | 3,636 | 2.031 → 1.845 | 37.26° → 37.41° | 25.01° → 23.75° |
+| First six days per quarter | 26,119 | 1.296 | 1.303 | 1.374 | 1.313 | 10,912 | 2.121 → 1.937 | 39.54° → 39.18° | 28.01° → 26.74° |
+| All 28 available days | 30,447 | 1.276 | 1.272 | 1.343 | 1.285 | 12,736 | 2.087 → 1.897 | 39.93° → 39.70° | 28.09° → 26.84° |
+
+On the 24 balanced days, hybrid hits above 8 m/s rose to
+310/1,278 from 164 for the gridded blend. False alarms rose
+to 279 from 226. At high sites hits increased from 144 to
+294 out of 1,009. In valleys they fell from 15 to 8 out of
+199. Valley speed MAE improved from 1.290 to 1.231, but
+direction MAE at ≥1 m/s increased from 49.79° to 51.20°.
+The different rankings between subsets preclude an annual
+conclusion. There are still 337 missing days and no new
+independent HICAR days in these samples.
+
+Ten of 28 days have full interval grids. For the six new
+days all 6,912 station-hour endpoint pairs agreed with the
+independent reconstruction to outward rounding below 0.005 m/s.
+The packed intervals covered 91.96% of reports, versus 91.72%
+before packing. Over all 28 days use the unrounded station
+reconstruction, including the 18 days without interval grids.
+Coverage was 90.68% overall, 85.81% at high sites, 92.63% in
+valleys and 63.89% for observed speeds above 8 m/s. All 503
+strong-wind misses were above the upper limit. Mean width was
+5.08 m/s overall and 9.79 m/s on strong winds.
+
+### Calendar endpoints and restart
+
+At b7b5afc the independent checks 6035165 and 6035245 matched
+the final slice of the daily 31 December file to hour 175,320
+from the separate 6033471 pilot. All 14 variables, both driving
+endpoints and the 119-report count agreed. The earlier one-hour
+file remains outside the historical stream. The last daily
+wind product had SHA-256
+`7754e51b7c2c1d6eebf451eec7703d6ebcefd5a5ffe23601f9feef84a46d2ef3`.
+
+After the first fresh two-CPU solve on 4 January 2005 the
+finish checked the join with 3 January, published, repeated
+publication without copying, then wrote the predictor receipt
+and packed limits. Readback 6035245 verified five complete days
+of winds and limits, 120 hours and three adjacent joins. The
+remaining 7,300 days run from 5 January 2005 through
+30 December 2024 inclusive. Do not add the separate verification
+stream to this coverage.
+
+### Cost with two solver CPUs
+
+At 7050103, first repeat the first hour of 3 January 2005
+with fresh forcing and the original GP. The one-thread job
+6035148 and two-thread job 6035150 both received two Slurm
+CPUs. They took 146 and 134 s and reproduced all 14 variables
+exactly. Use two threads for full-day trials. Keep remapping,
+solver and production metadata at 27e992e and HICAR at
+0294a983. Compare each complete solve against the original
+eight-CPU result including restart checks.
+
+| UTC day | Eight-CPU job / s | Two-CPU job / s | Allocated CPU-hours, eight → two | Two-CPU peak batch RSS |
+|---|---|---|---:|---:|
+| 2005-01-03 | 6035046 / 1,120 | 6035164 / 1,798 | 2.49 → 1.00 | 13.43 GiB |
+| 2019-07-04 | 6035024 / 1,184 | 6035240 / 1,341 | 2.63 → 0.75 | 13.19 GiB |
+
+Both full files matched byte for byte. Their SHA-256 digests were
+`ba2c74d71057295936e5f355ceff90743befcc4c0c735c92348f200f87c864a3`
+and
+`fccd8a3dffed079bc4d3e340ec610f48ba85c8696a33bdebe0f464de7c55d14c`.
+The two repeat runs include an extra comparison. They used
+66% fewer allocated solver CPU-hours together and took 36%
+longer. They ran at different times with different levels of
+contention. The isolated tests led to one complete new day
+using the d6f271c two-CPU launcher and f65469e joint inference
+and publication. Its three jobs used 1.34 allocated CPU-hours.
+
+For the 7,305-day estimate use 11 fresh joint weather stages,
+three historical finishes and three two-CPU solves including
+the replays. The eight-CPU alternative uses 23 solves.
+Multiply mean elapsed seconds by CPUs and 7,305/3,600.
+
+| Stage | Mean elapsed seconds | Allocated CPU-hours over 20 years |
+|---|---:|---:|
+| Weather and GP, four CPUs | 468 | 3,797 |
+| Solve, two CPUs | 1,527 | 6,197 |
+| Historical finish, four CPUs | 85 | 687 |
+| Total, two-CPU solve | 2,080 | 10,681 |
+| Alternative solve, eight CPUs | 1,163 | 18,882 |
+| Total, eight-CPU solve | 1,716 | 23,367 |
+
+Plan on **about 10,700 allocated shared CPU-hours, zero GPU
+node-hours and 3.6 TB** with the smaller solver. Serial elapsed
+time would be about 176 days before queueing, compared with
+145 days for the larger solver. Both use 24 GiB per solve.
+No throughput, charging or node-equivalent savings can be inferred
+from the CPU reduction alone. The seven new eight-CPU solves
+ranged from 831 to 1,727 s. Six shared one node with other work.
+
+The 35 distinct daily wind files total 14,538,667,152 bytes,
+excluding the two duplicate opening days in pilot_27e992e.
+The 12 interval files in envelope_window_v1 total 868,804,624
+bytes. These scale to 3.03 and 0.53 TB separately. Add budgets
+for scratch, packaging, validation, preparation and retries.
+With eight measured uninterrupted verification finishes averaging
+115 s on four CPUs, the 337 missing 2019 days alone imply
+about 504 allocated CPU-hours and 164 GB using the two-CPU
+solver. Verify a short two-CPU verification chain and measure
+sustained throughput before extending the run.
