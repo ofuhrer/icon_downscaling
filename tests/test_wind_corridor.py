@@ -77,3 +77,14 @@ def test_portable_tree():
     trees[0, 0, 2] = 0
     with pytest.raises(ValueError):
         evaluate(model, x)
+
+
+def test_grid_rim_and_station_match():
+    from hybrid_wind.corridor_grid import angles, selected
+
+    j, i, w = selected((96, 100))
+    assert np.all((w > 0) & (w <= 1))
+    np.testing.assert_array_equal(w == 1, (j >= 40) & (j < 56) & (i >= 40) & (i < 60))
+    dem = np.random.default_rng(3).normal(size=(96, 100)).astype("f4")
+    take = np.array([4, 52, 490, 766])
+    np.testing.assert_array_equal(angles(dem, j, i)[:, take], horizon(dem, i[take], j[take]))

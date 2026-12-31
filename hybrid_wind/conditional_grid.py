@@ -160,10 +160,10 @@ def prepare(root, date, ix):
     return block, path, m, identity, sample, j, i
 
 
-def replay(root, day, mode, revision):
+def replay(root, day, mode, revision, *, prepare_target=prepare):
     date = datetime.fromisoformat(day)
     ix = hours(mode)
-    block, reference, m, identity, sample, j, i = prepare(root, date, ix)
+    block, reference, m, identity, sample, j, i = prepare_target(root, date, ix)
     start = date + int(ix[0]) * HOUR
     end = start + len(ix) * HOUR
     output = Path("result")
