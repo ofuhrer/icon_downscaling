@@ -400,3 +400,32 @@ def test_trace_bounded_update_uses_endpoint_speeds():
     expected = s * (1 - 0.75 * 0.8 * s / np.hypot(s, 0.5))
     assert updated[0, 0] == pytest.approx(expected.mean())
     assert np.hypot(*updated[0, 1:]) == pytest.approx(np.diff(expected)[0] / 2)
+
+
+def test_protect_background_only_when_both_support_it():
+    from hybrid_wind.corridor_stage_score import retain
+
+    target = np.array([1.0, 2.0, 5.0, 8.0, 1.0, 3.0])
+    base = np.array([4.0, 10.0, 12.0, 4.0, 8.0, 8.0])
+    raw = np.array([15.0, 6.0, 9.0, 12.0, 1.0, 8.0])
+    np.testing.assert_array_equal(retain(target, base, raw), [1.0, 3.0, 7.0, 8.0, 1.0, 5.5])
+    np.testing.assert_array_equal(retain(target, raw, base), retain(target, base, raw))
+    with pytest.raises(ValueError, match="invalid wind"):
+        retain(target, base, np.full(6, np.nan))
+
+
+def test_screen_distinguishes_lost_hits_and_removed_false_alarms():
+    from hybrid_wind.corridor_stage_score import analyze
+
+    obs = np.array([[9.0, 5.0, np.nan], [8.0, 10.0, np.nan]])
+    data = dict(ids=np.array(["X", "Y", "Z"]), tpi=np.array([52.0, -56.0, 0.0]), obs=obs)
+    parent = np.full(obs.shape, 10.0)
+    gp = np.full(obs.shape, 4.0)
+    final = np.array([[9.0, 3.0, 10.0], [1.0, 9.0, 10.0]])
+    rows, changes = analyze("test", data, parent, gp, gp, parent, gp * 0 + 0.75, final)
+    allrows = {r["stage"]: r for r in rows if r["group"] == "all"}
+    assert allrows["projected"]["hits"] == 2
+    assert allrows["adjusted"]["hits"] == 0
+    assert changes[0]["hits_lost"] == changes[0]["false_removed"] == 2
+    assert changes[1]["hits_added"] == 2 and changes[1]["false_added"] == 0
+    assert all(r["group"] != "Z" for r in rows)
