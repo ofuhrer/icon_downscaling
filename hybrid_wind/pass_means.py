@@ -20,7 +20,9 @@ PINS = {
 
 def annual(h, year):
     source, folder, sha, *_ = CASES[year]
-    path = sealed(h / "pass-3fec7eb/transfer", f"pass-{year}")
+    path = h / f"pass-3fec7eb/transfer/pass-{year}.npz"
+    if not path.with_suffix(".npz.ready").is_file():
+        raise ValueError("unpublished station predictions")
     if digest(path) != PINS[year] or digest(sealed(h / folder, "sample")) != sha:
         raise ValueError("changed transfer data")
     d, _, valid = checked(h.parent, h / source / "inputs.npz", h / folder, "year", year)
