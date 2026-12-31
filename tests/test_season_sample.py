@@ -250,3 +250,20 @@ def test_monthly_difference_preserves_missing_hours_and_month_pairs():
         estimate(obs, proxy, ix[::-1], target[ix], sizes)
     with pytest.raises(AssertionError):
         estimate(obs, proxy, np.arange(24, 120), target[24:], sizes)
+
+
+def test_corrected_mean_square_over_all_pairs_in_a_three_day_stratum():
+    from itertools import combinations
+
+    import numpy as np
+    from hybrid_wind.monthly_estimates import corrected_mse, estimate
+
+    y = np.zeros((72, 2))
+    x = np.repeat([[0.0, 1.0], [2.0, 1.0], [4.0, 1.0]], 24, axis=0)
+    q = []
+    for a, b in combinations(range(3), 2):
+        ix = np.r_[24 * a : 24 * (a + 1), 24 * b : 24 * (b + 1)]
+        v, se, _ = estimate(y, y, ix, x[ix], np.array([3]))
+        q.append(corrected_mse(v["bias"], se["bias"]))
+    assert np.mean(q) == pytest.approx((x.mean(0) ** 2).mean())
+    assert corrected_mse(np.zeros(1), np.ones(1)) < 0

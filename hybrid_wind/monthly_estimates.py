@@ -41,6 +41,13 @@ def estimate(obs, proxy, ix, target, sizes):
     return values, errors, daily_changes
 
 
+def corrected_mse(bias, se):
+    """Remove the design variance from the mean square. Do not clip noisy negatives."""
+    if bias.shape != se.shape or (se < 0).any() or not np.isfinite(bias + se).all():
+        raise ValueError("invalid station error")
+    return (bias**2 - se**2).mean()
+
+
 def compare(p, s, days):
     # Daily strata follow interval starts, including hours ending on the first of a month.
     ends = p["ending"]
@@ -99,6 +106,7 @@ def compare(p, s, days):
             row = dict(
                 group=group, sites=use.sum(), method=label, mae_of_means=abs(v["bias"][use]).mean()
             )
+            row["corrected_mse_of_means"] = corrected_mse(v["bias"][use], se["bias"][use])
             for key in ("bias", "hourly_mae", "excess"):
                 row[key] = v[key][use].mean()
                 row[key + "_se"] = expand(changes[key][:, use].mean(1), sizes)[1]
