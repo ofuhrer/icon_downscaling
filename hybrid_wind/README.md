@@ -1540,6 +1540,23 @@ for year in 2020 2019 2023; do
 done
 ```
 
+For the [directional upper quantile](terrain_calibration.md#direct-upper-limits-for-the-directional-wind),
+use c13f2d9 with HICAR 0294a983 and scikit-learn 1.9.0.
+Run from a fresh private directory with the snapshot on PYTHONPATH.
+The comparison reads the original 8893511 forecasts and the
+expanded tables used by empirical_limits. Keep each year's
+upper-YYYY.npz for site-level diagnosis. Count recovered strong
+reports where obs exceeds both 8 and upper, and falls at or below
+the maximum of direct and speed + 0.01.
+
+```sh
+export VECLIB_MAXIMUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+mkdir pilot development transfer
+for mode in pilot development transfer; do
+    (cd "$mode" && python3 -m hybrid_wind.corridor_quantile "$H" "$mode") || exit 1
+done
+```
+
 At 4310ef2 use `python3 -m hybrid_wind.projected_tails "$H"`
 for the three control days. In another directory append a verified
 2019 sample folder and optionally an earlier one to isolate added

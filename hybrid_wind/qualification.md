@@ -124,6 +124,9 @@ host CPUs each and private durable publication. The GPU retained
 every wind speed and packed limit over both days. Thirteen
 vector components differed by at most 5.97 × 10⁻⁸ m/s. The
 single fresh pair does not establish sustained throughput.
+[Timing bounds](terrain_calibration.md#where-more-overlap-could-help)
+favor reducing station startup and measuring concurrent fresh
+days before adding a separate writer.
 
 The [live directional pilot](terrain_calibration.md#streaming-the-directional-correction-through-publication)
 restarted 8 January 2019 and reproduced both 8 and 9 January
@@ -150,6 +153,12 @@ The gain persisted with a 10 km exclusion. The sum of probabilities
 remained about one third below observed counts at high sites.
 The model has yet to demonstrate calibrated probabilities or
 an improvement over the earlier conditional distribution.
+
+[Direct upper quantiles](terrain_calibration.md#direct-upper-limits-for-the-directional-wind)
+increased strong-wind misses when blended into the existing
+upper limit. Selective widening recovered 122 of 10,473 strong
+upper misses in the two point transfer years, 118 at COV.
+Keep the current limits for national pilots.
 
 [Sensor height and exposure tests](terrain_calibration.md#exposure-network-composition-and-sensor-height)
 gave no robust reason to change the directional fit at the 17

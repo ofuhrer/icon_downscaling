@@ -1019,6 +1019,44 @@ GPU is a viable candidate for further pilots when the measured
 roundoff is acceptable. The model still requires independent
 annual and strong-wind qualification.
 
+### Where more overlap could help
+
+For 9 January 2019, keep the [schedule test](#blind-comparison-on-9-january-2019)
+separate from the [directional comparison](#sharing-one-gpu-between-inference-and-projection).
+They use different station models and acceptance checks. Rates below divide
+86,400 seconds by one full allocation time. They assume immediate restarts
+and exclude queueing.
+
+| Test | Execution | Seconds per simulated day | Simulated days per wall day |
+|---|---|---:|---:|
+| Schedule | Serial CPU | 1,127 | 77 |
+| Schedule | Concurrent CPU | 642 | 135 |
+| Schedule | Concurrent with one GPU for remapping | 526 | 164 |
+| Directional | Concurrent CPU | 623 | 139 |
+| Directional | Concurrent with one GPU for station posterior, remapping and balance | 471 | 183 |
+
+In the directional comparison, time through wind file close fell
+by 161.3 s. The other work increased from 94.1 to 103.4 s.
+That remainder includes initialization, checks and publication.
+It cannot all be hidden by writing concurrently. In separate
+[wind trials](#full-day-performance-comparison), even eliminating
+all warm step work outside the main analysis would have saved
+at most 2.8% on CPU and 1.7% with GPU remapping. A separate
+[station profile](#cost-of-station-inference) measured 0.33 s
+to store and verify three hours of maps.
+
+At fixed producer rates, removing the final 16 s of wind work
+would improve 471 s to about 455 s at best, or 190 simulated
+days per wall day. Preserve ordered writes. Target the time to
+the first station map and the host work during inference, then
+measure independent fresh days together on normal-shared.
+Against the 623 s CPU reference the break-even slowdown per GPU
+job is 32%. Against the historical 9,408 CPU-hour budget, eight
+host CPUs per job leave about 580 s per day, or 23% above 471 s.
+The latter calculation charges only host CPU time. Record GPU
+time, queue delays and readback costs separately. Neither figure
+is a measurement of multi-job capacity.
+
 ### Verification on 10 January 2019
 
 This day is new to the projected comparison. It is adjacent to
@@ -1917,6 +1955,62 @@ misses from 1,051 to 830. Mean width rose by 0.075 m/s. The
 interval score fell by just 0.006 m/s. All 397 upper misses
 among observed strong winds remained. Keep the existing endpoints
 for national pilots and prioritize the upper tail.
+
+## Direct upper limits for the directional wind
+
+At c13f2d9 the baseline is the expanded envelope around the
+directional **point** speed, before terrain projection and packing.
+Hold that speed and the lower bound fixed. Fit the 95th percentile
+of observed speed minus GP speed on the same 400,000 training draws
+and 11 predictors used by the directional correction. Add GP speed
+back and keep the upper bound at least 0.01 m/s above the point
+forecast. Compare replacing 25, 50, 75 or 100% of the original
+upper bound, or widening only where the new bound is higher.
+
+The 48 test sites stayed outside fitting. Each 2020 quarter excluded
+itself and one week either side from residual training. The first
+quarter exactly reproduced the pilot. For 2019 and 2023, reuse one
+fit from 8,590 hours of 2020. These years have been examined during
+development. Treat results as transfer checks. All methods use
+the same valid observations within a year.
+
+The 90% interval score is width plus 20 times distance outside the
+interval, zero penalty inside. Lower is better. Select the lowest
+mean site score in 2020 subject to no more upper misses when
+observed wind exceeds 8 m/s, at most 5% wider intervals and
+absolute coverage error within the larger of one percentage
+point or the control error. The control won. The following are
+diagnostic comparisons, with pooled coverage and counts.
+
+| Year | Valid pairs | Strong | Upper misses, control / 25% / full / widen | Coverage, control / widen | Mean site score, control / widen (m/s) |
+|---|---:|---:|---|---|---|
+| 2020 | 402,681 | 15,464 | 4,795 / 5,342 / 7,431 / 4,770 | 91.95 / 92.00% | 5.934 / 5.932 |
+| 2019 | 396,835 | 19,053 | 5,620 / 6,308 / 8,980 / 5,531 | 91.66 / 91.73% | 6.262 / 6.252 |
+| 2023 | 396,519 | 17,638 | 4,853 / 5,474 / 7,895 / 4,820 | 92.01 / 92.06% | 6.097 / 6.094 |
+
+A 25% replacement lowered mean site score by 0.074 and 0.085 m/s
+in the transfer years but added 688 and 621 strong upper misses.
+Widening alone added 0.011 and 0.009 m/s of mean width and recovered
+89 and 33 strong reports. Adding the same mean width uniformly
+recovered 17 and 24. The selective gains were highly localized.
+COV supplied 87 and 31 recoveries, respectively. Only two of
+2,963 missed strong valley reports were recovered across both years.
+The paired site score changes for selective widening were −0.0092
+[−0.0312, +0.0016] and −0.0028 [−0.0121, +0.0034] m/s, using
+5,000 draws of 50 km tiles and seven-day blocks.
+
+The control covered 87.42% and 88.52% when the point forecast
+exceeded 5 m/s, versus 92.11% and 92.37% otherwise. Yet 3,745 of
+5,620 and 3,417 of 4,853 strong upper misses occurred with forecasts
+at or below 5 m/s. Limiting a correction to high forecast speeds
+would miss most of the problem. Observed strong winds alone cannot
+establish calibration because selection depends on the outcome.
+
+On one local thread, predicting the extra quantile from prepared
+features took 0.340 and 0.344 s for 420,480 and 420,384 rows.
+These timings exclude feature construction and transfer and say
+little about national GPU performance. Keep the current limits
+and avoid adding a second tree model to the station stage.
 
 ## Does elevation explain the high-valley misses?
 

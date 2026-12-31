@@ -602,6 +602,10 @@ covered 90.9% overall and 86.0% at high sites. Of 1,687 strong
 winds, 665 exceeded the upper limit. The archive includes
 17 days of gridded limits. At aa19cde empirical residual
 quantiles increased upper misses in both transfer years.
+At c13f2d9 direct upper quantiles increased strong upper
+misses at all tested blend weights. Widening alone recovered
+122 of 10,473 such misses across the two directional point
+transfer years, 118 at COV. Keep the station stage unchanged.
 At 9426e48 elevation lowered MAE at five upper valley sites
 but added false alarms overall and worsened the Mattmark bias
 in both transfer years. Retain the joint workflow with the
