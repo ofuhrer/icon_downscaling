@@ -182,3 +182,18 @@ def test_terrain_attribution_shares_interactions_and_cancels_constant():
     np.testing.assert_allclose(np.stack(list(terms.values())).ravel(), [1.0, 3.0, 3.0, 0.0, 0.0])
     with pytest.raises(ValueError):
         allocate(v[:-1])
+
+
+def test_prominence_interpolation_and_irreducible_convex_gap():
+    import numpy as np
+    from hybrid_wind.terrain_swap import four_cells
+
+    x = np.arange(3) * 250
+    y = x[::-1]
+    z = y[:, None] + 2 * x[None, :]
+    east, north = np.array([20, 125]), np.array([430, 375])
+    values = four_cells(x, y, z, east, north, np.array([1100, 125]))
+    np.testing.assert_allclose(values["bilinear"], north + 2 * east)
+    np.testing.assert_allclose(values["gap"], [100, -125])
+    with pytest.raises(ValueError):
+        four_cells(x, y, z, east - 30, north, north)

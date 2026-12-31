@@ -72,11 +72,33 @@ def replacements(gp, features, grid):
     return positions, data
 
 
-def predict(gp, fields, reports, positions):
+def four_cells(x, y, z, east, north, station):
+    """Use the four bracketing centres. Include the remaining error under any convex weights."""
+
+    def axis(a, point):
+        step = a[1] - a[0]
+        if abs(step) != 250 or not np.all(np.diff(a) == step):
+            raise ValueError("unexpected grid")
+        u = (point.astype(float) - a[0]) / step
+        if not np.all((u >= 0) & (u < len(a) - 1)):
+            raise ValueError("station lacks four neighbours")
+        return u.astype(int), u - np.floor(u)
+
+    i, fx = axis(x, east)
+    j, fy = axis(y, north)
+    v = np.array([z[j, i], z[j, i + 1], z[j + 1, i], z[j + 1, i + 1]])
+    if not np.isfinite(v).all():
+        raise ValueError("nonfinite terrain")
+    lo, hi = v.min(0), v.max(0)
+    bilinear = (1 - fy) * ((1 - fx) * v[0] + fx * v[1]) + fy * ((1 - fx) * v[2] + fx * v[3])
+    return dict(lo=lo, hi=hi, bilinear=bilinear, gap=station - np.clip(station, lo, hi))
+
+
+def predict(gp, fields, reports, positions, interpolated):
     n = reports.shape[1]
     count = len(fields[0]) - n
     variants = np.arange(2 ** len(BLOCKS))
-    out = np.empty((len(fields), len(variants), count))
+    out = np.empty((len(fields), len(variants) + 1, count))
     for i, (x, y) in enumerate(zip(fields, reports, strict=True)):
         context = gp.condition(x[:n], y, "observed")
         batch = np.broadcast_to(x[n:], (len(variants), count, len(gp.names))).copy()
@@ -84,9 +106,11 @@ def predict(gp, fields, reports, positions):
             cols, values = positions[name]
             sel = np.flatnonzero(variants & (1 << k))
             batch[np.ix_(sel, np.arange(count), cols)] = values
-        out[i] = gp.predict(context, batch.reshape(-1, len(gp.names)))[0].reshape(
-            len(variants), count
-        )
+        extra = batch[-1].copy()
+        extra[:, positions["tpi500"][0][0]] = interpolated
+        out[i] = gp.predict(context, np.vstack((batch.reshape(-1, len(gp.names)), extra)))[
+            0
+        ].reshape(len(variants) + 1, count)
     return out
 
 
@@ -116,7 +140,18 @@ def run(h, pilot):
         raise ValueError("invalid context")
     with np.load(terrain) as grid:
         pos, terrain_data = replacements(gp, fields[:m, y.shape[1] :], grid)
-    values = predict(gp, fields[:m], y[:m], pos)
+        terrain_data.update(
+            four_cells(
+                grid["x"],
+                grid["y"],
+                grid["TOPO_TPI_500M"],
+                terrain_data["EASTING"],
+                terrain_data["NORTHING"],
+                terrain_data["TPI_500M"],
+            )
+        )
+    all_values = predict(gp, fields[:m], y[:m], pos, terrain_data["bilinear"])
+    values = all_values[:, :-1]
     np.testing.assert_allclose(values[:, 0], ref["gp"][:m], atol=2e-5, rtol=0)
     print("hours, max control difference", m, abs(values[:, 0] - ref["gp"][:m]).max())
     if pilot:
@@ -147,13 +182,14 @@ def run(h, pilot):
         for key, j in [
             ("station", 0),
             ("cell", cell),
+            ("interpolate_tpi500", -1),
             *(("restore_" + k, v) for k, v in restore.items()),
         ]:
             results.append(
                 dict(
                     group=label,
                     method=key,
-                    **speed_metrics(ref["obs"][:, sites], values[:, j, sites]),
+                    **speed_metrics(ref["obs"][:, sites], all_values[:, j, sites]),
                 )
             )
     pd.DataFrame(results).to_csv("scores.csv", index=False)
