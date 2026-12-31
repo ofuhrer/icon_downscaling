@@ -48,7 +48,7 @@ def corrected_mse(bias, se):
     return (bias**2 - se**2).mean()
 
 
-def compare(p, s, days):
+def compare(p, s, days, *, extra=()):
     # Daily strata follow interval starts, including hours ending on the first of a month.
     ends = p["ending"]
     np.testing.assert_array_equal(
@@ -82,7 +82,16 @@ def compare(p, s, days):
             {key: np.zeros_like(n, dtype=float) for key in values},
             {key: np.zeros((len(days), len(n))) for key in values},
         )
-    for k in ("directional_point", "grid_blend", "corrected_blend", "adjusted", "projected"):
+    for k in (
+        "directional_point",
+        "grid_blend",
+        "corrected_blend",
+        "adjusted",
+        "projected",
+        *extra,
+    ):
+        if k in methods:
+            raise ValueError("duplicate monthly estimate")
         x = s[k] if s[k].ndim == 2 else s[k][..., 0]
         methods[k] = estimate(obs, proxy, ix, x[:, keep], sizes)
     records, sites = [], []
