@@ -2799,3 +2799,19 @@ def test_extra_calibration_never_includes_test_or_conditioning_stations():
     for targets, network in [(["Z", "C"], ["B"]), (["Z"], ["Q"]), (["Z"], ["B", "B"])]:
         with pytest.raises(ValueError):
             extra_indices(context, targets, network, mask)
+
+
+def test_enlarged_calibration_is_aligned_and_disjoint():
+    from hybrid_wind.additional_score import combine
+
+    a = np.ones((3, 1))
+    fields = dict(mean=a, raw=a, residual=a, tpi=[10], ending=np.arange(3))
+    d = dict(fields, context=["A"], ids=["B"])
+    x = dict(fields, ids=["C"])
+    result = combine(d, x)
+    assert result["mean"].shape == (3, 2)
+    for key in ["A", "B"]:
+        with pytest.raises(ValueError):
+            combine(d, dict(x, ids=[key]))
+    with pytest.raises(AssertionError):
+        combine(d, dict(x, ending=x["ending"] + 1))
