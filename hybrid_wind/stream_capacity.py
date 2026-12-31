@@ -9,26 +9,26 @@ import sys
 from .stream_tail import paths, tail
 
 
-def allocation(rows):
-    """Compute actual four-way overlap, makespan and allocated device seconds."""
+def allocation(rows, *, gpu=True, hosts=1):
+    """Compute actual four-way overlap, makespan and sum of job durations."""
     jobs = {}
     nodes = set()
     for line in rows:
         job, part, state, status, host, start, end, seconds, resources = line.split("|")
         tres = dict(item.split("=") for item in resources.split(","))
         if (
-            (part, state, status) != ("normal-shared", "COMPLETED", "0:0")
-            or [tres[k] for k in ("node", "cpu", "gres/gpu")] != ["1", "8", "1"]
+            (part, state, status) != ("normal-shared" if gpu else "pp-long", "COMPLETED", "0:0")
+            or (tres["node"], tres["cpu"], tres.get("gres/gpu", "0")) != ("1", "8", str(int(gpu)))
             or job in jobs
         ):
-            raise ValueError("unexpected or incomplete GPU allocation")
+            raise ValueError("unexpected or incomplete allocation")
         a, b = map(datetime.fromisoformat, (start, end))
         if (b - a).total_seconds() != int(seconds):
             raise ValueError("inconsistent UTC accounting")
         nodes.add(host)
         jobs[job] = (a, b, int(seconds))
-    if len(nodes) != 1 or len(jobs) != 4:
-        raise ValueError("expected four jobs on one node")
+    if len(nodes) != hosts or len(jobs) != 4:
+        raise ValueError("expected four jobs on the specified number of hosts")
     starts, ends, times = zip(*jobs.values(), strict=True)
     overlap = (min(ends) - max(starts)).total_seconds()
     if overlap <= 0:

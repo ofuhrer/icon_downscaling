@@ -50,3 +50,21 @@ def test_repeated_packed_codes_and_signed_zero(tmp_path):
         f["wind"].assignValue(-0.0)
     with pytest.raises(ValueError, match="raw data wind"):
         identical_arrays(*files)
+
+
+def test_cpu_placement_and_hourly_order():
+    from hybrid_wind.season_capacity import series
+
+    rows = [
+        f"{i}|pp-long|COMPLETED|0:0|nid{i}|2026-12-31T13:00:00|2026-12-31T13:00:10|10|billing=8,node=1,cpu=8"
+        for i in range(4)
+    ]
+    assert allocation(rows, gpu=False, hosts=4)[1:] == (10, 10, 40)
+    with pytest.raises(ValueError):
+        allocation(rows, gpu=False, hosts=1)
+    with pytest.raises(ValueError):
+        allocation(rows, hosts=4)
+    lines = ["map a 1.25", "b 4", "map b 2.75"]
+    assert series(lines, "map ", ["a", "b"]) == [1.25, 2.75]
+    with pytest.raises(ValueError):
+        series(lines, "map ", ["b", "a"])
