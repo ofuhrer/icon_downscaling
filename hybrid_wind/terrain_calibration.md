@@ -781,14 +781,126 @@ Peak mass residual was 6.71 × 10⁻¹⁴ kg m⁻² s⁻¹. The 141 s job
 included cold startup. It did not overlap the producers or
 measure archive retrieval or durable transfer.
 
-Keep both optimizations optional until a longer streamed test.
-The original streaming reader expects four checkpoint fields
-and consumes only the GP speed. For the candidate it must also
-consume the directional target and apply the bounded update
-using the unadjusted wind before the pressure solve. Verify
-both fields against the finalized target on restart. Retain
-the original historical estimate until this path has been
-timed through publication.
+### Streaming the directional correction through publication
+
+The [CPU pilot](README.md#streaming-the-directional-targets)
+uses eight pp-long CPUs per day with HICAR 0294a983 and
+27e992e preparation. The 3D wind reader and weather retrieval
+run concurrently. The weather process continues with station
+inference on four threads using the short strips above. The
+solver prefetches the next wind state. It reads both station
+targets in order and applies the bounded correction before
+pressure projection. NetCDF writing stays on the solver thread.
+Daily checks, interval packing and transfer follow file close.
+
+Job 6036194 at 2a1b371 stopped after two hours on 8 January
+2019. Both hours matched the reference for all 14 variables
+and both packed limits. Only the partial wind file and restart
+inputs were available, with no daily publication. The 195 s
+allocation is separate from the recovery below. Recovery
+reuses the weather and two verified station maps, then repeats
+the wind calculations from midnight. The 9 January run started
+from scratch. Both use the 4d65534 comparisons above as
+references. The 10 January run at 4313d4a derives checkpoint
+identity directly from live inputs without prior projected winds.
+
+Timing includes 24 hourly intervals per row. Through close
+starts at producer launch and waits for both producers. Job
+time includes setup, verification, durable publication to a
+private directory and repeat transfer checks. Queueing and
+separate readback jobs are excluded. Waits include reading and
+checking the station maps. They are already in the elapsed time.
+
+| January 2019 | Job | Host | First map (s) | Other 23 maps (s) | Through close (s) | Job (s) | CPU-h |
+|---|---:|---|---:|---:|---:|---:|---:|
+| 8, resumed | 6036229 | nid001226 | 0.13 | 5.96 | 721.7 | 831 | 1.85 |
+| 9, fresh replay | 6036230 | nid001226 | 123.08 | 5.12 | 792.3 | 884 | 1.96 |
+| 10, new | 6036239 | nid001227 | 63.41 | 2.05 | 491.6 | 565 | 1.26 |
+
+On 10 January the 24 station steps totalled 342.2 s, including
+234.6 s for GP estimation and intervals. The 24 wind steps
+totalled 445.2 s including station waits. Their combined time
+exceeds 491.6 s through close because they overlap. The wind
+steps include the next input, target adjustment and projection.
+These timers stop before field assignment. The first station
+wait includes input verification. Even removing the remaining
+23 waits and reads entirely would save about 0.4% of time
+through close on this run. Faster station inference can still
+help at startup or with a faster solver, as the [GPU tests
+of the earlier analysis](#coupled-gpu-balance-with-live-station-inference)
+illustrate.
+
+Both replays started about three seconds apart on the same shared
+host. The new day ran on another host with 117–119 reporting
+inputs per hour and no lag fills. Weather, host load, restart
+and reference checks differ. This comparison cannot isolate
+contention, establish a speedup against a serial version of the
+directional model or measure its GPU cost. Keep the original
+workflow's budget separate. For a throughput estimate repeat
+fresh days with controlled host placement and concurrent jobs.
+
+Both replays matched all 14 wind variables, all 25 wind input
+hashes and 24 packed grid pairs per date exactly. Independent
+readback at 43a92b6 (6036231, two CPUs, 52 s) verified both
+stored days and their shared wind endpoint and shifted weather
+predictors without producer scratch. Job 6036246 at 7d5faf6
+(four CPUs, 88 s) checked the 9–10 January join, read both
+products and rebuilt the controls. On 10 January only the
+producer hashes were available for the interval comparison.
+Across the three days, wind and limit files together occupied
+491.1, 489.0 and 486.6 MB respectively. The maximum mass residual
+was 1.29 × 10⁻¹³ kg m⁻² s⁻¹ or less.
+
+### Verification on 10 January 2019
+
+This day is new to the projected comparison. It is adjacent to
+the January storm and the point data have been examined in the
+annual controls. There is no new HICAR comparison. Keep this
+pilot separate from the 47 days and the historical archive.
+The station check reconstructed both interpolated targets
+within 9.54 × 10⁻⁷ m/s at all 48 withheld cells on both days.
+At 46e1f90 the 9 January observations, winds, targets and limits
+matched the archived samples exactly. The replicated GP agreed
+within 9.54 × 10⁻⁷ m/s.
+
+On 10 January, 45 sites supplied 1,036 quality-controlled
+reports. The table gives equal-site speed MAE and pooled mean
+vector error at 19 stations, both in m/s. Hits and false alarms
+count station-hours above 8 m/s. The grid blends retain REA-L
+direction and use 25% REA-L speed with 75% replicated GP or
+75% interpolated and corrected target. Point controls use
+station predictors. The point blend uses the same 75% weight
+on MLWind. Point predictions supply speed only.
+
+| Method | Speed MAE | High TPI (10 sites) | Valley (12 sites) | Vector error | Hits of 76 | False alarms |
+|---|---:|---:|---:|---:|---:|---:|
+| REA-L | 1.758 | 2.902 | 1.275 | 2.237 | 28 | 53 |
+| Grid blend | 1.404 | 2.751 | 1.182 | 2.438 | 0 | 0 |
+| Corrected grid blend | 1.327 | 2.709 | 1.059 | 2.233 | 6 | 5 |
+| Point MLWind | 1.356 | 2.335 | 1.484 | — | 0 | 0 |
+| Point blend | 1.331 | 2.303 | 1.291 | — | 0 | 0 |
+| Projected candidate | 1.369 | 2.682 | 1.255 | 2.218 | 0 | 11 |
+
+The candidate reduced speed MAE against REA-L by 0.389 m/s.
+Against the grid blend and point MLWind the changes were
+−0.036 [−0.172, +0.073] and +0.013 [−0.172, +0.198] m/s.
+Vector error declined at 15 of 19 sites against the grid blend
+with a mean change of −0.220 [−0.410, −0.016] m/s. Direction
+MAE was 42.34° versus 44.67° on 328 reports at observed speeds
+of at least 1 m/s. The 95% intervals use 5,000 paired draws of
+50 km tiles and reflect site sampling on this day alone.
+
+All 76 strong observations came from six sites. Their mean
+was 10.19 m/s against 5.31 m/s for the candidate. Its maximum
+at these times and sites was 7.35 m/s. Of 26 strong valley
+reports, ROE supplied 17, COM eight and VSMAD one. The corrected
+grid blend detected six and REA-L detected 22. The candidate's
+nominal 90% limits covered 935 of 1,036 observations (90.3%),
+including 22 of 26 strong valley reports but only 20 of 50
+strong high-site reports. All 34 strong misses lay above the
+upper bound. Diagnose where the signal is lost between the
+raw input, statistical correction and final projection before
+expanding the pilot. A single day cannot establish annual skill.
 
 ## Which stations account for the strong winds?
 

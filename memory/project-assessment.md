@@ -510,10 +510,23 @@ At f120351 the shorter boundary strips cut this to 14.84 s
 (6036165). The first three hours on each of three reference
 dates matched both targets and packed limits exactly (6036165,
 6036167/68). Job 6036166 reproduced all 14 wind variables and
-both limits for one projected January hour. Keep these options
-experimental. Stream both the GP and directional targets through
-the bounded update, then test adjacent days with live retrieval,
-restart and durable publication before revising the budget.
+both limits for one projected January hour. The live CPU
+stream at 2a1b371 recovered two station checkpoints after
+6036194. Jobs 6036229/30 reproduced all 14 wind variables,
+25 forcing endpoints and 24 packed pairs per day exactly
+for 8–9 January 2019. Both jobs shared a host and took 831
+and 884 s. Independent audit 6036231 checked the stored pair.
+
+At 4313d4a the new 10 January run 6036239 took 565 s on eight
+CPUs through durable publication, with 2.05 s total wait and
+read time for maps 2–24. Job 6036246 checked the 9–10 January
+join and station extraction. At 46e1f90 the candidate had
+speed MAE 1.369 vs 1.404 m/s grid blend and 1.356 point MLWind
+at 45 sites. Vector error fell by 0.220 m/s vs the grid blend.
+The candidate missed all 76 observations above 8 m/s and its
+limits covered only 42. Diagnose strong winds before extending
+the private pilot. Retain the original budget pending matched
+concurrency tests.
 See hybrid_wind/terrain_calibration.md.
 
 At 0714140 two Alpine sites accounted for 77–89% of the strong

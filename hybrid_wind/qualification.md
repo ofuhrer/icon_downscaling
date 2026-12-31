@@ -101,8 +101,20 @@ reduced warm station steps from 20.40 to 17.96 s with concurrent
 interpolation and tree evaluation, then to 14.84 s using shorter
 strips near the boundary. All five map fields matched exactly
 on 1 January 2023. These rates exclude first-hour startup.
-Time this station stage alongside the solver with fresh inputs
-and durable publication before extrapolating throughput.
+The [live directional pilot](terrain_calibration.md#streaming-the-directional-correction-through-publication)
+restarted 8 January 2019 and reproduced both 8 and 9 January
+exactly. A new day, 10 January, took 565 s on eight CPUs
+through durable publication. The fresh 9 January replay took
+884 s while sharing a host with the recovery. Keep the original
+budget until matched tests quantify the effect of concurrency.
+
+[On 10 January](terrain_calibration.md#verification-on-10-january-2019)
+the projected model had speed MAE of 1.369 m/s against 1.404
+for the grid blend and 1.356 for point MLWind. Neither difference
+was decisive. The model improved vector error against the grid
+blend but missed all 76 strong station-hours. REA-L detected 28
+with 53 false alarms. Nominal 90% limits covered 42 of 76 strong
+winds. Keep the candidate experimental.
 
 The earlier [conditional correction](#conditional-speed-correction)
 reduced hourly and annual-mean speed error at withheld stations

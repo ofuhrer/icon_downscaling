@@ -19,8 +19,10 @@ The [CPU and CUDA replays](#replay-with-concurrent-reads-or-a-single-gpu)
 measure streaming on the same archived cases. The [coupled
 replay](#replay-with-live-station-analysis) includes concurrent
 weather preparation, station inference and private publication.
-Keep the analysis experimental. Strong valley winds, high-site
-uncertainty and full-year performance remain unresolved.
+The [directional pilot](terrain_calibration.md#streaming-the-directional-correction-through-publication)
+adds the bounded update and verifies the stored products across
+three consecutive days. [Strong winds](terrain_calibration.md#verification-on-10-january-2019),
+high-site uncertainty and full-year performance remain unresolved.
 
 The [conditional speed correction](#conditional-speed-correction)
 improved the two annual point comparisons against the dated
@@ -2355,3 +2357,91 @@ The shorter strips use a separate checkpoint key. If the
 encoder comparison fails, retain the failing evidence and
 start with the full strips in a new directory. The default
 uses full strips and serial weather and tree evaluation.
+
+### Streaming the directional targets
+
+The CPU reference test at 2a1b371 is limited to 8 and 9 January
+2019. It uses the [live station replay](#replay-with-live-station-analysis)
+launcher on eight pp-long CPUs. Keep the weather and wind
+preparation snapshot at 27e992e, HICAR at 0294a983, the annual
+calibration in hybrid-f65469e and trees in hybrid-bf5839f.
+The solver and the two-target reader come from 2a1b371.
+Generate the station arguments with window_plan.request
+separately for each date. Use the committed sources and a
+verified window.sha256. The manifest of this experiment also
+checks the non-code files in the current snapshot.
+
+Run the first date in direction-stop mode. This prepares the
+whole day of weather but reads only the first three direct
+wind endpoints. It stops before the third station calculation.
+Check the terminal Slurm state, both packed bounds, 14 wind
+variables and the absence of a completed product before
+launching direction-resume with the completed job ID. Use
+direction-fresh for the second date with no restart argument.
+
+```bash
+rev=2a1b37129ceb5843d0620fc6c3ed4a95eac7ba98
+manifest=319ceb03c7d31116809314b0e710296fa095b89f11aa0028171524a8024a8e95
+cd "$SCRATCH/icon_hicar/hybrid-${rev:0:7}"
+prior=()
+if [[ $MODE == direction-resume ]]; then prior=("$STOP_JOB"); fi
+bash scripts/check_slurm_partition.sh pp-long >/dev/null &&
+sbatch -p pp-long --nodes=1 --ntasks=1 --cpus-per-task=8 \
+  --mem=42G --time=00:35:00 --no-requeue --parsable -o "$PWD/day-%j.log" \
+  "$PWD/hybrid_wind/stream_day.sh" "$rev" "$manifest" \
+  "$BEGIN" "$STATIONS_SHA" "$EXPECTED_COUNTS" "$TEST_SITES" "$MODE" "${prior[@]}"
+```
+
+The cycle and block directories are always new. The restart
+uses the closed predictors and the saved five-field checkpoints,
+then repeats wind processing from midnight. Each checkpoint
+supplies the GP speed and the directional speed to the bounded
+update. The separate statistical centre and percentiles are
+used to pack the intervals. Both finished products must be
+present with a checked pair.json.ready before downstream use.
+
+For 10 January set BEGIN=2019-01-10T00 and MODE=direction-pilot.
+Use the same submission above with these replacements before
+changing to the driver directory.
+
+```bash
+rev=4313d4ad279bc24d1536b47ab3e1aeef9978ab8e
+manifest=7f16b733c24daa91942d8e0970ea27323e9f6cb7d6a8ae6f7aaf5e63047ff99b
+```
+
+This derives the checkpoint identity from the closed predictors.
+The producer records the packed grid hashes for subsequent
+readback. Only the first two days have prior reference winds
+and interval hashes. Keep all three days under directional_stream_v1
+in the durable hybrid_wind directory, separate from the archive.
+
+Use independent pp-long allocations with the standard verified
+Python environment and snapshots below. Set `s=$SCRATCH/icon_hicar`
+and point `p` to the durable directional_stream_v1 directory.
+Run from fresh scratch directories after the relevant producers
+succeed. The first check uses only durable products and the
+two reference hashes in the audit code.
+
+```bash
+# 43a92b6, two CPUs, revision and manifest of the 8–9 January producers
+python -m hybrid_wind.corridor_stream_audit "$p/job-6036229" "$p/job-6036230" \
+  2a1b37129ceb5843d0620fc6c3ed4a95eac7ba98 \
+  319ceb03c7d31116809314b0e710296fa095b89f11aa0028171524a8024a8e95
+# 7d5faf6, four CPUs, tree and grid environment as for the directional patches
+export OPENBLAS_NUM_THREADS=4 OMP_NUM_THREADS=4 NUMBA_NUM_THREADS=4
+export TREE_FILE="$s/hybrid-bf5839f/trees.npz"
+python -m hybrid_wind.corridor_stream_sites "$s" "$p" 6036230 6036239
+```
+
+The second check needs both original weather cycles and target
+files to reconstruct the cheap controls at the 48 test cells.
+Transfer the two dated NPZ files with ready markers and verified
+checksums. With 46e1f90, run the following locally in an empty
+directory. Use absolute paths for the local hybrid data and
+the extracted station files. The scorer checks the previous
+9 January results before writing scores, pairs, sites and limits
+as CSV tables.
+
+```bash
+python3 -m hybrid_wind.corridor_stream_score "$LOCAL_HYBRID" "$EXTRACTED"
+```
