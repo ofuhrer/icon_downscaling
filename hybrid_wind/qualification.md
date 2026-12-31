@@ -14,9 +14,10 @@ show that most lost hits disappear during statistical correction,
 which also removes many false alarms. Even the strongest of 25
 nearby grid cells missed 136 of 186 events.
 
-The [five January days](#five-consecutive-days-in-january) also favour
-the hybrid over the gridded blend, with lower speed MAE for point
-MLWind. The two samples share 1 January. The [annual station
+For [1–7 January](#seven-consecutive-days-in-january) the hybrid
+scored 1.597 m/s for speed against 1.618 for the gridded blend
+and 1.541 for point MLWind. Nominal 90% coverage fell to 53.5%
+at high sites. The two samples share 1 January. The [annual station
 controls](#independent-2019-point-benchmarks) show that short samples
 can reverse the ranking of site means. Complete the full 2019
 comparison before interpreting annual skill. The [resource
@@ -2985,3 +2986,82 @@ local discontinuity. These estimates isolate reporting changes
 for the point GP in one weather year. They do not estimate a
 climate trend, account for instrument changes, or bound the
 effect on the 250 m field after projection.
+
+### Seven consecutive days in January
+
+For 7 January 2019 e3dfd87 jobs 6034211–6034213 took 421 s on
+four CPUs, 888 s on an exclusive node and 65 s on four CPUs. The
+two days shared the correct midnight predictor and wind fields.
+Mean absolute speed change was 0.162 m/s. The maximum absolute
+residual on 7 January was below 7.64 × 10⁻¹⁴ kg m⁻² s⁻¹.
+At d4cd13d check 6034606 found 409 distinct hours. At dcc546d
+readback 6034607 checked 44,928 grid values over 13 independent
+days with eight joins. Selection SHA-256 was
+`1da3bdfcd94bf6663a763d182fcb3f83d4d49112062cab1da50ae368a8cf5b4a`.
+At a943af0 all 28 arrays matched the six-day replay exactly.
+
+The week has 7,403 matched reports from 46 sites, with 601
+speeds above 8 m/s. Speed MAEs weight stations equally. Vector
+errors use 3,192 pairs and directions use 2,329 pairs with
+observed speed ≥1 m/s. Speed and vector errors are in m/s.
+
+| Method | Speed MAE | High | Valley | Hits | False alarms | Mean vector error | Direction MAE |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Point MLWind | 1.541 | 2.677 | 1.556 | 71 | 121 | — | — |
+| Gridded blend | 1.618 | 2.931 | 1.547 | 82 | 171 | 2.388 | 35.94° |
+| Hybrid | 1.597 | 2.967 | 1.512 | 114 | 196 | 2.149 | 34.19° |
+
+The hybrid gain in speed MAE over the gridded blend was 0.021 m/s
+or 0.015 without CHA. The full-network point blend scored 1.564.
+The hybrid missed 487/601 strong winds, including 119/127 in
+valleys. It had 67 valley false alarms. Its nominal 90% interval
+covered 80.4% overall, 53.5% at high sites and 83.4% in valleys.
+These observations are temporally correlated and share 1 January
+with the original quarterly sample. Keep the intervals experimental.
+
+### HICAR during the final two days of 2019
+
+The independent overlap with the Swiss 200 m HICAR run is the
+initialization of the January 2020 integration. At 24fab4d
+6034532 rejected the extra record in segment 000. Audit 6034533
+and the HICAR segment validator confirmed that the cold start has
+a masked initial record before the first hourly mean. At 336a3db
+6034534 and 6034535 checked the four segments 000–003, requiring
+the initial mask on all three wind quantities and 48 subsequent
+hourly means. They took 24 and 20 s on four CPUs. The 31 December
+extract matched 6033688 byte for byte. The HICAR source pin was
+0294a983.
+
+The 27e992e hybrid ran 30 December from the following day's
+boundary check at cd2d15c. Jobs 6034538–6034540 took 440, 902
+and 68 s on four, eight and four shared CPUs. Both predictor and
+wind joins passed. The midnight change was 0.166 m/s. Job 6034619
+at d4cd13d found 433 distinct hours including 16 eligible days.
+At dcc546d 6034618 verified 48,384 grid values across 14 days
+of 2019 with nine joins. Selection SHA-256 was
+`4ebc2e92c933ba706516db05cc1947b12dfb7d559c01843ecd53029bf778ce7b`.
+At a943af0 speeds and intervals for 31 December matched the
+90e8b1b tables byte for byte, and vector statistics matched within
+10⁻¹². The checks used the independent annual controls.
+
+Speed MAE weights 48 sites equally on 30 December (1,101 pairs)
+and 46 sites on 31 December (1,083 pairs). Each day has 456
+vectors at 19 sites. Direction uses 259 and 270 reports with
+observed speed ≥1 m/s. Wind errors are in m/s.
+
+| Predictor | Speed 30 Dec | Speed 31 Dec | Mean vector error 30 Dec | Mean vector error 31 Dec | Direction 30 Dec | Direction 31 Dec |
+|---|---:|---:|---:|---:|---:|---:|
+| Point MLWind | 1.172 | 1.190 | — | — | — | — |
+| Full-network point blend | 1.091 | 1.099 | — | — | — | — |
+| Gridded REA-L | 1.207 | 1.322 | 1.594 | 1.554 | 49.73° | 47.46° |
+| Gridded blend | 1.162 | 1.213 | 1.913 | 1.862 | 49.73° | 47.46° |
+| Hybrid | 1.110 | 1.156 | 1.725 | 1.604 | 54.91° | 50.72° |
+| HICAR | 1.145 | 1.314 | 1.354 | 1.325 | 52.34° | 47.62° |
+
+HICAR had the lowest mean vector error on both days despite
+a speed bias of −0.567 and −0.528 m/s. Hybrid direction error
+exceeded the gridded blend on both days. The hybrid detected
+8/19 and 0/45 speeds above 8 m/s. HICAR detected 10/19 and
+4/45. Nominal 90% hybrid coverage was 75.8% and 78.8%.
+Conditions changed between hours 0–24 and 24–48. The comparison
+cannot isolate spin-up effects or establish annual HICAR skill.

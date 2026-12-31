@@ -82,8 +82,8 @@ for 20 years. Keep this estimate separate from the shared costs above.
 The faster mode remains an engineering test.
 
 The private pilot under the durable root in
-`hybrid_wind/pilot_27e992e` passed reconciliation in 6034462 with 337
-distinct hours and 12 complete days matching the station calendar.
+`hybrid_wind/pilot_27e992e` passed reconciliation in 6034619 with 433
+distinct hours and 16 complete days matching the station calendar.
 The 2005 opening days use an earlier package. The last hour of 2024 is
 a partial day. Keep those three products out of the daily release.
 Additional one-hour tests on leap day 2008 and either side of midnight
@@ -259,35 +259,35 @@ below 1 m/s. The paired equal-site change was +0.060 [−0.083,
 +0.185] m/s. Both controls use REA-L direction.
 
 At 07183f0 jobs 6034528 and 6034530 from 1cd662c replicated
-    point controls over 8,758 independent 2023 hours. Exclude the
-    last two. On 396,519 pairs, hourly and annual site mean MAEs
-    were 1.219 and 0.745 m/s for MLWind, 1.231 and 0.766 for the
-    dated point blend. Across 23 sites with ≥90% joint monthly
-    coverage both kept the same bias sign at every site between
-    2019 and 2023. Station REA-L best captured changes in those
-    means (0.082 m/s MAE). At fa20355 the 165,879 complete 2023
-    vectors showed lower RMSE for the dated blend (2.356 vs 2.510)
-    but higher mean error (1.904 vs 1.840) than station REA-L.
-    
-    At ca9724a using the same 2020 reports and weather with all
-    20 masks reproduced the 2005 and 2020 controls exactly. The
-    2024 vs 2005 masks shifted predicted annual point GP means by
-    +0.0014 m/s across 48 sites but −0.196 at one. Check network
-    discontinuities locally before interpreting climate trends.
-    
-    At e60eec8, speed, within-hour cancellation and direction account
+point controls over 8,758 independent 2023 hours. Exclude the
+last two. On 396,519 pairs, hourly and annual site mean MAEs
+were 1.219 and 0.745 m/s for MLWind, 1.231 and 0.766 for the
+dated point blend. Across 23 sites with ≥90% joint monthly
+coverage both kept the same bias sign at every site between
+2019 and 2023. Station REA-L best captured changes in those
+means (0.082 m/s MAE). At fa20355 the 165,879 complete 2023
+vectors showed lower RMSE for the dated blend (2.356 vs 2.510)
+but higher mean error (1.904 vs 1.840) than station REA-L.
+
+At ca9724a using the same 2020 reports and weather with all
+20 masks reproduced the 2005 and 2020 controls exactly. The
+2024 vs 2005 masks shifted predicted annual point GP means by
++0.0014 m/s across 48 sites but −0.196 at one. Check network
+discontinuities locally before interpreting climate trends.
+
+At e60eec8, speed, within-hour cancellation and direction account
 for 0.088, 0.075 and 0.029 m/s of the four-day hybrid vector gain
 over the gridded blend. At a3380bc a cheap alternative accounting
 for six ten-minute REA-L winds cut blend error by 0.008 and 0.066
 m/s on the February and July development days. The hybrid remained
 ahead on both, HICAR led in July. Keep the frozen comparison.
 
-The 1–5 January 2019 window reproduced all 28 earlier arrays
-for 1–4 January. At c077c22 across 5,289 pairs the hybrid speed
-MAE was 1.647 vs 1.670 m/s for the gridded blend and 1.587 for
-point MLWind. Mean vector error was 2.205 vs 2.435 for the blend.
-The hybrid detected 103 of 473 winds above 8 m/s with 152 false
-alarms. The nominal 90% interval covered 54.7% at high sites.
+The 1–7 January 2019 window reproduced all 28 earlier arrays
+for 1–6 January. At a943af0 across 7,403 pairs the hybrid speed
+MAE was 1.597 vs 1.618 m/s for the gridded blend and 1.541 for
+point MLWind. Mean vector error was 2.149 vs 2.388 for the blend.
+The hybrid detected 114 of 601 winds above 8 m/s with 196 false
+alarms. The nominal 90% interval covered 53.5% at high sites.
 Keep this window separate from the quarterly sample.
 
 At 094543d even the strongest of 25 nearby cells missed 136/186
@@ -299,16 +299,27 @@ and to 18 after projection. False alarms fell from 186 to 23 to
 surface REA-L added 21 storm hits and 114 false alarms before
 projection in February 2020. Keep the original 75% correction.
 
-At cd2d15c jobs 6034232, 6034317 and 6034318 verified 31 March
-against 1 April going backwards. At 4169271 the first quarterly
-days matched earlier predictions exactly. Rotated observations
-matched within 3.56 × 10⁻¹⁵ m/s. At e3dfd87 jobs 6034205–6034207
-completed 5 January. At dcc546d readback 6034461 verified 34,560
-grid values over ten 2019 days and five joins. Check 6–7 January
-6034208–6034213. At cd2d15c 6034416–6034424 extend 2 April, July
-and October in order after 6034348. Run year_samples inventory
-between publications and quarter first, second and both locally.
-The annual manifest still requires all 365 days.
+At cd2d15c 6034232, 6034317 and 6034318 verified 31 March
+backwards. Jobs 6034416–6034418 added 2 April. At fa20355 the
+1 April predictions matched the original sample exactly. Jobs
+6034208–6034213 at e3dfd87 completed the January week.
+At 336a3db HICAR reads 6034534 and 6034535 verified both spin-up
+days, skipping the masked cold start. At cd2d15c jobs 6034538–
+6034540 added 30 December. At a943af0 the hybrid led HICAR on
+speed MAE both days, the full-network point blend beat both.
+HICAR led on mean vector error, 1.354 and 1.325 m/s vs 1.725
+and 1.604 hybrid. Weather also changed between spin-up days.
+Readback 6034618 at dcc546d verified 48,384 values from 14
+days with nine joins. Check 6034419–6034424 for 2 July and
+2 October. Complete the second-day comparison separately
+before pooling. The annual manifest requires all 365 days.
+
+At 43e9a55 jobs 6034563, 6034565 and 6034581 checked the two-hour
+Swiss 2023 pilot against the annual controls. Daily cycle 6034589
+matched all 43 predictors and 3,137,600 overlapping GP values in
+6034624. Check 6034626 with prefix_check and the 2023 station
+comparison before interpreting results. Use the separate scratch
+sample for replication.
 
 At 297e0a6 a dry run across all 7,305 days reproduced 175,320
 hourly counts from 240 monthly station files. Jobs 6034304 and
