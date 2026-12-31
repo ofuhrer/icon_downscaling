@@ -1,5 +1,5 @@
 #!/bin/bash
-# Private 2019 verification replay. Allocate one task on eight logical CPUs.
+# Private 2019 verification pilot and replay. Allocate one task on eight logical CPUs.
 set -eo pipefail
 [ ! -f /etc/profile.d/modules.sh ] || . /etc/profile.d/modules.sh
 module use "${USER_ENV_ROOT:-/mch-environment/v8}/modules"
@@ -8,7 +8,7 @@ set -u
 umask 077
 s=$SCRATCH/icon_hicar
 cd "$s"
-export STREAM_REV=${1:?} BEGIN=${3:?} STATIONS_SHA=${4:?} EXPECTED_COUNTS=${5:?} TEST_SITES=${6:?}
+export STREAM_SHA=${2:?} STREAM_REV=${1:?} BEGIN=${3:?} STATIONS_SHA=${4:?} EXPECTED_COUNTS=${5:?} TEST_SITES=${6:?}
 [[ $STREAM_REV =~ ^[a-f0-9]{40}$ && $2 =~ ^[a-f0-9]{64}$ && $BEGIN =~ ^2019-[01][0-9]-[0-3][0-9]T00$ ]]
 [[ $STATIONS_SHA =~ ^[a-f0-9]{64}$ && $SLURM_CPUS_PER_TASK == 8 ]]
 driver=$s/hybrid-${STREAM_REV:0:7}
@@ -24,9 +24,11 @@ echo "$WINDOW_SHA  $inference/window.sha256" | sha256sum -c -
 sha256sum --quiet -c "$driver/window.sha256" "$inference/window.sha256"
 bash "$driver/scripts/check_slurm_partition.sh" "$SLURM_JOB_PARTITION" >/dev/null
 unset STOP_AFTER_GP RESTART_JOB PREPARATION_COMMIT CYCLE_RESTART_DIR
+schedule=pipeline
 case ${7:?} in
     interrupt) export STOP_AFTER_GP=2 ;;
-    fresh) ;;
+    fresh|pilot) ;;
+    serial) [[ $SLURM_JOB_PARTITION == pp-long ]]; schedule=serial ;;
     resume) [[ ${8:?} =~ ^[0-9]+$ ]]; export RESTART_JOB=$8 ;;
     *) exit 2 ;;
 esac
@@ -40,7 +42,16 @@ base=$s/hybrid/lv95-6033247
 archive=/store_new/mch/msopr/olifu/icon_downscaling/hybrid_wind
 reference=$archive/pilot_27e992e
 stamp=$(date -u -d "$BEGIN:00Z" +%Y/%m/%Y%m%dT00)
-test -s "$reference/$stamp-24h.nc.ready"
+original=$reference/$stamp-24h.nc
+if [[ $7 == pilot || $7 == serial ]]; then
+    [[ $BEGIN == 2019-01-09T00 && ! -e $original && ! -e $original.ready ]]
+    original=-
+    dest=$archive/stream_pilot_v1/job-$id
+    mkdir -p "$archive/stream_pilot_v1"
+    mkdir "$dest"
+else
+    test -s "$original.ready"
+fi
 for k in weights.nc domain.nc; do
     test -f "$base/$k.ready"
     ln -s "$base/$k" .
@@ -65,7 +76,7 @@ case "$SLURM_JOB_PARTITION" in
     *) exit 2 ;;
 esac
 date -u
-"$py" -u "$driver/hybrid_wind/stream_day.py" "$cycle" "$reference/$stamp-24h.nc" "$driver" "$inference" "$mode"
+"$py" -u "$driver/hybrid_wind/stream_day.py" "$cycle" "$original" "$driver" "$inference" "$mode" "$schedule"
 date -u
 if [[ $7 == interrupt ]]; then
     test ! -e "$cycle/posterior.npz.ready"
@@ -80,11 +91,37 @@ for pass in publish retry;do
     "$py" -m hybrid_wind.publish "$work" "$cycle" "$dest/pilot_27e992e"
 done
 "$py" -m hybrid_wind.edges "$dest/pilot_27e992e" "$cycle" "$BEGIN"
-mkdir "$dest/packing"
-"$py" -m hybrid_wind.joint_product "$dest" pilot_27e992e "$BEGIN" "$WINDOW_REV" "$WINDOW_SHA" "$WINDOW_REV" --inputs "$cycle" "$inference" "$dest/packing"
+mkdir "$work/packing"
+"$py" -m hybrid_wind.joint_product "$dest" pilot_27e992e "$BEGIN" "$WINDOW_REV" "$WINDOW_SHA" "$WINDOW_REV" --inputs "$cycle" "$inference" "$work/packing"
 "$py" -m hybrid_wind.joint_product "$dest" pilot_27e992e "$BEGIN" "$WINDOW_REV" "$WINDOW_SHA" "$WINDOW_REV"
 date -u
 export PYTHONPATH=$driver
+if [[ $original == - ]]; then
+    sample=$s/hybrid/holdout-$id
+    reader=4e72e2b26567701a54febc82cfcd4c2c709abbef
+    mkdir "$sample"
+    (
+        cd "$sample"
+        export PYTHONPATH=$s/hybrid-${reader:0:7} RESULTS=$sample
+        export HC=/store_new/mch/msopr/olifu/icon_downscaling/swiss_200m/swiss_200m_wind_2020_monthly_v2
+        export SEK_INPUT=/scratch/mch/illornsj/mlwind/2_operational_input
+        export SEK_GRID=/store_new/mch/msclim/mlwind/1_deliverables/output-dataset
+        export BLOSC=$s/terrain-radiation-env-v1/lib/libblosc.so
+        printf '%s\n' "$reader" "$HICAR_COMMIT" "$BEGIN" 24 "$id" "$id" "$TEST_SITES" > sources
+        "$py" -u -m hybrid_wind.holdout "$s" "$cycle" "$work" "$BEGIN" 24
+        test -f sample.npz.ready
+        sha256sum sample.npz > sample.partial.sha256
+        mv sample.partial.sha256 sample.sha256
+    )
+    "$py" -m hybrid_wind.retain_holdout "$dest" "$sample"
+    cd "$s/hybrid"
+    mkdir "check-$id"
+    cd "check-$id"
+    "$py" -m hybrid_wind.year_samples inventory "$dest" "$s/hybrid-fe5b925/days.jsonl" --joint --station-bounds
+    "$py" -m hybrid_wind.stream_pilot "$dest" "$work" "$mode" "$schedule"
+    date -u
+    exit 0
+fi
 "$py" - "$archive" "$dest" "$BEGIN" <<'PY'
 from pathlib import Path
 from datetime import datetime

@@ -1,4 +1,4 @@
-"""Private concurrent replay. Feed hourly station maps to the pinned 27e992e solver."""
+"""Private daily pilot and concurrent replay. Feed hourly station maps to the pinned 27e992e solver."""
 
 from contextlib import ExitStack
 from datetime import datetime
@@ -106,16 +106,27 @@ def check_prefix(reference, hashes, hours):
         raise ValueError("wrong endpoints")
 
 
-def replay(cycle, original, driver, inference, mode):
+def pilot_layout(original, mode, schedule, n):
+    if mode not in ("cpu", "gpu") or schedule not in ("serial", "pipeline"):
+        raise ValueError("unknown processing mode")
+    if original is None:
+        if n != 24 or (schedule == "serial" and mode != "cpu"):
+            raise ValueError("expected a complete pilot or serial CPU control")
+    elif schedule != "pipeline":
+        raise ValueError("serial control is for new days only")
+
+
+def replay(cycle, original, driver, inference, mode, schedule):
     from stream_probe import configure, overlap
 
     start = datetime.fromisoformat(os.environ["BEGIN"])
     n = int(os.environ.get("STOP_AFTER_GP", 0)) or 24
+    pilot_layout(original, mode, schedule, n)
     if (
         n not in (2, 24)
         or start.hour
         or cycle.exists()
-        or original.name != start.strftime("%Y%m%dT00-24h.nc")
+        or (original is not None and original.name != start.strftime("%Y%m%dT00-24h.nc"))
     ):
         raise ValueError("expected fresh daily replay or two-hour interruption")
     dates = produce.period(start, n)
@@ -137,6 +148,11 @@ def replay(cycle, original, driver, inference, mode):
             "weather.log",
             ["bash", driver / "hybrid_wind/cycle.sbatch", "--pipeline", "--joint", inference],
         )
+        if schedule == "serial":
+            weather_success = weather.wait() == 0
+            print("weather done", round(monotonic() - tick, 3), flush=True)
+            if not weather_success:
+                raise RuntimeError("weather failed")
         wind = launch(
             stack,
             "wind.log",
@@ -156,6 +172,10 @@ def replay(cycle, original, driver, inference, mode):
                 str(n),
             ],
         )
+        if schedule == "serial":
+            if wind.wait() != 0:
+                raise RuntimeError("wind failed")
+            print("endpoints done", round(monotonic() - tick, 3), flush=True)
         wait_for(paths[0].with_suffix(".npz.ready"), wind)
         dom = DirectDomain(Path("domain.nc"))
         configure(stack, dom, mode)
@@ -170,7 +190,8 @@ def replay(cycle, original, driver, inference, mode):
             return load(path, date)
 
         stack.enter_context(patch.object(dom, "load", checked))
-        overlap(stack, dom, paths, dates)
+        if schedule == "pipeline":
+            overlap(stack, dom, paths, dates)
         produce.write(staging, json.dumps(flags), dom, hours, kind, paths, dates, targets, support)
         if wind.wait() != 0 or weather.wait() != 0:
             raise RuntimeError("incomplete producer")
@@ -214,14 +235,19 @@ def replay(cycle, original, driver, inference, mode):
         kind=kind,
         **flags,
     )
+    static = [dom.provenance[k] for k in ("weights", "donors", "hhl")]
+    if meta["inputs"] != [dom.digest, *hashes, digest(target), *static]:
+        raise ValueError("changed domain, input or static weights")
     signature = json.dumps(meta, sort_keys=True)
     with nc.Dataset(staging, "r+") as f:
         f.signature = signature
         f.stream_driver = os.environ["STREAM_REV"]
         f.stream_mode = mode
+        f.stream_schedule = schedule
+        f.stream_manifest = os.environ["STREAM_SHA"]
         f.stream_library = digest(Path("remap.so"))
     produce.validate(staging, signature, dom, hours, kind)
-    if compare(staging, original, n) != meta:
+    if original is not None and compare(staging, original, n) != meta:
         raise ValueError("different archived inputs or metadata")
     os.replace(staging, final)
     tmp = final.with_suffix(".pending")
@@ -229,8 +255,15 @@ def replay(cycle, original, driver, inference, mode):
     os.replace(tmp, final.with_suffix(".nc.ready"))
     if produce.run(Path("."), folder, start, n, commit, hicar, target, direct=True) != "verified":
         raise ValueError("failed frozen writer restart")
-    print("verified inputs, all 14 variables, restart", round(monotonic() - tick, 3), flush=True)
+    print("verified inputs and restart", round(monotonic() - tick, 3), flush=True)
 
 
 if __name__ == "__main__":
-    replay(*map(Path, sys.argv[1:5]), sys.argv[5])
+    replay(
+        Path(sys.argv[1]),
+        None if sys.argv[2] == "-" else Path(sys.argv[2]),
+        Path(sys.argv[3]),
+        Path(sys.argv[4]),
+        sys.argv[5],
+        sys.argv[6],
+    )

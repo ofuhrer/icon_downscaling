@@ -107,3 +107,18 @@ def test_prefix_requires_all_endpoints():
     for bad in (["zero", "one"], ["zero", "one", "wrong"], ["one", "two", "three"]):
         with pytest.raises(ValueError, match="wrong endpoints"):
             check_prefix(meta, bad, 2)
+
+
+def test_pilot_separate_from_reference():
+    from hybrid_wind.stream_day import pilot_layout
+
+    for mode in ("cpu", "gpu"):
+        pilot_layout(None, mode, "pipeline", 24)
+        pilot_layout(Path("reference.nc"), mode, "pipeline", 2)
+        with pytest.raises(ValueError):
+            pilot_layout(None, mode, "pipeline", 2)
+    pilot_layout(None, "cpu", "serial", 24)
+    with pytest.raises(ValueError):
+        pilot_layout(Path("reference.nc"), "cpu", "serial", 24)
+    with pytest.raises(ValueError):
+        pilot_layout(None, "gpu", "serial", 24)
