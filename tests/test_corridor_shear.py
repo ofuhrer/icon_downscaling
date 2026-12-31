@@ -122,3 +122,26 @@ def test_signal_excludes_missing_observations_and_already_reachable_hours():
     assert result["both"]["hits"] == 1
     assert result["either"]["hits"] == 3
     assert result["half71"]["hits"] == 1 and result["half71"]["false"] == 1
+
+
+def test_annual_controls_are_nested_and_hicar_requires_matched_hours():
+    from hybrid_wind.valley_signal import gap_counts
+
+    y = np.array([10.0, 9.0, 9.0, 10.0, 8.0, np.nan])
+    surface = np.array([8.0, 9.0, 3.0, 4.0, 7.0, 7.0])
+    upper = np.array([7.0, 6.0, 9.0, 8.0, 2.0, 8.0])
+    hicar = np.array([10.0, 10.0, 9.0, 6.0, 9.0, np.nan])
+    flags = gap_counts(y, surface, upper, hicar)
+    assert {k: int(v.sum()) for k, v in flags.items()} == dict(
+        reports=5,
+        strong=4,
+        surface_gap=3,
+        also_aloft=2,
+        upper_false=0,
+        hicar_recovers=1,
+        hicar_false=1,
+    )
+    assert "hicar_recovers" not in gap_counts(y, surface, upper)
+    hicar[3] = np.nan
+    with pytest.raises(ValueError):
+        gap_counts(y, surface, upper, hicar)

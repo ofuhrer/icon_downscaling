@@ -8,7 +8,7 @@ import pandas as pd
 
 from .daily import sealed
 from .produce import digest
-from .season_budget import THRESHOLD
+from .season_budget import THRESHOLD, read
 from .valley_ceiling import inputs
 from .valley_levels import LEVELS
 
@@ -59,6 +59,68 @@ def counts(obs, ceiling, uv):
     ]
 
 
+def annual(h):
+    """Separate station-coordinate check. HICAR is available in 2020 only."""
+    from .corridor_events import PREDICTIONS
+    from .valley_flow import winds
+
+    rows = []
+    for year, sha in PREDICTIONS.items():
+        split = "development" if year == 2020 else "transfer"
+        p = read(h / f"corridor-{split}-8893511/predictions-{year}.npz", sha)
+        _, _, a, b = winds(h, year, p)
+        upper = np.hypot(a, b)
+        surface = np.maximum.reduce([p[k] for k in ("gp", "directional", "rea", "mlwind")])
+        if not np.isfinite(surface + upper).all():
+            raise ValueError("missing speed series")
+        masks = gap_counts(p["obs"], surface, upper, p.get("hicar"))
+        for i, site in enumerate(p["ids"]):
+            if p["tpi"][i] < -50:
+                rows.append(
+                    dict(year=year, site=site, **{k: v[:, i].sum() for k, v in masks.items()})
+                )
+    frame = pd.DataFrame(rows)
+    frame.to_csv("annual.csv", index=False, mode="x")
+    print(
+        frame.assign(pair=frame.site.isin(["VSMAD", "SLFFLU"]))
+        .groupby(["year", "pair"])
+        .sum(numeric_only=True, min_count=1)
+        .to_string()
+    )
+
+
+def gap_counts(obs, surface, upper, hicar=None):
+    if (
+        obs.shape != surface.shape
+        or obs.shape != upper.shape
+        or not np.isfinite(surface + upper).all()
+    ):
+        raise ValueError("invalid station controls")
+    valid = np.isfinite(obs)
+    strong = valid & (obs > THRESHOLD)
+    missed = strong & (surface <= THRESHOLD)
+    quiet = missed & (upper <= THRESHOLD)
+    flags = dict(
+        reports=valid,
+        strong=strong,
+        surface_gap=missed,
+        also_aloft=quiet,
+        upper_false=valid & ~strong & (surface <= THRESHOLD) & (upper > THRESHOLD),
+    )
+    if hicar is not None:
+        if hicar.shape != obs.shape or not np.isfinite(hicar[valid]).all():
+            raise ValueError("missing HICAR counterpart")
+        flags.update(
+            hicar_recovers=quiet & (hicar > THRESHOLD),
+            hicar_false=valid
+            & ~strong
+            & (surface <= THRESHOLD)
+            & (upper <= THRESHOLD)
+            & (hicar > THRESHOLD),
+        )
+    return flags
+
+
 def run(h, folder):
     if (
         digest(sealed(folder, "2019-01-01"))
@@ -87,4 +149,7 @@ def run(h, folder):
 
 
 if __name__ == "__main__":
-    run(Path(sys.argv[1]), Path(sys.argv[2]))
+    if sys.argv[2] == "annual":
+        annual(Path(sys.argv[1]))
+    else:
+        run(Path(sys.argv[1]), Path(sys.argv[2]))
