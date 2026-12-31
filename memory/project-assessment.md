@@ -611,6 +611,16 @@ over MLWind. Keep the projected trial focused on hourly and terrain
 diagnostics. Avoid close rankings of estimated interannual changes.
 See [the matched comparison](../hybrid_wind/terrain_calibration.md#matched-annual-changes-in-2019-and-2023).
 
+At b21f4e6 [matching stations and calendar hours](../hybrid_wind/terrain_calibration.md#how-much-does-annual-station-selection-change-the-comparison)
+left estimated hybrid minus MLWind annual-mean MAE of −0.001
+and −0.007 m/s in 2019 and 2023 versus +0.008 and −0.083 on
+the separate 31-site panels. Most of this contrast comes from
+station selection. Hourly gains on the 23 matched sites were
+0.070 m/s both years. Spatial intervals against MLWind include
+zero. The panel retains just 480/2,410 and 281/1,907 observed
+strong valley hours. Keep the original all-site extremes alongside
+the matched annual scores. Both national samples use 24 days.
+
 At 1c0b054 [local reweighting](../hybrid_wind/terrain_calibration.md#how-many-strong-winds-can-local-reweighting-recover)
 could reach only 59/200 strong valley reports with a scalar blend
 of four surface speeds. At the 13 station coordinates in 2019,

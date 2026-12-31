@@ -1854,6 +1854,74 @@ The exact MLWind MAE was 0.109. This reversal precludes ranking
 the projected change. Retain the daily pilots for verification
 and require further qualification before a climatological run.
 
+### How much does annual station selection change the comparison?
+
+At b21f4e6 compare the hybrid with MLWind using the original
+two national days per month in each year. Recompute each station's
+signed bias and hourly MAE from the full dated point blend and
+weighted hourly error differences on the 24 days. Weight each
+sampled hour by half its month's length in days. Divide by each
+station's exact eligible report count and give stations equal
+weight. The complete point MLWind series needs no expansion.
+The separate calculation reproduced the original annual scores
+within 1e−10 m/s at every site. Changes in signed station errors
+matched the [paired change analysis](#matched-annual-changes-in-2019-and-2023)
+within 2e−15 m/s.
+
+All entries below are **hybrid minus MLWind** in m/s. Negative
+values favor the hybrid. The last two columns compare absolute
+errors of individual station means averaged over stations. These
+are estimated annual errors. The projected sample has 576 hours
+per year. The complete station and point series determine report
+eligibility and the denominators.
+
+| Selection | Sites | Hourly 2019 | Hourly 2023 | Means 2019 | Means 2023 |
+|---|---:|---:|---:|---:|---:|
+| ≥90% in every month of the given year | 31 per year | −0.0541 | −0.1070 | +0.0081 | −0.0833 |
+| Eligible separately in both years | 25 | −0.0858 | −0.0894 | −0.0315 | −0.0442 |
+| Eligible on joint calendar, each year's own hours | 23 | −0.0703 | −0.0694 | −0.0020 | −0.0072 |
+| Same 199,838 station-hours in each year | 23 | −0.0695 | −0.0695 | −0.0011 | −0.0071 |
+
+The 2023 minus 2019 contrast in the annual-mean error gap was
+−0.0913 m/s. Restricting both years to the same 25 eligible sites
+reduced that contrast to −0.0127. Requiring ≥90% joint coverage
+in every month also removed SLFKE2 and SLFSC3. On the resulting
+23 sites the contrast was −0.0052. Matching hours within those
+sites changed it by less than 0.001. This ordered comparison
+shows sensitivity to station selection. It does not establish
+a change in forecast skill over time.
+
+At matched sites and hours the estimated MAEs of station means
+were 0.6903 vs 0.6914 in 2019 and 0.7010 vs 0.7080 in 2023.
+Changing the full-year estimation control among dated blend,
+directional point and MLWind reversed the ranking in each year.
+For the dated blend, 95% intervals from 5,000 paired resamples of
+16 occupied 50 km tiles were [−0.163, +0.162] and [−0.171, +0.162].
+The hourly contrasts with MLWind also spanned zero. Against the
+gridded blend, estimated hourly gains were 0.133 and 0.147 m/s
+and gains on station means were 0.136 and 0.152. All four paired
+spatial intervals against the gridded blend excluded zero. These
+intervals condition on sampled dates and omit day-sampling error.
+
+**Coverage of extremes.** Count observed station-hours above
+8 m/s across the 13 valley holdouts over each available year.
+The original annual panels included 520/2,410 in 2019 and
+1,881/1,907 in 2023. The final matched panel retains five valley
+sites and only 480 and 281 such reports. Both Mattmark and Flüela
+drop out. Report the all-site extreme scores alongside any matched
+annual result. These counts describe observations and do not
+measure annual projected hits.
+
+**Check on completed months.** Using the two known 2019 point
+series (directional and MLWind) as separate targets, replace each
+calendar month in order in the two-day estimates. For every one
+of the 12 prefixes the weighted hourly reconstruction matched
+the monthly replacement calculation within 1e−10 m/s on the 31
+sites. At 12 months both reproduced exact point errors and the
+day-sampling variance vanished. The verified 23-day January file
+was rejected as an incomplete month. Keep it outside the annual
+replacement calculation.
+
 ### Ten consecutive days in January 2019
 
 The [continuous verification](README.md#continuous-january-verification)

@@ -27,7 +27,10 @@ winds and uncertainty at exposed sites remain unresolved.
   hourly MAE was 1.115 vs 1.257 and 1.180 m/s. The corresponding
   estimated MAE of annual means was 0.709 vs 0.793 for MLWind.
   Across both samples the hybrid detected one of 200 strong valley
-  reports. The annual samples have different reporting populations.
+  reports. [Matching 23 stations and reporting hours](terrain_calibration.md#how-much-does-annual-station-selection-change-the-comparison)
+  reduces the estimated annual-mean MAE advantage over MLWind in
+  2023 from 0.083 to 0.007 m/s. The matched panel excludes both
+  Mattmark and Flüela.
   A [20-year holdout panel](qualification.md#historical-verification-coverage-and-changes-of-installation)
   is available for independent station checks. Its coverage changes
   markedly over time. On the [sparsest day](terrain_calibration.md#a-national-day-at-minimum-historical-support)
@@ -3086,6 +3089,19 @@ The [verified interval](terrain_calibration.md#continuous-verification-through-2
 ends at 24 January 00 UTC. The final eight producer and reader
 pairs were submitted. Recheck Slurm and retrieve their verified
 outputs before scoring the month.
+
+### Annual station selection
+
+At b21f4e6 use the pinned samples from terrain_support.SAMPLES,
+station forecasts from corridor-transfer-8893511 and the original
+grid in sek2020. In a fresh private directory with the source on
+PYTHONPATH and H the absolute hybrid data root run
+`python3 -m hybrid_wind.annual_population "$H"`. Check contrasts.csv
+for each full-year control, sites.csv for the dated blend, composition.csv
+for the ordered change in model error gaps and valleys.csv for
+observed strong winds retained at each stage. See the
+[station selection results](terrain_calibration.md#how-much-does-annual-station-selection-change-the-comparison).
+The two annual national samples remain fixed at 24 days each.
 
 ### Matched 2023 replication
 
