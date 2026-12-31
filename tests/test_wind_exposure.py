@@ -94,3 +94,27 @@ def test_toggle_only_uses_available_contemporary_reports():
     np.testing.assert_array_equal(d["without"], [[2.0, np.nan, 4.0], [1.0, np.nan, 5.0]])
     with pytest.raises(ValueError, match="absent"):
         toggle(v, early, 2)
+
+
+def test_calendar_masks_drop_leap_days_and_align_midnight():
+    from hybrid_wind.corridor_history_effect import calendar_rows
+
+    ending = np.arange("2005-01-01T01", "2025-01-01T01", dtype="datetime64[h]")
+    start = np.arange("2020-01-01T00", "2020-12-31T22", dtype="datetime64[h]")
+    start = start[start.astype("datetime64[D]") != np.datetime64("2020-02-29")]
+    for year in (2005, 2008, 2020, 2024):
+        ix = calendar_rows(ending, start + np.timedelta64(1, "h"), year)
+        midnight = "02-29" if year % 4 == 0 else "03-01"
+        assert str(ending[ix[1415]]) == f"{year}-{midnight}T00"
+        assert str(ending[ix[1416]]) == f"{year}-03-01T01"
+        assert str(ending[ix[-1]]) == f"{year}-12-31T22"
+
+
+def test_pseudo_trend_is_per_decade_and_signed():
+    from hybrid_wind.corridor_history_effect import summarize
+
+    v = np.column_stack([np.arange(20) * 0.02, np.r_[np.ones(10), np.zeros(10)]])
+    change = summarize(v)
+    assert change["per_decade"][0] == pytest.approx(0.2)
+    assert change["step_year"][1] == 2015
+    assert change["step"][1] == -1
