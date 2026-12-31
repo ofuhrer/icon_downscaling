@@ -3008,3 +3008,38 @@ def test_joint_blocks_reject_negative_unordered_or_incomplete_maps():
     for bad in ([1, 2, 3, 4], [2, 3, 1, 2], [-1, 2, 1, 3], [1, 2, 0, np.nan], [1, 2]):
         with pytest.raises(ValueError):
             checked(np.array(bad).reshape(-1, 1, 1))
+
+
+def test_joint_overlap_checks_all_packed_grids_and_dates():
+    import json
+    from hybrid_wind.envelope_score import overlap, JOINT, REV
+
+    sig = dict(product="p", receipt="r", posterior="gp", table="q", fit="a", hicar="h", grid="g")
+    series = {
+        k: np.arange(24)
+        for k in (
+            "hashes",
+            "ending_utc",
+            "hybrid",
+            "conditional",
+            "speed",
+            "lower",
+            "upper",
+            "counts",
+            "lag",
+        )
+    }
+    joined = dict(
+        series,
+        ids=["A"],
+        bounds=np.ones((2, 24)),
+        signature=json.dumps(dict(sig, revision=JOINT, mode="joint")),
+    )
+    original = dict(joined, signature=json.dumps(dict(sig, revision=REV)))
+    overlap(joined, original)
+    with pytest.raises(AssertionError):
+        overlap(joined, dict(original, hashes=np.arange(24) + 1))
+    with pytest.raises(ValueError):
+        overlap(joined, dict(original, signature=json.dumps(dict(sig, revision=REV, grid="x"))))
+    with pytest.raises(ValueError):
+        overlap(joined, dict(original, ending_utc=np.repeat(0, 24)))

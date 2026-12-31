@@ -27,6 +27,9 @@ EARLY = "ed094654414ed672347e06841f5eb0a4154d59762bbf5dc53c89573ed3cbf0c4"
 SELECTION = "59f0975401e31f2a8018cccb31439c9b721716184177863f5ac59d9c085531cb"
 
 
+JOINT = "f58bd664e14f008acd6887d71560df336651a214"
+
+
 def observations(h, day, sig):
     if day == "2005-01-01":
         folder = h / "opening-9d1a037"
@@ -71,8 +74,17 @@ def observations(h, day, sig):
 
 def overlap(a, b):
     t = np.searchsorted(a["ending_utc"], b["ending_utc"])
-    if len(t) != 1 or len(a["ending_utc"]) != 24:
-        raise ValueError("need one pilot hour and one day")
+    x, y = (json.loads(str(f["signature"])) for f in (a, b))
+    joint = x["revision"] == JOINT and x.get("mode") == "joint"
+    expected = {2: 1, 24: 24} if joint else {24: 1}
+    if (
+        expected.get(len(a["ending_utc"])) != len(t)
+        or y["revision"] != REV
+        or y.get("mode", "separate") != "separate"
+        or np.any(t >= len(a["ending_utc"]))
+        or len(set(t)) != len(t)
+    ):
+        raise ValueError("wrong control window or revision")
     for k in (
         "hashes",
         "ending_utc",
@@ -87,8 +99,8 @@ def overlap(a, b):
         np.testing.assert_array_equal(a[k][t], b[k])
     np.testing.assert_array_equal(a["bounds"][:, t], b["bounds"])
     np.testing.assert_array_equal(a["ids"], b["ids"])
-    for k in ("product", "receipt", "posterior", "table", "fit", "revision", "hicar", "grid"):
-        if json.loads(str(a["signature"]))[k] != json.loads(str(b["signature"]))[k]:
+    for k in ("product", "receipt", "posterior", "table", "fit", "hicar", "grid"):
+        if x[k] != y[k]:
             raise ValueError("pilot source changed")
 
 
@@ -103,7 +115,7 @@ def score(h, folder, pilot=None):
     job, expected = REFERENCE["2023-01-01"]
     topo = sealed(h / f"conditional-{job}", "sample")
     if (
-        rev != REV
+        rev not in (REV, JOINT)
         or pin != HICAR
         or digest(table) != sha
         or digest(model) != MODEL
@@ -126,6 +138,11 @@ def score(h, folder, pilot=None):
         int(count),
     ):
         raise ValueError("wrong signature")
+    if (
+        rev == JOINT
+        and (sig.get("mode") != "joint" or int(first) != 0 or int(count) not in (2, 24))
+    ) or (rev == REV and (int(count) not in (1, 24) or sig.get("mode", "separate") != "separate")):
+        raise ValueError("unknown envelope protocol")
     d = observations(h, day, sig)
     rows = np.arange(int(first), int(first) + int(count))
     cols = np.flatnonzero(np.isin(a["ids"], d["ids"]))
@@ -136,7 +153,7 @@ def score(h, folder, pilot=None):
             raise ValueError("compare against pilot")
         with np.load(sealed(pilot, "sample")) as b:
             overlap(a, b)
-        print("matched pilot including full packed grid hashes")
+        print("matched control including full packed grid hashes")
     for k, old in (("speed", "gp"), ("hybrid", "hybrid")):
         np.testing.assert_array_equal(a[k][:, cols], d[old][rows])
     gp = Frozen(model)
