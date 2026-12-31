@@ -584,3 +584,19 @@ def test_direction_warning_matches_site_and_both_vector_lengths():
     assert matched(valid, warn, angle, dict(rea=raw, projected=pred)) == dict(
         matched=1, matched_sites=1, matched_fraction=1, matched_control=0.5
     )
+
+
+def test_vector_warning_uses_vector_length_and_reports_extra_turns():
+    import numpy as np
+    from hybrid_wind.direction_warning import score
+
+    measured = np.tile([3, 3, 0], (1, 4, 1))
+    projected = np.array([[[3, 0.5, 0], [3, -1, 0], [3, 1, 0], [3, -0.5, 0]]])
+    rows = score(
+        "test", dict(measured=measured), np.ones(4, bool), dict(rea=measured, projected=projected)
+    )
+    counts = {r["turn"]: (r["n"], r["reversed"]) for r in rows if r["method"] == "projected"}
+    assert counts["weak"] == (2, 1)
+    assert counts["large_only"] == (1, 1)
+    assert counts["either"] == (3, 2)
+    assert counts["neither"] == (1, 0)

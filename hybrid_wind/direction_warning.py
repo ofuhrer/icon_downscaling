@@ -60,11 +60,18 @@ def score(period, data, ground, models):
     rows = []
     for threshold in (1.0, 2.5):
         eligible, valid, warn, err = errors(data["measured"], models, threshold)
+        u, v = np.moveaxis(models["projected"][..., 1:].astype(float), -1, 0)
+        weak = np.hypot(u, v) < 1
         for mast, keep in (("all", np.ones_like(ground)), ("10m", ground)):
             for group, subset in (
                 ("all", valid),
                 ("large", valid & warn),
                 ("small", valid & ~warn),
+                ("weak", valid & weak),
+                ("other", valid & ~weak),
+                ("either", valid & (weak | warn)),
+                ("neither", valid & ~weak & ~warn),
+                ("large_only", valid & ~weak & warn),
             ):
                 mask = subset & keep
                 if not mask.any():
