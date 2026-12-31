@@ -42,3 +42,19 @@ def test_calendar_embargo_and_monthly_pairing():
     b["ending"][-1] += np.timedelta64(1, "h")
     with pytest.raises(AssertionError):
         align(a, b)
+
+
+def test_repeated_draws_match_direct_two_day_expansion():
+    from hybrid_wind.matched_changes import sensitivity
+
+    y = np.ones((96, 1))
+    obs = [y, y]
+    target = [y, y + np.repeat([0.0, 1.0, 2.0, 3.0], 24)[:, None]]
+    weights = np.array([[2.0, 0.0, 2.0, 0.0], [0.0, 2.0, 0.0, 2.0]])
+    r = sensitivity(obs, target, obs, weights, {"other": [y, y + 1.25]})
+    assert r["exact"] == r["average"] == 1.5
+    assert r["site_mae"] == r["score_mae"] == 0.5
+    assert r["other_win_fraction"] == 0.5
+    exact = sensitivity(obs, target, target, weights, {"other": [y, y + 1.25]})
+    assert exact["site_mae"] == 0.0
+    assert exact["other_win_fraction"] == 0.0

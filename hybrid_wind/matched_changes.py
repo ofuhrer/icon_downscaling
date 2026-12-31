@@ -11,6 +11,7 @@ from .monthly_estimates import estimate
 from .monthly_sensitivity import SHA, half_samples
 from .season_budget import expand, read
 from .season_sample import MONTHLY, REPLICATION
+from .season_sampling import draws, estimate as weighted_estimate
 from .verification_plan import annual_sets
 
 
@@ -58,6 +59,39 @@ def sampled_change(obs, proxies, targets, ix, sizes):
     days = right[2]["bias"] - left[2]["bias"]
     _, se = expand(days, sizes)
     return err, se, days
+
+
+def sensitivity(obs, target, proxy, weights, benchmarks):
+    """Compare complete-year scores with repeated paired draws of whole days."""
+    if len(obs) != 2 or not np.array_equal(np.isfinite(obs[0]), np.isfinite(obs[1])):
+        raise ValueError("unpaired hours")
+
+    def change(series):
+        a, b = series
+        return np.nanmean(b - a, 0)
+
+    truth = change(target) - change(obs)
+    actual = abs(truth).mean()
+    a, b = [
+        weighted_estimate(y, t, weights, p)[0] for y, t, p in zip(obs, target, proxy, strict=True)
+    ]
+    diff = b - a
+    scores = abs(diff).mean(1)
+    lo, hi = np.quantile(scores, [0.025, 0.975])
+    row = dict(
+        draws=len(weights),
+        exact=actual,
+        average=scores.mean(),
+        low=lo,
+        high=hi,
+        site_mae=abs(diff - truth).mean(),
+        score_mae=abs(scores - actual).mean(),
+    )
+    for k, series in benchmarks.items():
+        score = abs(change(series) - change(obs)).mean()
+        row[k + "_exact"] = score
+        row[k + "_win_fraction"] = (scores < score).mean()
+    return row
 
 
 def run(h, products=None):
@@ -109,6 +143,15 @@ def run(h, products=None):
                     *sampled_change(obs, fields(proxy), [x[ix], y[ix]], ix, sizes),
                     truth=exact,
                 )
+    checks = []
+    strata = np.repeat(np.arange(12), sizes)
+    controls = {k: fields(k) for k in ("mlwind", "blend", "rea")}
+    for k in (2, 4, 8, 16):
+        weights = draws(strata, k, trials=5000, seed=2023)
+        for name in ("blend", "mlwind"):
+            result = sensitivity(obs, fields("directional"), controls[name], weights, controls)
+            checks.append(dict(days_per_year=k * 12, proxy=name, **result))
+    pd.DataFrame(checks).to_csv("sampling.csv", index=False, mode="x")
     if products is not None:
         old, new, sha = products
         samples = [read(Path(old), SHA), read(Path(new), sha)]
