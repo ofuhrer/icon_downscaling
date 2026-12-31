@@ -26,3 +26,34 @@ def test_update_damps_calm_and_respects_rim():
     np.testing.assert_allclose(target, 5)
     assert before[0, 0] == 0 and before[0, 1] == 1
     np.testing.assert_allclose(before, u + 0.75 * (tapered - u) * u / np.hypot(u, 0.5))
+
+
+def test_projection_metrics_pool_cells_and_hold_stations_equal():
+    from hybrid_wind.network_projection_score import summarize
+    from hybrid_wind.network_projection import NAMES
+
+    obs = np.array([[1.0, 3.0, 4.0], [2.0, np.nan, 4.0]])
+    wind = np.nan_to_num(obs)
+    uv = np.stack([wind, wind, 0 * wind], -1)
+    p = dict(
+        ids=np.array(["a", "b", "c"]),
+        tpi=np.array([100.0, 0.0, -100.0]),
+        obs=obs,
+        measured=uv,
+        blend=wind,
+        rea=wind,
+        mlwind=wind,
+    )
+    for name in NAMES:
+        p[name + "_winds"] = uv.copy()
+        p[name + "_limits"] = np.stack([0 * wind, wind + 5], 1)
+        p[name + "_sites"] = np.zeros((2, 4, 3))
+        p[name + "_totals"] = np.zeros((2, 4, 11))
+        p[name + "_totals"][:, 0, 0] = 1372000
+    p["early_winds"][0, 1, 0] += 1
+    p["early_totals"][:, 0, 5] = 137200
+    scores, grid, sites, limits = summarize("pair", p)
+    assert scores.query("group=='all' and method=='early'").mae.item() == 1 / 3
+    assert grid.query("method=='early'").projected.item() == 0.1
+    assert sites.query("method=='early' and site=='b'").signed.item() == 0.5
+    assert (limits["count"] == 5).all()
