@@ -144,3 +144,38 @@ def test_phase_separates_boundary_and_midpoint():
     np.testing.assert_array_equal(phase(keep, x + y), np.ones(4))
     with pytest.raises(ValueError):
         phase(keep & False, x)
+
+
+def test_common_edge_baseline():
+    from hybrid_wind.corridor_compare import delta, jumps
+
+    edges = np.zeros((24, 2, 5))
+    edges[:, 0, :3] = [3, 3, 3]
+    edges[:, 1, :3] = [1, 2, 4]
+    after = edges.copy()
+    after[:, 1, 2] = 1.25
+    assert delta(edges, after) == dict(
+        original=1, replicated=3, linear=0.25, reduced_vs_replicated=24, reduced_vs_original=24
+    )
+    after[4, 1, 1] += 2
+    with pytest.raises(AssertionError):
+        delta(edges, after)
+    with pytest.raises(ValueError):
+        jumps(edges[:-1])
+
+
+def test_paired_points_keep_equal_site_weights():
+    from hybrid_wind.corridor_compare import paired_points
+
+    d = dict(
+        obs=np.array([[2.0, 1.0, np.nan], [np.nan, 1.0, np.nan]]),
+        e=np.array([0, 1e5, 2e5]),
+        n=np.zeros(3),
+    )
+    trial = np.ones((2, 3))
+    point = trial + 1
+    row = paired_points(d, trial, dict(point=point)).iloc[0]
+    assert row.mae_change == 0 and row.sites_better == 1
+    point[0, 0] = np.nan
+    with pytest.raises(ValueError):
+        paired_points(d, trial, dict(point=point))
