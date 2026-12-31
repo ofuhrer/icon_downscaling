@@ -575,6 +575,17 @@ grid blend. The station adjustment removed all five background
 valley hits in 24 events. No annual or HICAR result follows.
 See [the eight days](../hybrid_wind/terrain_calibration.md#eight-additional-days-in-2019).
 
+At 019a298 extend the random verification draw to two 2019
+days per month. Readers at 4cd6bff verified the first eight
+additional days, producers 6036602–05 and 6036610–13. At
+d281ff4 across 16 days in eight months, speed MAE was 1.071
+vs 1.198 m/s grid blend and 1.158 MLWind. The MLWind contrast
+included zero. Vector error fell from 1.837 to 1.581 vs grid
+blend. Only 1/47 strong valley reports was detected. Estimated
+eight-month MAE of means at 31 sites was 0.675 m/s vs 0.675
+MLWind. Verify jobs 6036618–33 before scoring all 12 months.
+See the [sampling check](../hybrid_wind/terrain_calibration.md#two-days-per-month-in-2019).
+
 At 6a1bb3c, 22/23 sites retained the same sign of directional
 point bias in 2019 and 2023 after capping both series at 8 m/s.
 At 6747b14 the directional point-to-cell speed change on eight

@@ -1364,6 +1364,50 @@ time series above have different relationships with the dated
 blend. Their sampling errors cannot be assigned to the
 national projected fields without checking those fields.
 
+#### First sixteen verified days
+
+Jobs 6036602–05 and 6036610–13 at 019a298 added January,
+April, July and October. Readers 6036606–09 and 6036614–17
+at 4cd6bff verified all eight products and reconstructions.
+Each new day used eight CPUs for 571–648 s and four for
+104–163 s of readback. These figures exclude queue time.
+The full draw also requires March, June, September and December.
+
+At d281ff4 combine these dates with the first eight in the
+other four months. Use `season_score` mode `eight_months` and
+`monthly_estimates` with `--eight-months`. The sample SHA-256
+is `8f2c8371641f3f54b1406dbee54a95a5ee2f43ff80d7667c9d45c3acf5f41b10`.
+On 17,401 reports at 48 sites, hourly MAE was 1.071 m/s
+vs 1.198 for the grid blend, 1.158 for MLWind, 1.119 for the
+point blend and 1.010 for the directional point fit. The 95%
+spatial interval for the difference vs the grid blend was
+[−0.162, −0.094] m/s. All three point comparisons included zero.
+At 19 sites vector error fell from 1.837 to 1.581 m/s vs
+the grid blend. The difference in direction MAE at observed
+speeds of at least 1 m/s was −0.81° [−2.93°, +1.10°].
+These intervals condition on the selected days.
+
+The projected speeds detected 163 of 583 strong reports
+with 61 false alarms. Only one of 47 strong valley reports
+was detected. The provisional limits contained 92.1% of
+all reports and 60.9% of strong reports. On the two dates also
+in the original 47 days, 4 January and 6 October, the directional
+revision reduced speed MAE from 1.364 to 1.286 m/s and equal-site
+vector error from 1.874 to 1.773 m/s. Strong hits fell from
+25 to 23 of 114 and false alarms rose from 18 to 20.
+Use `monthly_overlap "$H" first` at a65c59a for this matched test.
+
+Across the eight represented months only, at 31 sites with
+179,671 valid hours the estimated MAE of projected site means
+was 0.675 m/s vs 0.675 for MLWind and 0.540 for the directional
+point fit using the complete series for those months. Estimated
+group bias was −0.180 m/s with day-sampling SE 0.019.
+The median site SE was 0.039 and maximum 0.253 m/s. Estimated
+biases at Corvatsch and Chasseral were −2.955 and −2.550 m/s
+with SEs 0.077 and 0.099. Applying the estimator to the known
+directional point series gave 0.032 m/s mean absolute sampling
+error. These are partial-period results.
+
 ### Which part of the speed distribution changes the mean?
 
 At 6a1bb3c, split each hourly speed into its value capped at
