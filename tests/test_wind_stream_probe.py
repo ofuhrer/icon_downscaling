@@ -117,6 +117,12 @@ def test_pilot_separate_from_reference():
         pilot_layout(Path("reference.nc"), mode, "pipeline", 2)
         with pytest.raises(ValueError):
             pilot_layout(None, mode, "pipeline", 2)
+    pilot_layout(Path("reference.nc"), "gpu-balance", "pipeline", 2, directional=True)
+    for n in (1, 3, 23):
+        with pytest.raises(ValueError):
+            pilot_layout(Path("reference.nc"), "gpu-balance", "pipeline", n, directional=True)
+    with pytest.raises(ValueError):
+        pilot_layout(None, "gpu-balance", "pipeline", 2, directional=True)
     pilot_layout(None, "cpu", "serial", 24)
     pilot_layout(Path("reference.nc"), "gpu-balance", "pipeline", 24)
     with pytest.raises(ValueError):

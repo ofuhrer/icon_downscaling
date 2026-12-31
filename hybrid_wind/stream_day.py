@@ -89,7 +89,10 @@ def compare(path, original, n, *, device=False):
             raise ValueError("unexpected output layout")
         for k, v in second.variables.items():
             if device and k in ("speed", "u", "v", "max_flux_error"):
-                from device_balance import compare_field
+                if __package__:
+                    from .device_balance import compare_field
+                else:
+                    from device_balance import compare_field
 
                 changes = [compare_field(k, first[k][i], v[i]) for i in range(n)]
                 print("GPU differences", k, sum(x for x, _ in changes), max(y for _, y in changes))
@@ -112,10 +115,10 @@ def check_prefix(reference, hashes, hours):
         raise ValueError("wrong endpoints")
 
 
-def pilot_layout(original, mode, schedule, n):
+def pilot_layout(original, mode, schedule, n, *, directional=False):
     if mode == "gpu-balance":
-        if original is None or n != 24 or schedule != "pipeline":
-            raise ValueError("device balance requires a full reference replay")
+        if original is None or (n != 24 and not (directional and n == 2)) or schedule != "pipeline":
+            raise ValueError("device balance requires a reference day or directional interruption")
         return
     if mode not in ("cpu", "gpu") or schedule not in ("serial", "pipeline"):
         raise ValueError("unknown processing mode")
@@ -134,7 +137,7 @@ def replay(cycle, original, driver, inference, mode, schedule, *, directional=No
 
     start = datetime.fromisoformat(os.environ["BEGIN"])
     n = int(os.environ.get("STOP_AFTER_GP", 0)) or 24
-    pilot_layout(original, mode, schedule, n)
+    pilot_layout(original, mode, schedule, n, directional=directional is not None)
     if (
         n not in (2, 24)
         or start.hour
@@ -200,7 +203,10 @@ def replay(cycle, original, driver, inference, mode, schedule, *, directional=No
         device = mode == "gpu-balance"
         configure(stack, dom, "gpu" if device else mode)
         if device:
-            from device_balance import enable
+            if __package__:
+                from .device_balance import enable
+            else:
+                from device_balance import enable
 
             enable(stack, dom)
         support = dom.support.astype("f4")
@@ -228,11 +234,11 @@ def replay(cycle, original, driver, inference, mode, schedule, *, directional=No
     if n < 24:
         if (cycle / "posterior.npz.ready").exists() or final.exists():
             raise ValueError("unexpected partial publication")
-        ref = compare(staging, original, n)
+        ref = compare(staging, original, n, device=device)
         check_prefix(ref, hashes, n)
         if directional is not None:
             directional.interrupted(staging)
-        print("deliberate interruption after two hours, all 14 variables exact")
+        print("deliberate interruption after two hours, all 14 variables checked")
         return
     # Bind and reconcile before the first ready marker. The daily reader checks
     # the full GP identity and every interval map again before private publication.
@@ -277,6 +283,8 @@ def replay(cycle, original, driver, inference, mode, schedule, *, directional=No
         f.signature = signature
         f.stream_driver = os.environ["STREAM_REV"]
         f.stream_mode = mode
+        if device and directional is not None:
+            f.station_device = "cuda"
         f.stream_schedule = schedule
         f.stream_cpus = int(os.environ["SLURM_CPUS_PER_TASK"])
         f.stream_manifest = os.environ["STREAM_SHA"]

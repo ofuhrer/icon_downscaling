@@ -26,12 +26,18 @@ echo "$2  $driver/window.sha256" | sha256sum -c -
 echo "$WINDOW_SHA  $inference/window.sha256" | sha256sum -c -
 sha256sum --quiet -c "$driver/window.sha256" "$inference/window.sha256"
 bash "$driver/scripts/check_slurm_partition.sh" "$SLURM_JOB_PARTITION" >/dev/null
-unset STOP_AFTER_GP RESTART_JOB PREPARATION_COMMIT CYCLE_RESTART_DIR
+unset COUPLED_CUDA GPU_DEPS STOP_AFTER_GP RESTART_JOB PREPARATION_COMMIT CYCLE_RESTART_DIR
 schedule=pipeline
 directional=0
 case ${7:?} in
     direction-*)
-        [[ $SLURM_JOB_PARTITION == pp-long && $SLURM_CPUS_PER_TASK == 8 ]]
+        [[ $SLURM_CPUS_PER_TASK == 8 ]]
+        if [[ $SLURM_JOB_PARTITION == normal-shared ]]; then
+            [[ $7 != direction-pilot ]]
+            export COUPLED_CUDA=1
+        else
+            [[ $SLURM_JOB_PARTITION == pp-long ]]
+        fi
         if [[ $7 == direction-pilot ]]; then
             [[ $BEGIN == 2019-01-10T00 ]]
         else
@@ -95,7 +101,7 @@ case "$SLURM_JOB_PARTITION" in
         [[ ${SLURM_GPUS_ON_NODE:?} == 1 ]]
         module load cuda/12.3.0-gcc
         nvcc --version
-        if [[ $7 == balance ]]; then
+        if [[ $7 == balance || ${COUPLED_CUDA:-0} == 1 ]]; then
             mode=gpu-balance
             wh=$s/gpu-balance-wheels-136
             mkdir deps
@@ -106,7 +112,7 @@ case "$SLURM_JOB_PARTITION" in
                 echo "${pair#*:}  ${wheels[0]}" | sha256sum -c -
                 "$py" -m zipfile -e "${wheels[0]}" deps
             done
-            export CUPY_CACHE_DIR=$work/cupy PYTHONPATH=$REPO_ROOT:$work/deps
+            export GPU_DEPS=$work/deps CUPY_CACHE_DIR=$work/cupy PYTHONPATH=$REPO_ROOT:$work/deps
         fi
         nvcc -O3 -std=c++17 -arch=sm_80 --fmad=false -shared -Xcompiler=-fPIC -o remap.so "$src" ;;
     *) exit 2 ;;
@@ -114,7 +120,8 @@ esac
 date -u
 if ((directional)); then
     export NUMBA_NUM_THREADS=2
-    PYTHONPATH="$driver" "$py" -u -m hybrid_wind.corridor_stream run "$dest"
+    export TMPDIR=$work
+    PYTHONPATH="$driver${GPU_DEPS:+:$GPU_DEPS}" "$py" -u -m hybrid_wind.corridor_stream run "$dest"
     date -u
     exit 0
 fi

@@ -85,8 +85,15 @@ if [[ -n ${STATIONS_SHA:-} ]]; then
     echo "97ba3b2e9cb22a2cf6b2e18f4c00dd5ae34c312686adfe4cbb01d8102d137f07  $g" | sha256sum -c -
     inputs=("$REPO_ROOT/$STATIONS_SHA.npz" "$REPO_ROOT/$FROZEN_SHA.npz" "$g")
     if [[ ${1:-} == --directional ]]; then
-        [[ $gp_threads == 4 && $INTERVALS == 24 && $SLURM_JOB_PARTITION == pp-long ]]
-        PYTHONPATH=${2:?} COORDINATOR_COMMIT=${STREAM_REV:?} "$py" -u -m hybrid_wind.corridor_stream predict
+        [[ $gp_threads == 4 && $INTERVALS == 24 ]]
+        inference_path=${2:?}
+        if [[ ${COUPLED_CUDA:-0} == 1 ]]; then
+            [[ $SLURM_JOB_PARTITION == normal-shared && ${SLURM_GPUS_ON_NODE:?} == 1 ]]
+            inference_path=$inference_path:${GPU_DEPS:?}
+        else
+            [[ $SLURM_JOB_PARTITION == pp-long ]]
+        fi
+        PYTHONPATH=$inference_path COORDINATOR_COMMIT=${STREAM_REV:?} "$py" -u -m hybrid_wind.corridor_stream predict
         test ! -e posterior.npz
         if [[ ${STOP_AFTER_GP:-0} == 0 ]]; then
             test -f candidate.npz.ready

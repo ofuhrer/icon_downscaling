@@ -83,6 +83,8 @@ class MapPair:
 class Trial:
     def __init__(self, root, start, cycle):
         self.cycle, self.start = cycle, start
+        self.device = os.environ.get("COUPLED_CUDA") == "1"
+        self.root = root
         self.rev = os.environ["STREAM_REV"]
         day = start.date().isoformat()
         self.table = root / "hybrid-f65469e" / (calibration(start)[0] + ".npz")
@@ -134,7 +136,25 @@ class Trial:
         self.maps = MapPair(self.cycle / "maps", dates, producer, shape, self.live_key)
         return self.maps, self.maps.centers
 
+    def check_station_maps(self):
+        if not self.device:
+            return
+        job = {"2019-01-08": 6036229, "2019-01-09": 6036230}[self.start.date().isoformat()]
+        folder = self.root / f"data/cycle-{job}/maps"
+        cpu_key = identity(
+            self.maps.key[:-3], "2a1b37129ceb5843d0620fc6c3ed4a95eac7ba98", compact=True
+        )
+        for i, when in enumerate(self.maps.ends):
+            block = restore(folder, when, cpu_key, (len(NAMES), *self.maps.shape))
+            if (
+                block is None
+                or hashlib.sha256(checked_maps(block).tobytes()).digest() != self.maps.seen[i]
+            ):
+                raise ValueError(f"changed CPU station map at {when}")
+        print("all five station fields identical to CPU", len(self.maps.ends), flush=True)
+
     def interrupted(self, path):
+        self.check_station_maps()
         if (self.cycle / "candidate.npz").exists() or len(self.maps.seen) != 2:
             raise ValueError("failure to stop before candidate finalization")
         with nc.Dataset(path) as w:
@@ -168,6 +188,7 @@ class Trial:
             raise ValueError("changed station or weather inputs")
         self.key = key
         self.maps.verify(target)
+        self.check_station_maps()
         if prior := os.environ.get("RESTART_JOB"):
             parent = self.cycle.parent / ("cycle-" + prior)
             for when in self.maps.ends[:2]:
@@ -186,7 +207,7 @@ class Trial:
             or dict(reference, inputs=inputs, coordinator=self.rev) != meta
         ):
             raise ValueError("changed wind inputs or quality flags")
-        print("all 14 variables and all 25 forcing endpoints identical", flush=True)
+        print("checked all 14 variables and matched all 25 forcing endpoints exactly", flush=True)
 
     def finish(self, dest):
         path = Path("result") / self.start.strftime("%Y%m%dT00-24h.nc")
@@ -256,7 +277,29 @@ def main():
         if digest(files[3]) != STATIC:
             raise ValueError("wrong terrain")
         table = root / "hybrid-f65469e" / (calibration(start)[0] + ".npz")
-        predict(*files, joint_table=table, directional_trees=Path(os.environ["TREE_FILE"]))
+        if os.environ.get("COUPLED_CUDA") == "1":
+            from unittest.mock import patch
+            from . import history
+            from .station_probe import CUDA, Probe
+
+            device = CUDA()
+            gp = Probe(files[2], None, device)
+
+            def factory(model):
+                if model != files[2]:
+                    raise ValueError("unexpected station model")
+                return gp
+
+            with patch.object(history, "Frozen", factory):
+                predict(*files, joint_table=table, directional_trees=Path(os.environ["TREE_FILE"]))
+            gp.report()
+            print(
+                "station GPU pool bytes",
+                device.cp.get_default_memory_pool().total_bytes(),
+                flush=True,
+            )
+        else:
+            predict(*files, joint_table=table, directional_trees=Path(os.environ["TREE_FILE"]))
         return
     if (
         sys.argv[1] != "run"
@@ -267,7 +310,8 @@ def main():
     tick = monotonic()
     driver = root / ("hybrid-" + os.environ["STREAM_REV"][:7])
     trial = Trial(root, start, cycle)
-    replay(cycle, trial.original, driver, driver, "cpu", "pipeline", directional=trial)
+    mode = "gpu-balance" if trial.device else "cpu"
+    replay(cycle, trial.original, driver, driver, mode, "pipeline", directional=trial)
     if not int(os.environ.get("STOP_AFTER_GP", 0)):
         trial.finish(Path(sys.argv[2]))
     print("directional trial seconds", monotonic() - tick, flush=True)
