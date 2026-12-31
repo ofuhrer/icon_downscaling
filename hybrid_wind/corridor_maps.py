@@ -42,6 +42,26 @@ def rim(shape):
     return row, col, np.maximum(0, (dist[row, col] - 12) / 28)
 
 
+def rim_prediction(gp, context, features, rows, shape):
+    """Preserve historical 32-row BLAS batch sizes, including the short final strip."""
+    ny, nx = shape
+    nlast = (ny % 32) * nx
+    regular = len(rows) - nlast
+    if nlast and not np.array_equal(rows[regular:], np.repeat(np.arange(ny - ny % 32, ny), nx)):
+        raise ValueError("incomplete last rim strip")
+    raw = np.empty(len(rows), dtype="f4")
+    stride = 32 * nx
+    for start in range(0, regular, stride):
+        end = min(regular, start + stride)
+        a = features[start:end]
+        if len(a) != stride:
+            a = np.pad(a, ((0, stride - len(a)), (0, 0)), mode="edge")
+        raw[start:end] = gp.predict(context, a)[0][: end - start]
+    if nlast:
+        raw[regular:] = gp.predict(context, features[regular:])[0]
+    return raw.astype(float)
+
+
 class DirectionalMaps:
     """Derive the taper directly from parent inputs, without an archived control run."""
 
@@ -80,11 +100,8 @@ class DirectionalMaps:
         mat[:, sx_col] = table[az.reshape(265, 370)[y, x], j, i]
         for k, v in coarse.items():
             mat[:, k] = v[h, 0, 0] if v.shape[1] == 1 else v[h, y, x]
-        for start in range(0, len(j), 32768):
-            sl = slice(start, start + 32768)
-            raw = gp.predict(context, mat[sl])[0].astype("f4").astype(float)
-            pos = j[sl], i[sl]
-            field[pos] = raw + weight[sl] * (field[pos] - raw)
+        raw = rim_prediction(gp, context, mat, j, field.shape)
+        field[j, i] = raw + weight * (field[j, i] - raw)
 
     def update(self, block, gp, context, terrain, coarse, fine, sx_col, table, az, h):
         base = block[0]

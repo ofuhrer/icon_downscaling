@@ -454,3 +454,22 @@ def test_rim_and_national_update_have_same_taper():
     target = np.zeros(shape)
     target[j, i] = w
     np.testing.assert_array_equal(taper, target)
+
+
+def test_parent_rim_preserves_predictor_batch_size():
+    from hybrid_wind.corridor_maps import rim_prediction, rim
+
+    shape = (129, 128)
+    j, i, _ = rim(shape)
+    sizes = []
+
+    class GP:
+        def predict(self, context, x):
+            sizes.append(len(x))
+            return (x[:, 0],)
+
+    x = (j * shape[1] + i)[:, None]
+    np.testing.assert_array_equal(rim_prediction(GP(), None, x, j, shape), x[:, 0])
+    assert sizes[-1] == 128 and set(sizes[:-1]) == {4096}
+    with pytest.raises(ValueError, match="incomplete"):
+        rim_prediction(GP(), None, x[:-1], j[:-1], shape)
