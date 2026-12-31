@@ -12,7 +12,8 @@ from .bounded_replay import REFERENCE
 from .conditional import correct
 from .conditional_grid_score import reference
 from .daily import sealed
-from .envelope_replay import calibration
+from .envelope_archive import JOINT, REV, overlap
+from .joint import calibration
 from .holdout import MODEL, PLAN
 from .interval_transfer import evaluate
 from .portable import Frozen
@@ -22,12 +23,9 @@ from .spread import CASES, STEP
 from .variance import intervals
 from .year_samples import key, select
 
-REV = "ce20bb2c1d85b44e48a0329395426cfea073d05c"
+
 EARLY = "ed094654414ed672347e06841f5eb0a4154d59762bbf5dc53c89573ed3cbf0c4"
 SELECTION = "59f0975401e31f2a8018cccb31439c9b721716184177863f5ac59d9c085531cb"
-
-
-JOINT = "f58bd664e14f008acd6887d71560df336651a214"
 
 
 def observations(h, day, sig):
@@ -70,38 +68,6 @@ def observations(h, day, sig):
     if d["product_sha"] != sig["product"] or d["posterior_sha"] != sig["posterior"]:
         raise ValueError("wrong control")
     return d
-
-
-def overlap(a, b):
-    t = np.searchsorted(a["ending_utc"], b["ending_utc"])
-    x, y = (json.loads(str(f["signature"])) for f in (a, b))
-    joint = x["revision"] == JOINT and x.get("mode") == "joint"
-    expected = {2: 1, 24: 24} if joint else {24: 1}
-    if (
-        expected.get(len(a["ending_utc"])) != len(t)
-        or y["revision"] != REV
-        or y.get("mode", "separate") != "separate"
-        or np.any(t >= len(a["ending_utc"]))
-        or len(set(t)) != len(t)
-    ):
-        raise ValueError("wrong control window or revision")
-    for k in (
-        "hashes",
-        "ending_utc",
-        "hybrid",
-        "conditional",
-        "speed",
-        "lower",
-        "upper",
-        "counts",
-        "lag",
-    ):
-        np.testing.assert_array_equal(a[k][t], b[k])
-    np.testing.assert_array_equal(a["bounds"][:, t], b["bounds"])
-    np.testing.assert_array_equal(a["ids"], b["ids"])
-    for k in ("product", "receipt", "posterior", "table", "fit", "hicar", "grid"):
-        if x[k] != y[k]:
-            raise ValueError("pilot source changed")
 
 
 def score(h, folder, pilot=None):

@@ -3043,3 +3043,43 @@ def test_joint_overlap_checks_all_packed_grids_and_dates():
         overlap(joined, dict(original, signature=json.dumps(dict(sig, revision=REV, grid="x"))))
     with pytest.raises(ValueError):
         overlap(joined, dict(original, ending_utc=np.repeat(0, 24)))
+
+
+def test_archive_recomputes_raw_envelope_hashes_and_checks_wind(tmp_path):
+    import netCDF4 as nc
+    from hybrid_wind.envelope import store
+    from hybrid_wind.envelope_archive import audit
+
+    path, wind = tmp_path / "bounds.nc", tmp_path / "wind.nc"
+    a = np.ones((24, 2, 3))
+    hours = np.arange(24)
+    stats = dict(lower=a * 1.0003, conditional=a * 3, upper=a * 4.001)
+    with nc.Dataset(wind, "w") as f:
+        f.epsg = 2056
+        for k, n in [("time", 24), ("bounds", 2), ("x", 3), ("y", 2)]:
+            f.createDimension(k, n)
+        for k in ("x", "y"):
+            f.createVariable(k, "f8", k)[:] = np.arange(len(f.dimensions[k]))
+        t = f.createVariable("time", "i4", "time")
+        t.units = "hours since 2005-01-01 00:00:00 UTC"
+        t.calendar = "proleptic_gregorian"
+        t[:] = hours + 1
+        f.createVariable("time_bounds", "i4", ("time", "bounds"))[:] = np.c_[hours, hours + 1]
+        for k in ("context_count", "lag_fill"):
+            f.createVariable(k, "i4", "time")[:] = hours
+        f.createVariable("station_support", "f4", ("y", "x"))[:] = [[1, 1, 0.9], [0, 1, 1]]
+        f.createVariable("speed", "f4", ("time", "y", "x"))[:] = hours[:, None, None] * a
+        _, hashes, _, sha = store(path, f, hours, "{}", stats)
+    receipt = audit(path, wind, {})
+    assert receipt["sha256"] == sha
+    np.testing.assert_array_equal(receipt["hashes"], hashes)
+    with pytest.raises(ValueError, match="metadata"):
+        audit(path, wind, {"different": True})
+    with nc.Dataset(wind, "r+") as f:
+        f["speed"][23, 0, 0] = 50
+    with pytest.raises(ValueError, match="outside"):
+        audit(path, wind, {})
+    with nc.Dataset(wind, "r+") as f:
+        f["station_support"][0, 0] = 0.99
+    with pytest.raises(ValueError, match="mask"):
+        audit(path, wind, {})
