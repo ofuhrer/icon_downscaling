@@ -196,7 +196,7 @@ def read(path, sha):
         return {k: p[k] for k in p.files}
 
 
-def complete_sites(data, year):
+def calendar_mask(data, year):
     """Include absent timestamps in the calendar denominators for both transfer years."""
     ends = np.arange(f"{year}-01-01T01", f"{year + 1}-01-01T01", dtype="datetime64[h]")
     times = data["ending"]
@@ -211,7 +211,7 @@ def complete_sites(data, year):
     np.testing.assert_array_equal(ends[ix], times)
     valid = np.zeros((len(ends), len(data["ids"])), bool)
     valid[ix] = np.isfinite(data["obs"])
-    return set(data["ids"][annual_sets(ends, valid)[1]])
+    return ends, valid
 
 
 def persistence(sites, common):
@@ -245,14 +245,14 @@ def persistence(sites, common):
 def run(h):
     rows, sites = [], []
     s = read(h / "season-comparison-c2ac122/both/sample.npz", SAMPLE)
-    complete = []
+    transfer = {}
     for year in (2019, 2020, 2023):
         tag = "development" if year == 2020 else "transfer"
         p = read(h / f"corridor-{tag}-8893511/predictions-{year}.npz", PREDICTIONS[year])
         models = {k: p[k] for k in ("directional", "mlwind", "blend", "hicar") if k in p}
         exact(str(year), p, models, rows, sites)
         if year != 2020:
-            complete.append(complete_sites(p, year))
+            transfer[year] = p
         if year == 2019:
             models = {
                 k: s[k][..., 0] for k in ("background", "adjusted", "projected", "corrected_blend")
@@ -269,9 +269,31 @@ def run(h):
             exact("sample", dict(s, tpi=p["tpi"]), models, rows, sites)
     pd.DataFrame(rows).to_csv("components.csv", index=False)
     pd.concat(sites).to_csv("sites.csv", index=False)
-    persistence(pd.concat(sites), set.intersection(*complete)).to_csv(
-        "persistence.csv", index=False
-    )
+    a, b = transfer[2019], transfer[2023]
+    for key in ("ids", "tpi"):
+        np.testing.assert_array_equal(a[key], b[key])
+    ends, valid = calendar_mask(a, 2019)
+    _, other = calendar_mask(b, 2023)
+    np.testing.assert_array_equal(a["ending"], ends)
+    np.testing.assert_array_equal(b["ending"], np.datetime64("2023-01-01T01") + np.arange(8758))
+    paired = valid & other
+    keep = annual_sets(ends, paired)[1]
+    if keep.sum() != 23 or paired[:, keep].sum() != 199838:
+        raise ValueError("changed common calendar")
+    paired_sites = []
+    for year, data in transfer.items():
+        mask = paired[: len(data["ending"])]
+        obs = np.where(mask, data["obs"], np.nan)
+        exact(
+            str(year),
+            dict(data, obs=obs),
+            {k: data[k] for k in ("directional", "blend", "mlwind")},
+            [],
+            paired_sites,
+        )
+    shared = pd.concat(paired_sites)
+    shared.to_csv("paired_sites.csv", index=False)
+    persistence(shared, set(a["ids"][keep])).to_csv("persistence.csv", index=False)
 
 
 if __name__ == "__main__":

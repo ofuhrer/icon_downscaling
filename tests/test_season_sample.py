@@ -146,12 +146,13 @@ def test_prominence_screen_limits_relaxation_and_preserves_an_upward_increment()
 
 def test_joint_coverage_counts_unavailable_hours_and_ending_midnight():
     import numpy as np
-    from hybrid_wind.season_budget import complete_sites
+    from hybrid_wind.season_budget import calendar_mask
+    from hybrid_wind.verification_plan import annual_sets
 
     ends = np.arange("2019-01-01T01", "2020-01-01T01", dtype="datetime64[h]")
     data = dict(ids=np.array(["a", "b"]), ending=ends[74:], obs=np.zeros((len(ends) - 74, 2)))
     data["obs"][0, 0] = np.nan
-    assert complete_sites(data, 2019) == {"b"}
+    np.testing.assert_array_equal(annual_sets(*calendar_mask(data, 2019))[1], [False, True])
     data["ending"][-1] += np.timedelta64(1, "h")
     with pytest.raises(ValueError):
-        complete_sites(data, 2019)
+        calendar_mask(data, 2019)
