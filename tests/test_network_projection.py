@@ -57,3 +57,27 @@ def test_projection_metrics_pool_cells_and_hold_stations_equal():
     assert grid.query("method=='early'").projected.item() == 0.1
     assert sites.query("method=='early' and site=='b'").signed.item() == 0.5
     assert (limits["count"] == 5).all()
+
+
+def test_repeat_checks_count_axis_and_cell_sums():
+    import pytest
+    from hybrid_wind.network_projection_response import repeat
+
+    time = np.arange("2019-01-01T01", "2019-01-01T04", dtype="datetime64[h]")
+    full = dict(
+        ending=time,
+        ids=np.array(["a"]),
+        counts=np.arange(9).reshape(3, 3),
+        early_totals=np.arange(33).reshape(3, 11),
+    )
+    short = dict(
+        ending=time[1:2],
+        ids=full["ids"],
+        counts=full["counts"][:, 1:2],
+        early_totals=full["early_totals"][1:2],
+    )
+    repeat(short, full)
+    with pytest.raises(AssertionError):
+        repeat(dict(short, early_totals=short["early_totals"] + 1), full)
+    with pytest.raises(AssertionError):
+        repeat(dict(short, counts=short["counts"] + 1), full)
