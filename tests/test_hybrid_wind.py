@@ -3373,3 +3373,34 @@ def test_cpu_trial_changes_only_the_duration_and_short_target():
         inputs(base, dict(small, context_count=[36]), 1)
     with pytest.raises(ValueError):
         inputs(base, dict(base, inputs=[0] * 30), 24)
+
+
+def test_closing_day_requires_final_endpoint_and_exact_hour():
+    from hybrid_wind.archive_edges import closing_inputs
+
+    day = dict(
+        hours=24,
+        first_hour=175297,
+        lag_fill=[0] * 24,
+        context_count=list(range(91, 115)),
+        inputs=list(range(30)),
+        kind="historical_mlwind",
+        forcing="direct",
+    )
+    hour = dict(
+        day,
+        hours=1,
+        first_hour=175320,
+        lag_fill=[0],
+        context_count=[114],
+        inputs=[0, 24, 25, 999, 27, 28, 29],
+    )
+    closing_inputs(day, hour)
+    for change in (
+        dict(first_hour=175319),
+        dict(context_count=[113]),
+        dict(lag_fill=[1]),
+        dict(inputs=[0, 23, 24, 999, 27, 28, 29]),
+    ):
+        with pytest.raises(ValueError):
+            closing_inputs(day, dict(hour, **change))

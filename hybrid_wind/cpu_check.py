@@ -25,6 +25,26 @@ def inputs(base, trial, n):
         raise ValueError("mismatched solver inputs")
 
 
+def variables(path, other, n, offset=0):
+    with nc.Dataset(path) as a, nc.Dataset(other) as b:
+        if set(a.variables) != set(b.variables):
+            raise ValueError("different variables")
+        for name, v in a.variables.items():
+            w = b[name]
+            if (v.dtype, v.dimensions) != (w.dtype, w.dimensions):
+                raise ValueError(f"different layout for {name}")
+            times = range(n) if v.dimensions[:1] == ("time",) else [Ellipsis]
+            for i in times:
+                row = i + offset if i is not Ellipsis else i
+                np.testing.assert_array_equal(v[row], w[i], err_msg=f"{name}[{i}]")
+        print(
+            "exact variables, hours, peak residual",
+            len(b.variables),
+            n,
+            b["max_flux_error"][:].max(),
+        )
+
+
 def compare(reference, n):
     path, base, identity = published(reference)
     other, trial, fresh = published(Path.cwd())
@@ -42,22 +62,7 @@ def compare(reference, n):
                 if k in ("lag_fill", "context_count", "ending_utc", "speed_m_s"):
                     x = x[:1]
                 np.testing.assert_array_equal(x, b[k])
-    with nc.Dataset(path) as a, nc.Dataset(other) as b:
-        if set(a.variables) != set(b.variables):
-            raise ValueError("different variables")
-        for name, v in a.variables.items():
-            w = b[name]
-            if (v.dtype, v.dimensions) != (w.dtype, w.dimensions):
-                raise ValueError(f"different layout for {name}")
-            times = range(n) if v.dimensions[:1] == ("time",) else [Ellipsis]
-            for i in times:
-                np.testing.assert_array_equal(v[i], w[i], err_msg=f"{name}[{i}]")
-        print(
-            "exact variables, hours, peak residual",
-            len(b.variables),
-            n,
-            b["max_flux_error"][:].max(),
-        )
+    variables(path, other, n)
     sha = digest(other)
     print("trial digest, whole file identical", sha, n == 24 and sha == digest(path))
 

@@ -1,5 +1,6 @@
 """Confirm that monthly packages reproduce the pilot and close the final interval."""
 
+import json
 from pathlib import Path
 import sys
 
@@ -76,5 +77,77 @@ def check(old, early, late, start_month, end_month, block):
         )
 
 
+def closing_inputs(day, hour):
+    if (
+        day["hours"] != 24
+        or hour["hours"] != 1
+        or day["first_hour"] + 23 != hour["first_hour"]
+        or hour["first_hour"] != (STOP - START) // HOUR
+        or day["kind"] != "historical_mlwind"
+        or day["forcing"] != "direct"
+        or day["lag_fill"] != [0] * 24
+        or len(day["inputs"]) != 30
+        or len(hour["inputs"]) != 7
+    ):
+        raise ValueError("expected the closing day and last hour")
+    hashes = day["inputs"]
+    expected = dict(
+        day,
+        hours=1,
+        first_hour=day["first_hour"] + 23,
+        lag_fill=[0],
+        context_count=day["context_count"][-1:],
+        inputs=[hashes[0], *hashes[24:26], hour["inputs"][3], *hashes[-3:]],
+    )
+    if hour != expected:
+        raise ValueError("changed closing sources")
+
+
+def final_day(root):
+    """Check an independent one-hour pilot against the final slice of the daily archive."""
+    from .audit import inspect
+    from .cpu_check import variables
+    from .edges import product, read
+    from .holdout import SOURCE, MODEL
+    from .joint_inventory import HISTORY, VERIFY
+    from .retain_holdout import HICAR
+
+    start = STOP - 24 * HOUR
+    day = product(root / HISTORY, start)
+    hour = root / VERIFY / (STOP - HOUR).strftime("%Y/%m/%Y%m%dT%H-01h.nc")
+    read(day, start)
+    m, identity = inspect(day)
+    h, other = inspect(hour)
+    if identity != other or identity[:2] != (SOURCE, HICAR):
+        raise ValueError("changed grid or solver")
+    closing_inputs(m, h)
+    original = None
+    for path, meta in ((day, m), (hour, h)):
+        r = json.loads(path.with_suffix(".json").read_text())
+        fixed = [r[k + "_sha256"] for k in ("station", "terrain", "exposure")]
+        if (
+            r["filename"] != path.name
+            or r["sha256"] != digest(path)
+            or r["hours"] != meta["hours"]
+            or r["first_utc"] != (STOP - meta["hours"] * HOUR).isoformat()
+            or r["stop_utc"] != STOP.isoformat()
+            or r["model_sha256"] != MODEL
+            or r["grid_sha256"] != identity[2]
+            or r["target_sha256"] != meta["inputs"][-4]
+            or (r["coordinator"], r["hicar"]) != identity[:2]
+            or r["policy"] != "observed"
+            or (original is not None and fixed != original)
+        ):
+            raise ValueError(f"wrong closing receipt {path}")
+        original = fixed
+        print(path.name, r["sha256"], path.stat().st_size)
+    variables(day, hour, 1, offset=23)
+    print("verified closing interval", h["first_hour"], h["context_count"])
+
+
 if __name__ == "__main__":
-    check(*map(Path, sys.argv[1:]))
+    if sys.argv[1:2] == ["--final-day"]:
+        (root,) = sys.argv[2:]
+        final_day(Path(root))
+    else:
+        check(*map(Path, sys.argv[1:]))
