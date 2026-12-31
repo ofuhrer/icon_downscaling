@@ -7,7 +7,17 @@ def test_frozen_draws_and_cpu_control():
         ("2019-02-05", "2019-05-16", "2019-08-10", "2019-11-30"),
         ("2019-02-09", "2019-05-14", "2019-08-31", "2019-11-06"),
     )
-    assert len(PILOTS) == 9
+    from hybrid_wind.season_sample import MONTHLY, EXTENSION
+    from collections import Counter
+
+    assert len(PILOTS) == 25 and PILOTS - MONTHLY == {"2019-01-10"}
+    assert Counter(day[5:7] for day in MONTHLY) == {f"{i:02d}": 2 for i in range(1, 13)}
+    assert EXTENSION == (
+        ("2019-01-04", "2019-04-19", "2019-07-22", "2019-10-27"),
+        ("2019-01-15", "2019-04-15", "2019-07-17", "2019-10-06"),
+        ("2019-03-12", "2019-06-21", "2019-09-28", "2019-12-26"),
+        ("2019-03-17", "2019-06-28", "2019-09-30", "2019-12-03"),
+    )
     for day in PILOTS:
         planned(day + "T00")
     for invalid in (
