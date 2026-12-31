@@ -600,3 +600,25 @@ def test_vector_warning_uses_vector_length_and_reports_extra_turns():
     assert counts["large_only"] == (1, 1)
     assert counts["either"] == (3, 2)
     assert counts["neither"] == (1, 0)
+
+
+def test_grid_warning_uses_nearest_parent_tiles_and_strict_boundaries():
+    import numpy as np
+    from hybrid_wind.direction_mask import warning
+
+    u = np.ones((8, 12))
+    v = np.zeros_like(u)
+    east = np.array([[1.0, 1.0, -1.0], [0.0, 1.0, 0.0]])
+    north = np.array([[0.0, 1.0, 0.0], [1.0, 0.0, 0.0]])
+    u[0, 1] = 0.99
+    v[1, 0] = 1.001
+    v[1, 1] = -1
+    expected = np.zeros_like(v, bool)
+    expected[:, 8:] = expected[4:, :4] = True
+    expected[0, 1] = expected[1, 0] = True
+    np.testing.assert_array_equal(warning(u, v, east, north), expected)
+    with pytest.raises(ValueError):
+        warning(u, v, east.T, north.T)
+    u[0, 0] = np.nan
+    with pytest.raises(ValueError):
+        warning(u, v, east, north)
