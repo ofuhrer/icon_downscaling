@@ -3404,3 +3404,41 @@ def test_closing_day_requires_final_endpoint_and_exact_hour():
     ):
         with pytest.raises(ValueError):
             closing_inputs(day, dict(hour, **change))
+
+
+def test_network_grid_retains_only_simultaneous_reports_and_2020_values():
+    from hybrid_wind.network_grid import intersect
+
+    ending = np.arange("2005-01-01T01", "2021-01-01T01", dtype="datetime64[h]")
+    ids = np.arange(13)
+    active = np.ones((len(ending), len(ids)), bool)
+    # First 2005 July interval and final interval of 30 June, which also ends in July.
+    row = np.searchsorted(ending, np.datetime64("2005-07-01T01"))
+    active[row - 1, 0] = False
+    active[row, 1] = False
+    ends = np.arange("2020-07-01T00", "2020-07-01T02", dtype="datetime64[h]")
+    active[np.searchsorted(ending, ends), 2] = False
+    y = np.arange(26, dtype=float).reshape(2, 13)
+    y[:, 2] = np.nan
+    station = dict(ending_utc=ends, ids=ids, y=y)
+    mask = dict(ending=ending, context=ids, active=active)
+    trial, count = intersect(mask, station, ends)
+    np.testing.assert_array_equal(count, [11, 11])
+    assert np.isnan(trial[0, 0]) and np.isnan(trial[1, 1])
+    assert np.isnan(trial[:, 2]).all() and y[1, 1] == 14
+    np.testing.assert_array_equal(trial[:, 3:], y[:, 3:])
+    with pytest.raises(AssertionError):
+        intersect(mask, dict(station, ids=ids[::-1]), ends)
+    with pytest.raises(AssertionError):
+        intersect(mask, dict(station, y=np.zeros_like(y)), ends)
+
+
+def test_network_grid_signs_and_exclusions():
+    from hybrid_wind.network_grid import statistics
+
+    dense = dict(speed=np.array([9, 7, 2, 99]), u=np.zeros(4), v=np.zeros(4))
+    sparse = dict(speed=np.array([8, 10, 2, 0]), u=np.ones(4), v=np.zeros(4))
+    total = statistics(dense, sparse, np.ones(4), np.arange(4) < 3, np.array([80, -90, 0, 90]))
+    np.testing.assert_array_equal(total[0], [3, 3, 2, 4, 3, 1, 1, 1])
+    np.testing.assert_array_equal(total[1], total[3])
+    assert total[2, 2] == 3

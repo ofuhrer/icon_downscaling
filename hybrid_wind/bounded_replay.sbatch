@@ -16,7 +16,18 @@ bash "${REPO_ROOT:?}/scripts/check_slurm_partition.sh" "${SLURM_JOB_PARTITION:?}
 [[ "$SLURM_JOB_PARTITION" == pp-short && $SLURM_CPUS_PER_TASK == 8 ]]
 s=$SCRATCH/icon_hicar
 umask 077
-work=$s/hybrid/bounded-$SLURM_JOB_ID
+case "${1:-}" in
+    "") experiment=bounded; module_name=bounded_replay ;;
+    --network)
+        experiment=network-grid
+        module_name=network_grid
+        cd "$s"
+        [[ $REPO_ROOT == "$s/hybrid-${COORDINATOR_COMMIT:0:7}" ]]
+        echo "${WINDOW_SHA:?}  $REPO_ROOT/window.sha256" | sha256sum -c -
+        sha256sum --quiet -c "$REPO_ROOT/window.sha256" ;;
+    *) exit 2 ;;
+esac
+work=$s/hybrid/$experiment-$SLURM_JOB_ID
 mkdir "$work"
 cd "$work"
 printf '%s\n' "${COORDINATOR_COMMIT:?}" "${HICAR_COMMIT:?}" "${DAY:?}" "${SAMPLE_MODE:?}" > sources
@@ -30,7 +41,7 @@ export NUMBA_CACHE_DIR=$work/cache HICARPREP_RBF_THREADS=8 NUMBA_NUM_THREADS=8
 unset CYCLE_RESTART_DIR STOP_AFTER_GP
 py=$s/seasonal_8day_alpha1_sxoff_rrtmgp_v1/venv/bin/python
 "$py" -V
-"$py" -u -m hybrid_wind.bounded_replay "$s" "$DAY" "$SAMPLE_MODE"
+"$py" -u -m "hybrid_wind.$module_name" "$s" "$DAY" "$SAMPLE_MODE"
 test -f sample.npz.ready
 sha256sum sample.npz > sample.partial.sha256
 sha256sum -c sample.partial.sha256
