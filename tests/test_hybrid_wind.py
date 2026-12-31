@@ -2034,6 +2034,12 @@ def test_year_selection_checks_gaps_months_and_checksum(tmp_path):
     np.testing.assert_array_equal(
         hour_rows(quarters(file, "both")), np.union1d(hour_rows(first), hour_rows(second))
     )
+    pair = quarters(file, "fifth_sixth")
+    assert [d.day for d, _, _ in pair] == [5, 6] * 4
+    np.testing.assert_array_equal(
+        hour_rows(quarters(file, "six")),
+        np.union1d(hour_rows(quarters(file, "four")), hour_rows(pair)),
+    )
     third = quarters(file, "third")
     np.testing.assert_array_equal(hour_rows(third), hour_rows(first) + 48)
     np.testing.assert_array_equal(
@@ -2742,20 +2748,20 @@ def test_bounded_verification_rejects_bad_closure_and_changed_overlap():
         check_overlap(b, dict(p, u=p["u"] + 0.01))
 
 
-@pytest.mark.parametrize("days", [3, 4])
-def test_quarter_days_preserve_all_earlier_days(days):
+@pytest.mark.parametrize("days,baseline", [(3, 2), (4, 3), (6, 4)])
+def test_quarter_days_preserve_all_earlier_days(days, baseline):
     from hybrid_wind.year_samples import compare_quarter_prefix
 
     hours = np.arange(days * 96)
     data = dict(ending_utc=hours, ids=np.array(["A", "B"]), vector=np.ones((days * 96, 2, 3)))
-    ix = hours % (days * 24) < (days - 1) * 24
+    ix = hours % (days * 24) < baseline * 24
     old = {k: v if k == "ids" else v[ix] for k, v in data.items()}
     data["plan_sha"] = "a" * 64
     old["plan_sha"] = np.asarray(data["plan_sha"])
     compare_quarter_prefix(old, data, days)
     with pytest.raises(AssertionError):
         compare_quarter_prefix(old, dict(data, plan_sha="b" * 64), days)
-    data["vector"][(days - 1) * 24, 0, 1] = 2
+    data["vector"][baseline * 24, 0, 1] = 2
     compare_quarter_prefix(old, data, days)
     data["vector"][days * 24, 0, 1] = 2
     with pytest.raises(AssertionError):
