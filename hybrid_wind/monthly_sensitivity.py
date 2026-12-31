@@ -1,4 +1,4 @@
-"""Sensitivity of the 2019 annual grid estimate to day selection and the point control."""
+"""Sensitivity of annual grid estimates to day selection and the point control."""
 
 from itertools import product
 from pathlib import Path
@@ -8,9 +8,9 @@ import numpy as np
 import pandas as pd
 
 from .corridor_events import PREDICTIONS
-from .monthly_estimates import compare, estimate
+from .monthly_estimates import align_points, compare, estimate
 from .season_budget import expand, read
-from .season_sample import MONTHLY
+from .season_sample import MONTHLY, REPLICATION
 from .verification_plan import annual_sets
 
 SHA = "6b6e32eadb0fbfa8a235de947067181d9e8af2dcf1fba68150bf649affef12b9"
@@ -33,10 +33,12 @@ def half_samples(centre, daily, sizes):
     return out
 
 
-def run(h, sample):
-    p = read(h / "corridor-transfer-8893511/predictions-2019.npz", PREDICTIONS[2019])
-    s = read(sample, SHA)
-    summary, sites = compare(p, s, MONTHLY)
+def run(h, sample, replica_sha=None):
+    year = 2023 if replica_sha else 2019
+    p = read(h / f"corridor-transfer-8893511/predictions-{year}.npz", PREDICTIONS[year])
+    s = read(sample, replica_sha or SHA)
+    summary, sites = compare(p, s, REPLICATION if replica_sha else MONTHLY)
+    p = align_points(p, year)
     reference = sites[sites.method == "projected"]
     keep = annual_sets(p["ending"], np.isfinite(p["obs"]))[1]
     np.testing.assert_array_equal(reference.station, p["ids"][keep])
@@ -89,4 +91,4 @@ def run(h, sample):
 
 
 if __name__ == "__main__":
-    run(Path(sys.argv[1]), Path(sys.argv[2]))
+    run(Path(sys.argv[1]), Path(sys.argv[2]), *sys.argv[3:])

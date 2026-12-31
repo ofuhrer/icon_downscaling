@@ -1,4 +1,4 @@
-"""Paired estimates for the 2019 monthly draw, conditional on the reporting population."""
+"""Paired estimates for the two reserved monthly draws, conditional on the reporting population."""
 
 from pathlib import Path
 import sys
@@ -8,7 +8,7 @@ import pandas as pd
 
 from .corridor_events import PREDICTIONS
 from .season_budget import SAMPLE, components, expand, groups, read
-from .season_sample import MONTHLY, WAVES, EIGHT_MONTHS
+from .season_sample import MONTHLY, WAVES, EIGHT_MONTHS, REPLICATION, REPLICA_BATCHES
 from .season_sampling import daily
 from .verification_plan import annual_sets
 
@@ -48,12 +48,28 @@ def corrected_mse(bias, se):
     return (bias**2 - se**2).mean()
 
 
+def align_points(p, year):
+    """Mark the excluded end of 2023 missing. Reject any other calendar discrepancy."""
+    if year not in (2019, 2023):
+        raise ValueError("unexpected transfer year")
+    full = np.arange(f"{year}-01-01T01", f"{year + 1}-01-01T01", dtype="datetime64[h]")
+    excluded = 2 if year == 2023 else 0
+    np.testing.assert_array_equal(p["ending"], full[: len(full) - excluded])
+    out = dict(ending=full, ids=p["ids"], tpi=p["tpi"])
+    for key in ("obs", "mlwind", "directional", "blend"):
+        if p[key].shape != (len(p["ending"]), len(p["ids"])):
+            raise ValueError("misaligned station series")
+        out[key] = np.pad(p[key], ((0, excluded), (0, 0)), constant_values=np.nan)
+    return out
+
+
 def compare(p, s, days, *, extra=()):
     # Daily strata follow interval starts, including hours ending on the first of a month.
+    (year,) = {int(d[:4]) for d in days}
+    if not set(days) <= (REPLICATION if year == 2023 else MONTHLY):
+        raise ValueError("unexpected monthly dates")
+    p = align_points(p, year)
     ends = p["ending"]
-    np.testing.assert_array_equal(
-        ends, np.arange("2019-01-01T01", "2020-01-01T01", dtype="datetime64[h]")
-    )
     keep = annual_sets(ends, np.isfinite(p["obs"]))[1]
     if keep.sum() != 31:
         raise ValueError("changed verification population")
@@ -129,12 +145,16 @@ def compare(p, s, days, *, extra=()):
     return pd.DataFrame(records), pd.concat(sites)
 
 
-def run(root, sample, sha, *, interim=False):
-    p = read(root / "corridor-transfer-8893511/predictions-2019.npz", PREDICTIONS[2019])
+def run(root, sample, sha, *, interim=False, replica=False, first_eight=False):
+    year = 2023 if replica else 2019
+    p = read(root / f"corridor-transfer-8893511/predictions-{year}.npz", PREDICTIONS[year])
     s = read(sample, sha)
-    days = WAVES[0] + WAVES[1] if sha == SAMPLE else MONTHLY
-    if interim:
-        days = EIGHT_MONTHS
+    if replica:
+        days = REPLICA_BATCHES[0] + REPLICA_BATCHES[1] if first_eight else REPLICATION
+    else:
+        days = WAVES[0] + WAVES[1] if sha == SAMPLE else MONTHLY
+        if interim:
+            days = EIGHT_MONTHS
     table, sites = compare(p, s, days)
     table.to_csv("estimates.csv", index=False, mode="x")
     sites.to_csv("stations.csv", index=False, mode="x")
@@ -150,5 +170,10 @@ if __name__ == "__main__":
         Path(sys.argv[1]),
         Path(sys.argv[2]),
         sys.argv[3],
-        interim={(): False, ("--eight-months",): True}[tuple(sys.argv[4:])],
+        **{
+            (): {},
+            ("--eight-months",): dict(interim=True),
+            ("--replica-eight-days",): dict(replica=True, first_eight=True),
+            ("--replica",): dict(replica=True),
+        }[tuple(sys.argv[4:])],
     )
