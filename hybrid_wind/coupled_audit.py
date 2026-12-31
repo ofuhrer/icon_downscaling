@@ -4,7 +4,7 @@ from datetime import datetime
 from pathlib import Path
 import sys
 
-from .corridor_stream_audit import check, receipt
+from .corridor_stream_audit import PACKED, check, receipt
 from .corridor_stream_sites import PAIR
 from .corridor_window_audit import midnight
 from .stream_day import compare
@@ -38,7 +38,9 @@ def day_check(root, day, job, revision, manifest, *, device):
     rec, path, _ = receipt(new, day, revision, manifest)
     if (
         base["recipe"][:-1] != rec["recipe"][:-1]
-        or base["packed"] != rec["packed"]
+        # 2a1b371 predates the packed receipt field. Both actual files
+        # are hashed against PACKED[day] inside check() above.
+        or PACKED[day] != rec["packed"]
         or base["recipe"][-1] != PAIR[0]
         or rec["recipe"][-1] != revision
     ):

@@ -457,3 +457,28 @@ def test_coupled_comparison_only_allows_driver_and_target_change():
     new["context_count"] = [19]
     with pytest.raises(ValueError):
         same_inputs(ref, trial)
+
+
+def test_paired_reader_accepts_original_receipt_with_external_packing_hash(tmp_path, monkeypatch):
+    from hybrid_wind import coupled_audit as audit
+
+    day = "2019-01-09"
+    old = dict(recipe=["inputs", audit.PAIR[0]])
+    new = dict(recipe=["inputs", "trial"], packed=audit.PACKED[day])
+    verified = []
+
+    def check(folder, *args, **kwargs):
+        verified.append(folder.name)
+        return ((dict(coordinator="rev", inputs=list(range(30))), ("rev", "same")), [])
+
+    def receipt(folder, day, revision, manifest):
+        return (new if revision == "trial" else old, folder, None)
+
+    monkeypatch.setattr(audit, "check", check)
+    monkeypatch.setattr(audit, "receipt", receipt)
+    monkeypatch.setattr(audit, "compare", lambda *args, **kwargs: None)
+    audit.day_check(tmp_path, day, 999, "trial", "manifest", device=True)
+    assert verified == ["job-6036230", "job-999"]
+    new["packed"] = "wrong"
+    with pytest.raises(ValueError, match="packed"):
+        audit.day_check(tmp_path, day, 999, "trial", "manifest", device=True)
