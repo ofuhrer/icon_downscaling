@@ -601,20 +601,23 @@ over MLWind. Keep the projected trial focused on hourly and terrain
 diagnostics. Avoid close rankings of estimated interannual changes.
 See [the matched comparison](../hybrid_wind/terrain_calibration.md#matched-annual-changes-in-2019-and-2023).
 
-On 4 January 2023 the frozen directional model (1bbd54a, 6036803)
-passed independent readback (89f8d61, 6036804). At 1b05b11 speed
-MAE was 1.122 m/s vs 1.291 for the grid blend and 1.176 for
-MLWind. All 63 strong reports were at high sites. The station
-update reduced 47 background hits to 18 and removed 26 false
-alarms. Projection lost two more hits. Verify this tradeoff on the
-[matched dates](../hybrid_wind/terrain_calibration.md#first-day-of-the-matched-2023-sample).
+At eaebb28 the [four matched dates](../hybrid_wind/terrain_calibration.md#four-matched-dates-across-seasons)
+in 2023 gave 1.087 m/s speed MAE vs 1.217 for the gridded
+blend and 1.121 for MLWind. The station update removed the
+only three background hits among 19 strong valley reports, all
+at Mattmark. The same four nonstandard sites showed larger
+vector gains again. At 12 standard masts the contrast with the
+corrected surface blend switched sign across years. The remaining
+20 matched days use jobs 6036828–67, alternating producer and
+reader in REPLICA_BATCHES order. Require every readback before
+using the combined sample.
 
 At 37641aa the 24 projected dates in 2019 reduced speed MSE
 against the gridded blend by 0.325 m²/s². Within-day MSE changed
 by +0.004. Against the stronger corrected surface blend with
 cancellation, mean vector error improved by 0.057 m/s at 19 sites
 and 0.002 at 12 standard masts. The four largest estimated gains
-were at BUF, COV, PIL and ROE. Repeat this fixed grouping in 2023.
+were at BUF, COV, PIL and ROE. Retain this group for the full draw.
 See [errors by timescale](../hybrid_wind/terrain_calibration.md#error-by-timescale-and-mast-exposure).
 
 At 401498b estimated annual vector error at 12 standard masts

@@ -1593,6 +1593,61 @@ hits. Provisional limits covered 1,029 of 1,124 reports and
 45 of 63 strong winds. This day tests the processing chain and
 high-site behaviour. It contains no strong valley winds.
 
+#### Four matched dates across seasons
+
+At eaebb28 combine 4 January with 19 April, 22 July and
+27 October 2023. Producer 1bbd54a jobs 6036815–17 each took
+570 s on eight shared CPUs. Independent reader 89f8d61 jobs
+6036818–20 passed in 113, 120 and 120 s on four CPUs. Retain
+HICAR pin 0294a983. The combined sample SHA-256 is
+`c0e1f5445c2f9705b65ef789cfed378a21ea9f1f148ec92b01c0cf6dea97e6cf`.
+The four producers and readers consumed 5.72 allocated CPU-hours
+in total. There were no GPUs.
+
+On 4,278 reports at 48 stations, speed MAE was 1.087 m/s
+vs 1.217 for the gridded blend, 1.121 MLWind, 1.119 for 75%
+MLWind plus 25% station REA-L and 1.034 directional point.
+Only the grid blend had clearly higher error under 50 km spatial
+resampling. High-site MAE was 1.859 vs 1.589 for MLWind.
+Mean vector error on 1,824 reports at 19 sites fell from 1.927
+for the gridded blend to 1.649 m/s. Direction MAE above or at
+1 m/s changed by −1.0° [−3.2°, +1.0°].
+
+The remapped wind had 105 hits above 8 m/s and 134 false
+alarms. After the station update these counts fell to 48 and
+four. Projection gave 44 hits and five false alarms. All 19
+strong valley reports came from Mattmark dam. The background
+detected three and the station update removed all three. The
+limits covered 92.2% overall, 103 of 155 strong reports and
+three of the 19 at Mattmark. No other valley contributed strong
+reports to test on these dates.
+
+**Paired comparison.** Match exactly 4,082 speed reports by
+calendar hour and station across both years, leaving 47 sites.
+Projected speed MAE was 1.058 vs 1.130 m/s for MLWind in 2019
+and 1.096 vs 1.121 in 2023. The ranking reversed under squared
+error in both years. Spatial ranges for those MSE contrasts
+include zero.
+
+All 19 vector stations reported in every hour of both samples.
+The four sites identified in the [2019 analysis](#error-by-timescale-and-mast-exposure)
+again had the largest average gain as a group. The table gives
+projected minus corrected surface vector error in m/s after
+accounting for within-hour cancellation. Negative favours projection.
+
+| Sites | 2019 | 2023 |
+|---|---:|---:|
+| All 19 | −0.032 | −0.104 |
+| BUF, COV, PIL and ROE | −0.276 | −0.342 |
+| Other 15 | +0.033 | −0.041 |
+| 12 standard masts | +0.028 | −0.046 |
+
+Relative to the wind after station adjustment, projection alone
+lowered mean vector error at the 12 masts by 0.013 and 0.011 m/s.
+The advantage over the inexpensive corrected surface model is
+sensitive to the dates at standard masts. These four days cannot
+establish annual rankings.
+
 ### Vector skill at standard masts
 
 At a0ef0d6 and 8c83215, on the [16 verified dates](#first-sixteen-verified-days),
