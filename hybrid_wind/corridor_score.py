@@ -47,7 +47,7 @@ def geometry(grid, weather, cols):
     )
 
 
-def setup(h):
+def setup(h, *, with_weather=False):
     development, gp = validate_training(h)
     source = h.parent / "sek2020/annual-context.npz"
     extra = h / "extra-689e7db/extra.npz"
@@ -85,7 +85,7 @@ def setup(h):
         if not np.isfinite(y[np.isfinite(full["mean"])]).all():
             raise ValueError("missing targets in development network")
         x = features(np.column_stack([full["mean"], speed[:-2]]), weather, *geo)
-        return (
+        result = (
             gp,
             ids,
             when,
@@ -94,9 +94,10 @@ def setup(h):
             x[:, len(train) :],
             tuple(v[..., len(train) :] for v in geo),
         )
+        return (*result, weather) if with_weather else result
 
 
-def transfer(h, year, ids, geo, gp):
+def transfer(h, year, ids, geo, gp, *, with_weather=False):
     file = sealed(h / "flow-6035850", f"flow{year}")
     tables = h / "mast-transfer-93be8a6/tables.npz"
     if (
@@ -116,7 +117,8 @@ def transfer(h, year, ids, geo, gp):
         mean = p["dated"]
         mu, sd = verify(gp, mean, p["lower"], p["upper"])
         calibrated = correct(t["expanded"], mean, p["station_rea"], geo[0], mu, sd)
-        return f["ending"], features(mean, f, *geo), gp.moments(*calibrated)[0]
+        result = f["ending"], features(mean, f, *geo), gp.moments(*calibrated)[0]
+        return (*result, {k: f[k] for k in FIELDS}) if with_weather else result
 
 
 def score(h, year, ids, when, x, trial, expanded):

@@ -100,7 +100,7 @@ def predict(z, models, arms):
     }
 
 
-def score(year, ids, when, meta, obs, out, pilot):
+def score(year, ids, when, meta, obs, out, pilot, *, stem="pass"):
     tpi = meta["tpi"]
     groups = dict(
         all=np.ones_like(tpi, bool),
@@ -133,7 +133,7 @@ def score(year, ids, when, meta, obs, out, pilot):
     frame.to_csv(f"scores-{year}.csv", index=False)
     if changes:
         pd.concat(changes).to_csv(f"paired-{year}.csv", index=False)
-    save(Path(f"pass-{year}.npz"), ids=ids, ending=when, obs=obs, **out)
+    save(Path(f"{stem}-{year}.npz"), ids=ids, ending=when, obs=obs, **out)
 
 
 def run(h, mode):
