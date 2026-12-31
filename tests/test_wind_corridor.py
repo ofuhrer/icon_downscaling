@@ -50,3 +50,13 @@ def test_features_use_no_station_identity_and_scalar_blind_to_rotation():
     assert np.any(predictors(a, "directional") != predictors(b, "directional"))
     with pytest.raises(ValueError):
         relative(table, u[:, :1], u)
+
+
+def test_buffer_applies_to_every_target():
+    from hybrid_wind.corridor_buffer import distant
+
+    xy = np.array([[0.0, 0.0], [10000.0, 0.0], [10000.0, 20000.0]])
+    target = np.array([[0.0, 0.0], [10000.0, 20001.0]])
+    np.testing.assert_array_equal(distant(xy, target), [False, True, False])
+    with pytest.raises(ValueError):
+        distant(xy, target * float("nan"))
