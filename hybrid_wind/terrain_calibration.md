@@ -1371,7 +1371,7 @@ April, July and October. Readers 6036606–09 and 6036614–17
 at 4cd6bff verified all eight products and reconstructions.
 Each new day used eight CPUs for 571–648 s and four for
 104–163 s of readback. These figures exclude queue time.
-The full draw also requires March, June, September and December.
+The final two batches add March, June, September and December.
 
 At d281ff4 combine these dates with the first eight in the
 other four months. Use `season_score` mode `eight_months` and
@@ -1407,6 +1407,106 @@ biases at Corvatsch and Chasseral were −2.955 and −2.550 m/s
 with SEs 0.077 and 0.099. Applying the estimator to the known
 directional point series gave 0.032 m/s mean absolute sampling
 error. These are partial-period results.
+
+#### Verified 24-day sample and 2019 estimates
+
+The remaining pp-long producers 6036618–21 and 6036626–29 at
+019a298 used eight CPUs for 567–655 s per day. Independent readers
+6036622–25 and 6036630–33 at 4cd6bff used four CPUs for 108–138 s.
+The dates were 12 and 17 March, 21 and 28 June, 28 and 30 September,
+3 and 26 December. All eight readbacks passed. At 401498b verify
+source revisions, dates, station digests, hourly counts and both
+extraction hashes for each additional day. The full sample digest
+is `6b6e32eadb0fbfa8a235de947067181d9e8af2dcf1fba68150bf649affef12b9`.
+Use the same solver and HICAR pin 0294a983 throughout.
+
+**Direct verification.** Over 24 days the 48 sites provided 26,246
+speed reports. Each site has equal weight in MAE. Count strong
+winds strictly above 8 m/s across all matched reports. There
+were 1,017 such observations including 80 at valley sites.
+
+| Method | Speed MAE (m/s) | Strong hits | False alarms | Valley hits |
+|---|---:|---:|---:|---:|
+| Projected directional | 1.130 | 308 | 93 | 1 |
+| Gridded blend | 1.259 | 214 | 71 | 3 |
+| Point MLWind | 1.210 | 194 | 76 | 1 |
+| Directional point | 1.071 | 296 | 85 | 1 |
+
+Projected minus gridded blend MAE was −0.130 [−0.164, −0.098] m/s.
+Against MLWind it was −0.081 [−0.163, +0.006]. The directional
+point model led the projected field by 0.059 [0.004, 0.126].
+These 95% spatial ranges condition on the selected dates.
+At the 12 high sites speed MAE was 1.910 vs 1.811 for MLWind.
+The projected field detected 256 of 824 strong high-site reports.
+
+At all 19 vector sites the projected model reduced vector error
+relative to the gridded blend. The equal-site mean on 10,939 pairs
+fell from 1.926 to 1.666 m/s. Direction MAE at observed speed
+≥1 m/s fell from 39.03° to 38.33°, a change of −0.70°
+[−2.59°, +0.95°]. On the five dates shared with the original
+47-day trial, the directional revision reduced speed MAE from
+1.286 to 1.212 and vector error from 1.817 to 1.730 m/s.
+It gained two hits for one more false alarm in 220 events.
+
+The provisional 90% interval covered 91.5% overall, 62.0% on strong
+reports and only 18/80 in strong valley winds. All 386 misses on
+strong winds exceeded the upper bound. The additional eight days
+contained 33 strong valley observations with no projected hits.
+
+**Estimated annual errors.** The 31 sites with ≥90% coverage each
+month provide 269,826 valid station-hours over 2019. Full series
+are available for the point controls. The other rows use the
+stratified estimator above with the dated point blend. The last
+column is MAE of estimated station means. Standard errors on hourly
+MAE quantify day selection only. All units are m/s.
+
+| Prediction | Hourly MAE | MAE of means |
+|---|---:|---:|
+| Dated point blend | 1.181 | 0.710 |
+| Point MLWind | 1.181 | 0.674 |
+| Directional point | 1.056 | 0.547 |
+| Gridded blend | 1.256 ± 0.013 | 0.827 |
+| Corrected gridded blend | 1.165 ± 0.016 | 0.747 |
+| Projected directional | 1.127 ± 0.015 | 0.682 |
+| Projected with fixed mast factor | 1.082 ± 0.011 | 0.570 |
+| Projected with hourly mast factor | 1.058 ± 0.011 | 0.519 |
+
+The projected cell had lower estimated absolute mean bias than
+MLWind at 16 of 31 sites. Bias exceeded 1 m/s in magnitude at
+seven. Estimated signed errors at Corvatsch, Chasseral and Pilatus
+were −3.068, −2.456 and −2.168 m/s with day-sampling standard
+errors of 0.065, 0.082 and 0.045. The mean signed bias across
+31 sites was −0.173 ± 0.014. Reconstructing the known directional
+point biases from the same days gave 0.024 m/s mean absolute
+sampling error.
+
+At 4700267 use each of the dated blend, directional point and MLWind
+as a full-year control. The projected estimate ranges from 1.125
+to 1.133 for hourly MAE and 0.682 to 0.687 for MAE of means.
+For each control enumerate all 4,096 subsets taking one of the two
+dates per month, using the same dates for every site. All subsets
+gave lower hourly MAE than the complete MLWind series. With the
+dated blend, the central 95% of subset scores for MAE of means
+span 0.662–0.704. Only 934 of 4,096 gave lower error than MLWind.
+These overlapping subsets test sensitivity to the available days.
+Their range is not a confidence interval for the 24-day estimate.
+
+**Surface controls and station sampling.** Estimated annual mean
+vector error at 12 standard masts was 1.527 m/s vs 1.529 for
+the corrected gridded blend with within-hour cancellation. The
+paired difference was −0.002 ± 0.006 m/s. At all 19 vector sites
+it was −0.058 ± 0.010 m/s. A full-year directional point series
+with cancellation gave 1.505 m/s at the 12 standard masts.
+
+The [hourly mast reading](#reading-projected-wind-at-an-instrument)
+on the 24 dates reduced speed MAE from 1.130 to 1.089 m/s and
+vector error from 1.666 to 1.616 m/s. It raised strong detections
+from 308 to 409 and false alarms from 93 to 236. Strong valley
+hits rose from one to two and false alarms from six to 15. The
+scaled intervals covered 80.2% of strong reports and 24/80 in
+strong valley winds. Keep the mast reading diagnostic. The
+national field is unchanged, and a full 2019 projected series
+remains unverified.
 
 ### Vector skill at standard masts
 

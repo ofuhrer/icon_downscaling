@@ -18,13 +18,14 @@ winds and uncertainty at exposed sites remain unresolved.
   has verified products for 1–4 January 2005 and 31 December 2024.
   It passed an interruption and restart. The other 7,300 historical
   days still require decoding, processing and verification.
-- **Validation.** On [47 selected days in 2019](terrain_calibration.md#independent-comparison-over-47-days),
-  the original hybrid reduced mean vector error at all 19 sites with
-  vectors compared with a gridded blend. Speed MAE was 1.264 m/s
-  against 1.259 for point MLWind and 1.250 for the point blend.
-  The directional correction improved annual point estimates in
-  2019 and 2023. The [eight further days](terrain_calibration.md#eight-additional-days-in-2019)
-  test the projected directional model in four other months.
+- **Validation.** The [24-day 2019 sample](terrain_calibration.md#verified-24-day-sample-and-2019-estimates)
+  covers two days in every month. Across 48 sites, hourly speed
+  MAE was 1.130 m/s vs 1.259 for the gridded blend and 1.210 for
+  MLWind. At 31 well-covered sites the estimated MAE of annual
+  means was 0.682 m/s vs 0.674 for MLWind. Only one of 80 strong valley
+  reports was detected. A [20-year holdout panel](qualification.md#historical-verification-coverage-and-changes-of-installation)
+  is available for independent station checks. Its coverage changes
+  markedly over time.
 - **Throughput.** [Concurrent processing](terrain_calibration.md#where-more-overlap-could-help)
   reduced a matched CPU run from 1,127 to 642 s. A separate
   [four-GPU test](terrain_calibration.md#four-simultaneous-directional-replays)
@@ -2802,7 +2803,7 @@ success of all four preceding readers. Use fresh job paths
 and the original HICAR pin 0294a983. Keep the 2019 validation
 network and the original bounded directional model unchanged.
 
-With fc9d47e on PYTHONPATH and one BLAS thread, run each command
+With 401498b on PYTHONPATH and one BLAS thread, run each command
 in an empty output directory. Use the combined seasonal folder
 including trace files. Use batch1 through batch4 in place of
 monthly for preliminary checks. For the 24-day analysis pass
@@ -2814,6 +2815,16 @@ python3 -m hybrid_wind.monthly_control "$H"
 python3 -m hybrid_wind.season_score "$H" "$H/season-results" monthly
 python3 -m hybrid_wind.monthly_estimates "$H" "$SAMPLE" "$SAMPLE_SHA"
 ```
+
+The audited monthly sample SHA-256 is
+`6b6e32eadb0fbfa8a235de947067181d9e8af2dcf1fba68150bf649affef12b9`.
+Use `python3 -m hybrid_wind.monthly_overlap "$H" full` to compare
+the five dates in both projected trials. With 4700267 run
+`python3 -m hybrid_wind.monthly_sensitivity "$H" "$SAMPLE"` for
+the three full-year controls and all one-day-per-month subsets.
+The [mast sampling](#terrain-transfer-and-mast-sampling) and
+[vector controls](#vector-controls-at-standard-masts) use this same
+verified sample.
 
 The [estimation method](terrain_calibration.md#two-days-per-month-in-2019)
 uses the grid winds only on the sampled dates. Keep the sampled

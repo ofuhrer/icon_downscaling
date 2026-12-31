@@ -575,27 +575,28 @@ grid blend. The station adjustment removed all five background
 valley hits in 24 events. No annual or HICAR result follows.
 See [the eight days](../hybrid_wind/terrain_calibration.md#eight-additional-days-in-2019).
 
-At 019a298 extend the random verification draw to two 2019
-days per month. Readers at 4cd6bff verified the first eight
-additional days, producers 6036602–05 and 6036610–13. At
-d281ff4 across 16 days in eight months, speed MAE was 1.071
-vs 1.198 m/s grid blend and 1.158 MLWind. The MLWind contrast
-included zero. Vector error fell from 1.837 to 1.581 vs grid
-blend. Only 1/47 strong valley reports was detected. Estimated
-eight-month MAE of means at 31 sites was 0.675 m/s vs 0.674
-MLWind. Verify jobs 6036618–33 before scoring all 12 months.
-See the [sampling check](../hybrid_wind/terrain_calibration.md#two-days-per-month-in-2019).
+At 019a298 the 2019 draw reached two days per month. Producers
+6036602–05, 6036610–13, 6036618–21 and 6036626–29 added 16 days.
+All independent checks at 4cd6bff passed. At 401498b the 24 days
+gave 1.130 m/s speed MAE across 26,246 reports at 48 sites vs
+1.259 grid blend and 1.210 MLWind. Only the grid contrast was
+clear. Vector error fell from 1.926 to 1.666 m/s at 19 sites.
+The directional model detected 1/80 strong valley reports.
+Interval coverage was 91.5% overall and 62.0% on strong winds.
 
-At 8c83215 a surface control derives the shorter hourly vector
-length from 2020 REA-L inputs at 121 other sites. On the 16
-verified days at 12 standard 10 m masts, mean vector error was
-1.329 m/s projected vs 1.326 for the corrected grid blend with
-this adjustment. The spatial contrast includes zero. The
-hybrid had less vector length bias (−0.008 vs −0.055). At
-28887ad the eight-month difference was +0.003 m/s with day
-sampling SE 0.008. Keep both controls. The surface shortcut
-does not supply 3D winds and slightly increases strong-wind
-point vector errors. See the [mast comparison](../hybrid_wind/terrain_calibration.md#vector-skill-at-standard-masts).
+At 31 monthly-complete sites the 2019 estimated hourly MAE
+was 1.127 ± 0.015 m/s vs 1.181 MLWind. MAE of annual means
+was 0.682 vs 0.674. At 4700267 the hourly gain held across all
+4,096 one-day-per-month subsets but the annual ranking varied.
+Keep full-year point scores distinct from projected estimates.
+See the [24-day results](../hybrid_wind/terrain_calibration.md#verified-24-day-sample-and-2019-estimates).
+
+At 401498b estimated annual vector error at 12 standard masts
+was 1.527 vs 1.529 m/s for the corrected surface blend with
+cancellation, paired difference −0.002 ± 0.006 m/s from day
+sampling. The point model with cancellation gave 1.505 m/s.
+Keep both controls. Neither supplies 3D winds.
+See the [mast comparison](../hybrid_wind/terrain_calibration.md#vector-skill-at-standard-masts).
 
 At 6a1bb3c, 22/23 sites retained the same sign of directional
 point bias in 2019 and 2023 after capping both series at 8 m/s.
@@ -680,12 +681,12 @@ See [the site comparison](../hybrid_wind/terrain_calibration.md#do-typical-rea-l
 At 4d72946 replacing station terrain with cell terrain raised
 2020 MAE of means with wind scale from 0.392 to 0.534 m/s at
 31 well-covered sites. The GP terrain change accounted for
-0.136 m/s. At efa4e08 translating the projected 2019 wind
-to the mast via an hourly point-to-cell ratio reduced estimated
-eight-month MAE of means from 0.675 to 0.505 m/s. On 16 days
-vector error fell from 1.581 to 1.521 m/s at 19 sites but
-false alarms doubled and only 2/47 valley events were detected.
-Keep this as an instrument diagnostic. Repeat on the 24-day draw.
+0.136 m/s. At 401498b hourly point-to-cell sampling of the
+24 projected days reduced estimated 2019 MAE of station means
+from 0.682 to 0.519 m/s. On the sampled days vector error fell
+from 1.666 to 1.616 m/s but false alarms rose from 93 to 236.
+Only 2/80 strong valley reports were detected. Retain this as
+an instrument diagnostic.
 See [mast sampling](../hybrid_wind/terrain_calibration.md#reading-projected-wind-at-an-instrument).
 
 At 0714140 two Alpine sites accounted for 77–89% of the strong
