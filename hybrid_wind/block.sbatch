@@ -15,6 +15,26 @@ set -u
 bash "${REPO_ROOT:?}/scripts/check_slurm_partition.sh" "${SLURM_JOB_PARTITION:?}" >/dev/null
 [[ "$SLURM_JOB_PARTITION" == pp-short ]]
 s=$SCRATCH/icon_hicar
+cpu_reference=
+if (( $# )); then
+    # Isolated allocation experiment. Only the launcher and reader use the new tree.
+    [[ $# == 2 && $1 == --cpu-check && $2 =~ ^[0-9]+$ ]]
+    [[ $AREA == swiss && $STATIC_JOB == 6033247 && ${HISTORY_JOB:?} =~ ^[0-9]+$ ]]
+    [[ ${WIND_WORKERS:-1} == 1 && ${SCOPED_FROZEN:-0} == 0 && -z ${SERIAL_REFERENCE_JOB:-} ]]
+    [[ $INTERVALS == 1 || $INTERVALS == 24 ]]
+    [[ $SLURM_CPUS_PER_TASK =~ ^(1|2|4|8)$ && $HICAR_COMMIT == 0294a983bcd7077d8f5ca605cce19d2755deed83 ]]
+    driver=$REPO_ROOT
+    revision=${COORDINATOR_COMMIT:?}
+    [[ $revision =~ ^[0-9a-f]{40}$ && $driver == "$s/hybrid-${revision:0:7}" ]]
+    cd "$s"
+    echo "${WINDOW_SHA:?}  $driver/window.sha256" | sha256sum -c -
+    sha256sum --quiet -c "$driver/window.sha256"
+    cpu_reference=$s/hybrid/block-$2
+    COORDINATOR_COMMIT=27e992e375b83fc085d659046c4973e984ca584c
+    REPO_ROOT=$s/hybrid-27e992e
+    cmp "$cpu_reference/sources" <(printf '%s\n' "$COORDINATOR_COMMIT" "$HICAR_COMMIT" swiss "$BEGIN 24" "$s/hybrid/lv95-6033247" "$s/data/cycle-$HISTORY_JOB")
+    echo "allocation check $revision $WINDOW_SHA $SLURM_JOB_ID $SLURM_CPUS_PER_TASK $cpu_reference"
+fi
 work=$s/hybrid/block-$SLURM_JOB_ID
 mkdir "$work"
 cd "$work"
@@ -31,7 +51,7 @@ export PYTHONPATH=$REPO_ROOT OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 export ICON_EXTPAR=/oprusers/osm/opr.inn/data/ICON_INPUT/ICON-CH1-EPS/external_parameter_icon_grid_0001_R19B08_mch_tuned.nc
 export NUMBA_CACHE_DIR=$work/cache HICARPREP_RBF_THREADS=$SLURM_CPUS_PER_TASK
 if [[ $AREA == swiss ]]; then
-    (( SLURM_CPUS_PER_TASK >= 8 ))
+    [[ -n $cpu_reference ]] || (( SLURM_CPUS_PER_TASK >= 8 ))
 else
     [[ $AREA == cha ]]
 fi
@@ -100,6 +120,9 @@ end=$(date -u -d "${BEGIN}:00Z + $INTERVALS hours" +%FT%T)
 "$py" -m hybrid_wind.audit result --start "$BEGIN" --stop "$end"
 du -sh result
 date -u
+if [[ -n $cpu_reference ]]; then
+    PYTHONPATH=$driver "$py" -u -m hybrid_wind.cpu_check "$cpu_reference" "$INTERVALS"
+fi
 if [[ -n ${SERIAL_REFERENCE_JOB:-} ]]; then
     [[ $SERIAL_REFERENCE_JOB =~ ^[0-9]+$ && $workers != 1 ]]
     "$py" -u - "$s/hybrid/block-$SERIAL_REFERENCE_JOB" "$workers" <<'PY'

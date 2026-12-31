@@ -3349,3 +3349,21 @@ def test_interval_inventory_verification_scope_and_transition(tmp_path, monkeypa
         j.reconcile_limits(tmp_path, j.VERIFY, {datetime(2020, 2, 11)})
     with pytest.raises(ValueError, match="2019-01-01 needs replay"):
         j.reconcile_limits(tmp_path, j.VERIFY, {datetime(2019, 1, 1), transition})
+
+
+def test_cpu_trial_changes_only_the_duration_and_short_target():
+    from hybrid_wind.cpu_check import inputs
+
+    base = dict(hours=24, lag_fill=[0] * 24, context_count=[37] * 24, inputs=list(range(30)))
+    inputs(base, base, 24)
+    small = dict(hours=1, lag_fill=[0], context_count=[37], inputs=[0, 1, 2, 99, 27, 28, 29])
+    inputs(base, small, 1)
+    for i in (0, 1, 2, 4, 5, 6):
+        wrong = small["inputs"].copy()
+        wrong[i] = -1
+        with pytest.raises(ValueError):
+            inputs(base, dict(small, inputs=wrong), 1)
+    with pytest.raises(ValueError):
+        inputs(base, dict(small, context_count=[36]), 1)
+    with pytest.raises(ValueError):
+        inputs(base, dict(base, inputs=[0] * 30), 24)
