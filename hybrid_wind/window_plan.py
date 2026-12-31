@@ -40,7 +40,7 @@ def build(dest):
             raise ValueError("wrong HICAR revision")
         with tarfile.open(fileobj=io.BytesIO(git("archive", rev, *PATHS))) as f:
             for item in f:
-                if item.isfile() and item.name.endswith((".py", ".sbatch", ".sh")):
+                if item.isfile() and item.name.endswith((".py", ".sbatch", ".sh", ".cu")):
                     sha = hashlib.sha256(f.extractfile(item).read()).hexdigest()
                     checks.append(f"{sha}  hybrid-{rev[:7]}/{item.name}\n")
             if rev == head:

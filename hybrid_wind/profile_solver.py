@@ -29,7 +29,12 @@ def timer(func, times, name):
     return timed
 
 
-def run(block, n):
+def run(block, n, mode="original", order="serial"):
+    from stream_probe import configure, overlap
+
+    if order not in ("serial", "stream"):
+        raise ValueError("unknown schedule")
+    started = perf_counter()
     (marker,) = (block / "result").glob("*.nc.ready")
     original = marker.with_suffix("")
     if digest(original) != marker.read_text().strip() or not 1 <= n <= 24:
@@ -71,6 +76,7 @@ def run(block, n):
     meta.update(hours=n, inputs=list(map(digest, inputs)))
     times = defaultdict(list)
     with ExitStack() as stack:
+        configure(stack, dom, mode)
         for parent, attr in [
             (DirectDomain, "load"),
             (type(dom.op), "apply"),
@@ -82,6 +88,9 @@ def run(block, n):
             stack.enter_context(
                 patch.object(parent, attr, timer(getattr(parent, attr), times, attr))
             )
+        if order == "stream":
+            overlap(stack, dom, paths, dates)
+        begin = perf_counter()
         write(
             sample,
             json.dumps(meta),
@@ -93,6 +102,18 @@ def run(block, n):
             targets,
             support,
         )
+    end = perf_counter()
+    print(
+        mode,
+        order,
+        "setup",
+        round(begin - started, 3),
+        "write_including_compute",
+        round(end - begin, 3),
+        "initial_load",
+        round(times["load"][0], 3),
+        flush=True,
+    )
     with nc.Dataset(original) as ref, nc.Dataset(sample) as test:
         if set(test.variables) != set(ref.variables):
             raise ValueError("different variables")
@@ -114,4 +135,4 @@ def run(block, n):
 
 
 if __name__ == "__main__":
-    run(Path(sys.argv[1]), int(sys.argv[2]))
+    run(Path(sys.argv[1]), int(sys.argv[2]), *sys.argv[3:])
