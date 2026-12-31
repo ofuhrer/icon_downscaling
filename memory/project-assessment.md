@@ -629,16 +629,17 @@ of +0.85° there and +14.87° at Flüela. Review exposure and
 instrument history before interpreting direction trends.
 Retain both holdouts and prioritize continuous verification.
 
-At 041a755 the [first ten days of 2019](../hybrid_wind/terrain_calibration.md#ten-consecutive-days-in-january-2019)
-passed all nine joins, including the resumed 8 January run.
-Six new national days used 7.63 CPU-hours plus 0.79 for readback.
-Across 10,630 reports at 46 sites, speed MAE was 1.652 m/s vs
-1.712 for the grid blend and 1.618 for MLWind. Both paired spatial
-intervals included zero. Vector error fell from 2.478 to 2.176
-m/s vs the blend. Of 215 strong valley reports the background,
-station update and projection detected 163, 22 and 14 with 432,
-125 and 92 false alarms. Keep these winter days separate from
-the monthly estimates and continue full-year verification.
+At 1a4ef11 [1–23 January 2019](../hybrid_wind/terrain_calibration.md#continuous-verification-through-23-january-2019)
+passed all 22 joins. For 24,198 reports at 46 sites, hourly speed
+MAE was 1.447 vs 1.524 m/s for the blend and 1.456 for point MLWind.
+Only the grid comparison excluded zero in the spatial intervals.
+Vector error fell from 2.273 to 1.992 m/s. The hybrid caught
+19/303 strong valley reports. At 31 consistently reporting sites
+105/253 day pairs reversed the small hourly disadvantage against
+MLWind. Complete the month before changing the annual estimates.
+[24–31 January](../hybrid_wind/README.md#completing-january-2019)
+producers 6037268–75 and readers 6037276–83 need a Slurm status
+check and retrieval after a connection timeout. Preserve these jobs.
 
 The [experimental direction warning](../hybrid_wind/terrain_calibration.md#direction-errors-and-weak-horizontal-vectors)
 flags weak vectors or turns above 45° relative to REA-L. Across

@@ -1920,6 +1920,46 @@ used 2.488 and 0.444 GB. Maximum mass residual was
 took 127 s on four CPUs, adding 0.42 CPU-hours. These timings
 exclude the earlier runs and the separate direction mask pilot.
 
+### Continuous verification through 23 January 2019
+
+[Extending the winter pilot](README.md#completing-january-2019)
+with f5df63c and reader cdd79cb gave 552 consecutive hourly
+intervals including the resumed 8 January and archived 15 January
+products. The same 48 holdouts and calibration apply. At 1a4ef11
+the three wind fields matched all daily extracts and all 22 joins
+passed. The first 15 days and both old monthly draws reproduced
+exactly. The sample SHA-256 is
+`6c41e56b57d9a37b23104e7a195547ab8c6252a659d1a3a4699b0f5850d39616`.
+The 12 new days cost 15.40 allocated CPU-hours and 2.28 for
+independent readback, with 5.84 GB for winds and limits and
+maximum mass residual 1.30 × 10⁻¹³ kg m⁻² s⁻¹ or less.
+
+At the 46 reporting stations (24,198 reports), speed MAE was
+1.447 m/s for the hybrid, 1.524 for the grid blend and 1.456 for
+point MLWind. Paired 95% spatial intervals for hybrid minus
+control were [−0.148, −0.013] and [−0.115, +0.111] respectively.
+At 19 SwissMetNet sites vector error improved from 2.273 to
+1.992 m/s against the blend. Direction error above the 2.5 m/s
+cut was 28.77° versus 28.27°. In valleys, hits / false alarms
+went from 224/644 before station adjustment to 29/154 after it
+and 19/110 after projection on 303 strong reports. Provisional
+90% limits covered 89.6% of reports and 49.0% above 8 m/s.
+
+**Day selection.** Keep the 31 stations with ≥90% of reports in
+each calendar month. Using the dated blend on every eligible
+hour, expand the daily difference from the blend for every
+possible pair of days. Use the same pair at every site and
+the complete point MLWind error. Over the first 15 days all
+105 pairs ranked hourly speed models as in the continuous
+sample (MLWind 1.597, hybrid 1.671, grid blend 1.802 m/s).
+Through 23 January the corresponding scores were 1.418, 1.434
+and 1.549. Now 105 of 253 pairs reversed the hybrid comparison
+with MLWind. None reversed the grid comparison. These overlapping
+pairs measure sensitivity to the selected dates. They are not
+independent trials or a confidence interval. Wait for the full
+month before replacing the sampled January term in the annual
+calculation.
+
 ### Direction errors and weak horizontal vectors
 
 At e7b39f6, compare the hybrid hourly mean vector at 250 m with

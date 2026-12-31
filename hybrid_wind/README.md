@@ -33,12 +33,12 @@ winds and uncertainty at exposed sites remain unresolved.
   markedly over time. On the [sparsest day](terrain_calibration.md#a-national-day-at-minimum-historical-support)
   the directional pilot passed national readback. Four stations
   provided 96 speed observations and no strong winds.
-- **Continuous verification.** [1–10 January 2019](terrain_calibration.md#ten-consecutive-days-in-january-2019)
-  passed all nine midnight checks, including the resumed run.
-  Among 46 reporting holdouts, speed MAE was 1.652 m/s vs
-  1.712 for the grid blend and 1.618 for point MLWind. The
-  hybrid detected 14 of 215 strong valley reports. Keep the
-  winter window separate from the monthly estimates.
+- **Continuous verification.** [1–23 January 2019](terrain_calibration.md#continuous-verification-through-23-january-2019)
+  passed 22 midnight checks, including the resumed run.
+  Among 46 reporting holdouts, speed MAE was 1.447 m/s vs
+  1.524 for the grid blend and 1.456 for point MLWind. The
+  hybrid detected 19 of 303 strong valley reports. Keep this
+  window separate from the monthly estimates.
   An optional [direction warning](terrain_calibration.md#direction-errors-and-weak-horizontal-vectors)
   passed national readback on 8 January. It missed most errors
   above 90° at measured speeds ≥2.5 m/s.
@@ -3039,6 +3039,53 @@ Decode little_endian_bits with `np.unpackbits` along the last
 axis and bitorder set to little. The grid follows increasing
 LV95 northing and easting. The pilot digest was
 `2bfa53a1b5ec53bf68761f96ee81a023ae8b62bb245933a41e603e0a1bba9230`.
+
+### Completing January 2019
+
+Use the [continuous procedure](#continuous-january-verification) with
+the same HICAR pin 0294a983 and pp-long CPU allocations. Use
+`window_plan.build` at f5df63c for hybrid-f5df63c. The manifest hash
+is `b17d1a15b6ca3eb5247993a12366367d23ed3c309e38485735149b503e2c7803`.
+For each new date use `window_plan.request(H, start, 1)` and
+direction-pilot on a separate idle host. Use season_read.sbatch
+from cdd79cb with driver manifest
+`e91327cc1bbb9be8897f7525905da0b9e48af7ff909983829ef0c60db3fba374`.
+Submit each reader afterok with the same station SHA and counts
+as its producer. Check the partition before every submission.
+
+| January dates | Producers | Readers | Continuous score mode |
+|---|---|---|---|
+| 11–14 | 6037223–26 | 6037227–30 | half |
+| 16–23 | 6037243–50 | 6037251–58 | through23 |
+| 24–31 | 6037268–75 | 6037276–83 | january |
+
+Check each group before extending. In `$H/winter-results` reuse the
+station files, traces, checksums and ready markers from the first ten
+days and the monthly 15 January draw. Use the first ten boundary
+records from opening-results. Reader 6037230 also reads both archived
+products of 6036610 and writes the 15 January boundary. Add the
+remaining extracts, boundary files and season-JOB/sources as for
+the first week. Include only the fresh producer and reader pairs
+in the [cost inputs](#accounting-for-national-pilots) for each mode.
+
+At 1a4ef11 use the pinned source on PYTHONPATH, single-threaded
+BLAS and a new private output directory per mode. Set H and LOGS
+to absolute paths. Run full_months only for complete calendar months.
+
+```sh
+python3 -m hybrid_wind.season_cost "$H" "$LOGS" "$MODE"
+python3 -m hybrid_wind.season_score "$H" "$H/winter-results" "$MODE"
+SHA=$(shasum -a 256 sample.npz | cut -d' ' -f1)
+python3 -m hybrid_wind.winter_estimates "$H" sample.npz "$SHA" "$MODE"
+if [ "$MODE" = january ]; then
+    python3 -m hybrid_wind.full_months "$H" sample.npz "$SHA"
+fi
+```
+
+The [verified interval](terrain_calibration.md#continuous-verification-through-23-january-2019)
+ends at 24 January 00 UTC. The final eight producer and reader
+pairs were submitted. Recheck Slurm and retrieve their verified
+outputs before scoring the month.
 
 ### Matched 2023 replication
 
