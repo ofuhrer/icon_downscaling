@@ -13,7 +13,15 @@ module use "${USER_ENV_ROOT:-/mch-environment/v8}/modules"
 module load python/3.11.7
 set -u
 bash "${REPO_ROOT:?}/scripts/check_slurm_partition.sh" "${SLURM_JOB_PARTITION:?}" >/dev/null
-[[ "$SLURM_JOB_PARTITION" == pp-short ]]
+gp_threads=$SLURM_CPUS_PER_TASK
+if [[ ${1:-} == --pipeline ]]; then
+    shift
+    [[ $1 == --joint && $SLURM_CPUS_PER_TASK == 8 ]]
+    [[ $SLURM_JOB_PARTITION == pp-long || $SLURM_JOB_PARTITION == normal-shared ]]
+    gp_threads=4
+else
+    [[ "$SLURM_JOB_PARTITION" == pp-short ]]
+fi
 s=$SCRATCH/icon_hicar
 work=$s/data/cycle-$SLURM_JOB_ID
 mkdir "$work"
@@ -66,7 +74,7 @@ mv cycle.partial.sha256 cycle.sha256
 if [[ -n ${STATIONS_SHA:-} ]]; then
     export BLOSC=$s/terrain-radiation-env-v1/lib/libblosc.so HC=. RESULTS=.
     export SEK_GRID=/store_new/mch/msclim/mlwind/1_deliverables/output-dataset
-    export OPENBLAS_NUM_THREADS=$SLURM_CPUS_PER_TASK OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK
+    export OPENBLAS_NUM_THREADS=$gp_threads OMP_NUM_THREADS=$gp_threads
     g=$s/hybrid/withhold-6033154/grid.npz
     test -f "$g.ready"
     echo "97ba3b2e9cb22a2cf6b2e18f4c00dd5ae34c312686adfe4cbb01d8102d137f07  $g" | sha256sum -c -

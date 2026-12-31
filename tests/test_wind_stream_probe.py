@@ -65,3 +65,35 @@ def test_vertical_probe(tmp_path):
             f(g, v, t + 2000, wind)
         with pytest.raises(ValueError):
             f(g, v[:-1], t, wind)
+
+
+def test_checkpoint_handoff(tmp_path):
+    from datetime import datetime, timedelta
+    from types import SimpleNamespace
+    from hybrid_wind.checkpoint import store, checkpoint
+    from hybrid_wind.stream_day import HourlyTargets, wait_for
+
+    stop = SimpleNamespace(poll=lambda: 0)
+    dates = [datetime(2019, 1, 8) + timedelta(hours=i) for i in range(3)]
+    targets = HourlyTargets(tmp_path, dates, stop, (2, 3))
+    with pytest.raises(RuntimeError):
+        wait_for(tmp_path / "missing", stop)
+    key = ["id"] * 6 + ["observed", "joint-v1", "cal", "expanded"]
+    data = np.ones((4, 2, 3), dtype=np.float32)
+    data[3] += 1
+    for when in targets.ends:
+        store(tmp_path / "maps", when, key, data)
+    with pytest.raises(ValueError, match="order"):
+        targets[1]
+    np.testing.assert_array_equal(targets[0], data[0])
+    np.testing.assert_array_equal(targets[1], data[0])
+    path = tmp_path / "target.npz"
+    np.savez(path, ending_utc=targets.ends, speed_m_s=data[:2])
+    targets.verify(path)
+    np.savez(path, ending_utc=targets.ends, speed_m_s=data[:2] + 1)
+    with pytest.raises(AssertionError):
+        targets.verify(path)
+    path = checkpoint(tmp_path / "maps", targets.ends[0])
+    path.write_bytes(b"bad")
+    with pytest.raises(ValueError, match="checksum"):
+        HourlyTargets(tmp_path, dates, stop, (2, 3))[0]
