@@ -640,3 +640,23 @@ def test_january_extension_reuses_verified_dates_and_keeps_control_pins():
         assert [source(day) == WINTER for day in days] == [day in JANUARY_FILL for day in days]
     with pytest.raises(ValueError):
         source("2019-02-01")
+
+
+def test_two_day_estimator_matches_census_over_all_pairs_with_missing_hours():
+    import numpy as np
+    from hybrid_wind.winter_estimates import exhaustive
+
+    y = np.full((96, 2), 2.0)
+    y[:24, 0] = np.nan
+    y[50:62, 1] = np.nan
+    proxy = np.ones_like(y)
+    target = np.arange(96)[:, None] / 20 + np.zeros_like(y)
+    a, b, (signed, hourly), (bias, loss) = exhaustive(y, target, proxy)
+    assert list(zip(a, b)) == [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)]
+    np.testing.assert_allclose(signed[0], np.nanmean(target - y, axis=0))
+    np.testing.assert_allclose(hourly[0], np.nanmean(abs(target - y), axis=0))
+    np.testing.assert_allclose(bias.mean(0), signed[0])
+    np.testing.assert_allclose(loss.mean(0), hourly[0])
+    assert abs(bias).mean() > abs(signed).mean()
+    with pytest.raises(ValueError):
+        exhaustive(y[:-1], target[:-1], proxy[:-1])

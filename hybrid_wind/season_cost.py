@@ -9,10 +9,23 @@ import pandas as pd
 from .daily import sealed
 from .produce import START, STOP, digest
 from .retain_holdout import HICAR
-from .season_read import ADDITIONAL, PRODUCER, REPLICA, SPARSE, FIRST_WEEK, producer
-from .season_sample import MINIMUM, MONTHLY, REPLICATION, REPLICA_BATCHES, CONTINUOUS, OPENING
+from .season_read import ADDITIONAL, PRODUCER, REPLICA, SPARSE, FIRST_WEEK, WINTER, producer
+from .season_sample import (
+    MINIMUM,
+    MONTHLY,
+    REPLICATION,
+    REPLICA_BATCHES,
+    CONTINUOUS,
+    OPENING,
+    WINTER_WINDOWS,
+    JANUARY_FILL,
+)
 
 READERS = {
+    WINTER: (
+        "cdd79cbd97561e7b019238415a178b78c286f466",
+        "e91327cc1bbb9be8897f7525905da0b9e48af7ff909983829ef0c60db3fba374",
+    ),
     FIRST_WEEK: (
         "857646f4025284ef18d3b68084ae38ca507cd1cb",
         "a278f35a248d1f17248e24e845adee1af22a3ad625aac64683b483d19dbee713",
@@ -132,6 +145,9 @@ def report(d):
 def run(h, logs, mode):
     folder, dates = {
         **{key: ("opening", OPENING.intersection(days)) for key, days in CONTINUOUS.items()},
+        **{
+            key: ("winter", JANUARY_FILL.intersection(days)) for key, days in WINTER_WINDOWS.items()
+        },
         "2019": ("season", MONTHLY),
         "2023": ("replica", REPLICATION),
         "eight": ("replica", REPLICA_BATCHES[0] + REPLICA_BATCHES[1]),
@@ -161,7 +177,7 @@ def run(h, logs, mode):
     if d.concurrent.nunique() > 1:
         groups.update({f"overlap_{k}": report(a) for k, a in d.groupby("concurrent")})
     table = pd.DataFrame(groups)
-    if mode in ("minimum", "eight") or mode in CONTINUOUS:
+    if mode in ("minimum", "eight") or mode in CONTINUOUS or mode in WINTER_WINDOWS:
         table = table.loc[~table.index.str.startswith("archive_")]
     table.to_csv("cost.csv", mode="x")
     print(table.to_string(float_format=lambda x: f"{x:.6g}"))
