@@ -13,15 +13,9 @@ from .increment_screen import TRACE, response
 from .stage_score import align
 from .corridor_domain import LINEAR_JOBS
 from .corridor_grid import TREES
-from .corridor_patch import VARIANTS
+from .corridor_patch import VARIANTS, CHECKS
 from .daily import sealed
 from .produce import digest, bounded_target
-
-CHECKS = {
-    "2020-02-11": "05dec6a091b82868b853fff686d1d3b23a3e11239075dacb51deab97815b9273",
-    "2020-07-15": "75e9a9b1737591008f36e739b606637aa7291ed4eb41d43164873c9824476ec4",
-    "2023-01-01": "7371a2a19e1fbbd5e1e66fdaf73c898ba8641b0f68d2c836dae26d6862fed84f",
-}
 
 
 def run(h, folder):

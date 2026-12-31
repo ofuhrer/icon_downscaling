@@ -195,3 +195,69 @@ def test_patch_offsets_and_component_cancellation():
         fields["WSPEED_" + level] = np.full((2, 2), 4.0)
     s = smooth(fields, np.array([[0.5], [0.5]]))
     assert s["WSPEED_10M_AV"][0] == 0 and s["WSPEED_p1h_10M_AV"][0] == 2.5
+
+
+def test_full_weather_preserves_time_and_recomputes_sector():
+    from hybrid_wind.corridor_national import interpolate
+    from hybrid_wind.corridor_patch import LEVELS
+    from hybrid_wind.history import predict
+
+    keys = ["TIME"]
+    fields = {0: np.ones((2, 1, 1))}
+    for level in LEVELS:
+        for prefix in ("U_", "V_", "WSPEED_"):
+            a = np.zeros((2, 2, 3), dtype="f4")
+            a[1] = [-5, 3, 11] if prefix == "U_" else 0
+            fields[len(keys)] = a
+            keys.append("NWP_" + prefix + level)
+    table = np.broadcast_to(np.arange(72)[:, None, None], (72, 8, 12))
+    z, az = interpolate(keys, fields, table, 1)
+    assert 0 not in z
+    np.testing.assert_array_equal(z[1][0, [0, 4, 11]], [-5, 0, 11])
+    np.testing.assert_array_equal(z[3][0, [0, 4, 11]], [5, 0, 11])
+    np.testing.assert_array_equal(az[0, [0, 11]], [18, 54])
+    with pytest.raises(ValueError, match="isolated"):
+        predict(None, None, None, None, weather_grid=interpolate)
+
+
+def test_trial_limits_round_trip(tmp_path):
+    import netCDF4 as nc
+    from hybrid_wind.corridor_national import pack
+    from hybrid_wind.produce import digest
+
+    (tmp_path / "result").mkdir()
+    wind = tmp_path / "result/wind.nc"
+    with nc.Dataset(wind, "w") as f:
+        f.epsg = 2056
+        for name, n in (("time", 1), ("x", 3), ("y", 2), ("bounds", 2)):
+            f.createDimension(name, n)
+        for name, n in (("x", 3), ("y", 2)):
+            f.createVariable(name, "f8", name)[:] = np.arange(n)
+        t = f.createVariable("time", "i4", "time")
+        t.calendar = "proleptic_gregorian"
+        t.units = "hours since 2005-01-01 00:00:00 UTC"
+        t[:] = 2
+        f.createVariable("time_bounds", "i4", ("time", "bounds"))[:] = [[1, 2]]
+        for name in ("context_count", "lag_fill"):
+            f.createVariable(name, "i4", "time")[:] = 1
+        f.createVariable("station_support", "f4", ("y", "x"))[:] = [[1, 1, 0], [0, 1, 1]]
+        f.createVariable("speed", "f4", ("time", "y", "x"))[:] = np.arange(6).reshape((1, 2, 3))
+    wind.with_suffix(".nc.ready").write_text(digest(wind))
+    np.savez(
+        tmp_path / "sample.npz",
+        product_sha=digest(wind),
+        weather="all",
+        target_sha="a" * 64,
+        ending_utc=[2],
+        trial_speed=[[5.0, 1.0]],
+    )
+    a = np.ones((1, 2, 3))
+    pack(
+        tmp_path,
+        dict(conditional=3 * a, lower=1.002 * a, upper=4.001 * a),
+        np.array([1, 0]),
+        np.array([2, 1]),
+        "{}",
+    )
+    with np.load(tmp_path / "evidence.npz") as f:
+        np.testing.assert_allclose(f["bounds"], [[[1.0, 0.0]], [[6.005, 4.005]]])

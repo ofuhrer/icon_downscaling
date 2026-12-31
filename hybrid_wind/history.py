@@ -100,8 +100,20 @@ def sample(cycle):
         )
 
 
-def predict(file, stations, model, grid, *, width_hours=None, correction=None, joint_table=None):
+def predict(
+    file,
+    stations,
+    model,
+    grid,
+    *,
+    width_hours=None,
+    correction=None,
+    joint_table=None,
+    weather_grid=None,
+):
     """Optionally replay selected hours with GP uncertainty and no changes to the cycle."""
+    if weather_grid is not None and width_hours is None:
+        raise ValueError("alternative weather is restricted to isolated replays")
     if joint_table is not None and (correction is not None or width_hours is not None):
         raise ValueError("joint inference is separate from interval replays")
     if correction is not None and width_hours is None:
@@ -208,7 +220,13 @@ def predict(file, stations, model, grid, *, width_hours=None, correction=None, j
                     continue
             start = monotonic()
             context = gp.condition(sites[h], obs[h], "observed")
-            terrain[sx_col] = select(table, az[h, n:].reshape(265, 370))
+            fine = {}
+            if weather_grid is None:
+                terrain[sx_col] = select(table, az[h, n:].reshape(265, 370))
+            else:
+                fine, terrain[sx_col] = weather_grid(gp.names, coarse, table, h)
+                if fine.keys() != {j for j, v in coarse.items() if v.shape[1] != 1}:
+                    raise ValueError("incomplete interpolated weather")
             if np.max(abs(terrain[sx_col])) > 90:
                 raise ValueError("terrain")
             for row in range(0, len(y), 32):
@@ -220,6 +238,8 @@ def predict(file, stations, model, grid, *, width_hours=None, correction=None, j
                 for j, v in coarse.items():
                     if v.shape[1] == 1:
                         mat[:, :, j] = v[h, 0, 0]
+                    elif j in fine:
+                        mat[:, :, j] = fine[j][sl]
                     else:
                         mat[:, :, j] = v[h, row // 4 : row // 4 + 8].repeat(4, 0).repeat(4, 1)
                 speed, mu, sd = gp.predict(context, mat.reshape(-1, len(gp.names)))

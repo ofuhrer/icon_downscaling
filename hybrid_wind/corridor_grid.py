@@ -84,7 +84,7 @@ def linear_weather(fields, h, n, row, col):
     return weather, az
 
 
-def prepare(root, date, ix, *, cells=False, linear=False):
+def prepare(root, date, ix, *, cells=False, linear=False, alternative=None):
     day = date.date().isoformat()
     cycle_id, block_id, key, expected = CASES[day]
     cycle = root / "data" / f"cycle-{cycle_id}"
@@ -150,6 +150,17 @@ def prepare(root, date, ix, *, cells=False, linear=False):
             row, col, weight = j, i, np.ones(len(i))
         else:
             row, col, weight = selected(dem.shape)
+        provenance = dict(posterior_sha256=old["posterior_sha256"])
+        if alternative is not None:
+            if cells or not linear:
+                raise ValueError("alternative GP requires national interpolated replay")
+            speed, recipe = alternative
+            if speed.shape != gp.shape or not np.isfinite(speed).all() or speed.min() < 0:
+                raise ValueError("invalid alternative GP")
+            for z in range(len(ix)):
+                frozen = gp[z, row, col].astype(float)
+                gp[z, row, col] = frozen + weight * (speed[z, row, col] - frozen)
+            provenance = dict(reference_posterior_sha256=old["posterior_sha256"], recipe=recipe)
         rays = angles(dem, row, col)
         terrain = (g["TOPO_TPI_2000M"][row, col], g["TOPO_TPI_500M"][row, col], dem[row, col], rays)
         print("terrain seconds", monotonic() - tick, len(row), flush=True)
@@ -181,7 +192,7 @@ def prepare(root, date, ix, *, cells=False, linear=False):
         if not np.isfinite(result).all() or result.min() < 0:
             raise ValueError("invalid target")
         sample = dict(
-            weather="linear" if linear else "replicated",
+            weather="all" if alternative is not None else "linear" if linear else "replicated",
             ids=ids,
             ending_utc=old["ending_utc"][ix],
             table_sha=TREES,
@@ -202,7 +213,8 @@ def prepare(root, date, ix, *, cells=False, linear=False):
             conditional=result,
             table_sha=TREES,
             control_sha=expected,
-            **{k: old[k] for k in ("context", "domain_sha256", "support", "posterior_sha256")},
+            **provenance,
+            **{k: old[k] for k in ("context", "domain_sha256", "support")},
             **{k: old[k][ix] for k in ("ending_utc", "context_count", "lag_fill")},
         )
     return block, path, meta, identity, sample, j, i
