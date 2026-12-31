@@ -2888,3 +2888,69 @@ def test_interval_day_split_uses_ending_midnight_once_and_checks_overlap(tmp_pat
     b.with_suffix(".json.ready").write_text(digest(b))
     with pytest.raises(ValueError, match="unchanged"):
         new_rows(ends, b, a)
+
+
+def test_envelope_quantization_is_outward_and_rim_is_masked():
+    from hybrid_wind.envelope import FILL, STEP, pack_bounds
+
+    support = np.array([[1, 1, 0.9]])
+    speed = np.array([[0, 5.555, 2]])
+    lo, hi = np.maximum(0, speed - 1.001), speed + 5.003
+    a, b = pack_bounds(lo, hi, speed, support)
+    assert a[0, 2] == b[0, 2] == FILL
+    for error in (lo - a * STEP, b * STEP - hi):
+        assert np.all((error[:, :2] >= 0) & (error[:, :2] <= STEP))
+    for bad in (hi + np.nan, speed - 0.1, hi + 400):
+        with pytest.raises(ValueError):
+            pack_bounds(lo, bad, speed, support)
+
+
+def test_envelope_reopens_and_requires_consistent_source_and_bounds(tmp_path):
+    import netCDF4 as nc
+    from hybrid_wind.envelope import store
+
+    path = tmp_path / "bounds.nc"
+    h = np.array([1])
+    a = np.ones((1, 2, 3))
+    result = dict(lower=a, conditional=3 * a, upper=5 * a)
+    with nc.Dataset(tmp_path / "grid.nc", "w") as f:
+        f.epsg = 2056
+        for k, n in [("time", 2), ("bounds", 2), ("x", 3), ("y", 2)]:
+            f.createDimension(k, n)
+        for k in ("x", "y"):
+            f.createVariable(k, "f8", k)[:] = np.arange(len(f.dimensions[k]))
+        t = f.createVariable("time", "i4", "time")
+        t.units = "hours since 2005-01-01 00:00:00 UTC"
+        t.calendar = "proleptic_gregorian"
+        t[:] = [1, 2]
+        f.createVariable("time_bounds", "i4", ("time", "bounds"))[:] = [[0, 1], [1, 2]]
+        for k in ("context_count", "lag_fill"):
+            f.createVariable(k, "i4", "time")[:] = [1, 0]
+        f.createVariable("station_support", "f4", ("y", "x"))[:] = [[1, 1, 0.9], [0, 1, 1]]
+        f.createVariable("speed", "f4", ("time", "y", "x"))[:] = 4
+        created, hashes, peak, sha = store(path, f, h, "source", result)
+        assert created and len(hashes) == 1 and not peak.any()
+        with nc.Dataset(path) as g:
+            assert g["speed_lower"][0, 0, 0] == 1
+            assert g["speed_upper"][0, 0, 0] == 6
+            assert g["speed_lower"][0, 0, 2] is np.ma.masked
+        marker = path.with_suffix(".nc.ready")
+        marker.unlink()
+        retry = store(path, f, h, "source", result)
+        assert not retry[0] and marker.read_text().strip() == sha == retry[-1]
+        with pytest.raises(ValueError, match="metadata"):
+            store(path, f, h, "changed", result)
+        with pytest.raises(ValueError, match="rounding"):
+            store(path, f, h, "source", dict(result, upper=8 * a))
+        marker.write_text("bad")
+        with pytest.raises(ValueError, match="damaged"):
+            store(path, f, h, "source", result)
+
+
+def test_envelope_transfer_excludes_development_quarter():
+    from datetime import datetime
+    from hybrid_wind.envelope_replay import calibration, EXPANDED, ANNUAL
+
+    for i in range(12):
+        assert calibration(datetime(2020, i + 1, 1)) == (EXPANDED, f"q{i // 3 + 1}")
+    assert calibration(datetime(2005, 1, 1)) == (ANNUAL, "expanded")

@@ -17,26 +17,7 @@ from .portable import Frozen
 from .produce import digest
 from .variance import intervals
 from .year_samples import available, key, verify
-
-EXPANDED = "97eb909183d9f31c5d5060bf3ad6e88d696d0845503d080865cef31db4fea3aa"
-ANNUAL = "95aa24bf8ea3ae9a7467542bab609df555064f6b7fe99363097aa4676ddb3e86"
-
-
-def translate(lo, hi, mean, speed):
-    if (
-        any(x.shape != speed.shape or not np.isfinite(x).all() for x in (lo, hi, mean, speed))
-        or np.any(lo > mean)
-        or np.any(mean > hi)
-        or np.any(speed < 0)
-    ):
-        raise ValueError("invalid translated interval")
-    return (lo - mean + speed).clip(min=0), hi - mean + speed
-
-
-def envelope(lo, hi, mean, speed):
-    """Include both statistical and translated bounds, with no fitted factor."""
-    left, right = translate(lo, hi, mean, speed)
-    return np.minimum(lo, left), np.maximum(hi, right)
+from .envelope import ANNUAL, EXPANDED, envelope, translate
 
 
 def assess(gp, day, d, cell_tpi, tables, *, subset=None):

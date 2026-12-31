@@ -48,26 +48,30 @@ def pack(width, support):
     return codes.astype("u2")
 
 
+def axes(f, source, hours):
+    f.epsg = 2056
+    f.createDimension("time", len(hours))
+    f.createDimension("bounds", 2)
+    for k in ("y", "x"):
+        f.createDimension(k, len(source[k]))
+        coord = f.createVariable(k, "f8", k)
+        coord.units = "m"
+        coord[:] = field(source[k])
+    t = f.createVariable("time", "i4", "time")
+    t.units = source["time"].units
+    t.calendar = source["time"].calendar
+    t.bounds = "time_bounds"
+    t[:] = source["time"][hours]
+    f.createVariable(t.bounds, "i4", ("time", "bounds"))[:] = source[t.bounds][hours, :]
+    for k in ("context_count", "lag_fill"):
+        f.createVariable(k, "i4", "time")[:] = source[k][hours]
+
+
 def write(path, source, hours, codes, scale, signature):
     with nc.Dataset(path, "w") as f:
         f.signature = signature
-        f.epsg = 2056
         f.method = METHOD
-        f.createDimension("time", len(hours))
-        f.createDimension("bounds", 2)
-        for k in ("y", "x"):
-            f.createDimension(k, len(source[k]))
-            coord = f.createVariable(k, "f8", k)
-            coord.units = "m"
-            coord[:] = field(source[k])
-        t = f.createVariable("time", "i4", "time")
-        t.units = source["time"].units
-        t.calendar = source["time"].calendar
-        t.bounds = "time_bounds"
-        t[:] = source["time"][hours]
-        f.createVariable(t.bounds, "i4", ("time", "bounds"))[:] = source[t.bounds][hours, :]
-        for k in ("context_count", "lag_fill"):
-            f.createVariable(k, "i4", "time")[:] = source[k][hours]
+        axes(f, source, hours)
         f.createVariable("loo_factor", "f8", "time")[:] = scale
         v = f.createVariable(
             "speed_half_width",
