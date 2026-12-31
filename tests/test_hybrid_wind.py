@@ -3627,3 +3627,37 @@ def test_monthly_layout_ignores_other_months_only(tmp_path):
             r.check_layout(tmp_path, set(), month=month)
     with pytest.raises(ValueError, match="wrong interval"):
         j.layout(tmp_path, {j.START}, month="2005-02")
+
+
+def test_site_table_does_not_fill_missing_hours_or_extrapolate_hybrid():
+    from hybrid_wind.quarter_scores import by_site
+
+    ends = np.arange("2019-01-01T01", "2020-01-01T01", dtype="datetime64[h]")
+    ix = np.isin(
+        (ends - np.timedelta64(1, "h")).astype("datetime64[D]"),
+        np.array(["2019-01-01", "2019-04-01", "2019-07-01", "2019-10-01"], dtype="datetime64[D]"),
+    )
+    one = np.ones((len(ends), 2))
+    y = one.copy()
+    y[ix] = 2
+    good = np.ones_like(y, dtype=bool)
+    good[ix, 1] = False
+    good[:744, 1] = False
+    full = dict(ending_utc=ends, ids=["A", "B"], obs=y, mlwind=one, station_rea=one * 5)
+    d = dict(
+        ending_utc=ends[ix],
+        ids=full["ids"],
+        tpi=np.zeros(2),
+        obs=np.where(good[ix], y[ix], np.nan),
+        mlwind=one[ix],
+        point_blend=2 * one[ix],
+        blend=one[ix],
+        hybrid=one[ix] * 3,
+    )
+    table = by_site(d, full, good)
+    assert table.sample_obs_mean[0] == 2 and table.year_obs_mean[0] == pytest.approx(1 + 96 / 8760)
+    assert table.sample_hybrid_mae[0] == 1 and np.isnan(table.sample_hybrid_mae[1])
+    assert table.monthly90.tolist() == [True, False]
+    assert not any(k.startswith("year_hybrid") for k in table)
+    with pytest.raises(AssertionError):
+        by_site(dict(d, mlwind=one[ix] + 1), full, good)

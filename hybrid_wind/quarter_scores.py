@@ -95,3 +95,54 @@ def contrasts(d):
 
     add("degrees_2.5", "blend", windy, angles(a, b), angles(x, z))
     return pd.DataFrame(rows)
+
+
+def by_site(d, yearly, good):
+    """Compare sampled means with observed and point-control means on the full year."""
+    from .verification_plan import annual_sets
+
+    ends = yearly["ending_utc"]
+    np.testing.assert_array_equal(
+        ends, np.arange("2019-01-01T01", "2020-01-01T01", dtype="datetime64[h]")
+    )
+    np.testing.assert_array_equal(d["ids"], yearly["ids"])
+    windows(d["ending_utc"])
+    ix = np.searchsorted(ends, d["ending_utc"])
+    np.testing.assert_array_equal(ends[ix], d["ending_utc"])
+    obs = np.where(good, yearly["obs"], np.nan)
+    np.testing.assert_array_equal(d["obs"], obs[ix])
+    if not np.isfinite(obs[good]).all():
+        raise ValueError("missing reference")
+    _, complete, _ = annual_sets(ends, good)
+    sample = good[ix]
+    frame = dict(
+        station=d["ids"],
+        tpi_m=d["tpi"],
+        monthly90=complete,
+        sample_count=sample.sum(0),
+        year_count=good.sum(0),
+    )
+
+    def record(period, name, y, pred, mask):
+        if not np.isfinite(pred[mask]).all():
+            raise ValueError("incomplete comparison")
+
+        def mean(values):
+            total = np.where(mask, values, 0).sum(0, dtype=float)
+            count = mask.sum(0)
+            return np.divide(total, count, out=np.full_like(total, np.nan), where=count > 0)
+
+        frame[f"{period}_{name}_mean"] = mean(pred)
+        if name != "obs":
+            frame[f"{period}_{name}_mae"] = mean(abs(pred - y))
+
+    for name in ("obs", "mlwind", "point_blend", "blend", "hybrid"):
+        record("sample", name, d["obs"], d[name], sample)
+    for name, pred in (
+        ("obs", obs),
+        ("mlwind", yearly["mlwind"]),
+        ("point_blend", 0.75 * yearly["mlwind"] + 0.25 * yearly["station_rea"]),
+    ):
+        np.testing.assert_array_equal(d[name], pred[ix])
+        record("year", name, obs, pred, good)
+    return pd.DataFrame(frame)

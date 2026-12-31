@@ -296,6 +296,10 @@ def verify(root, samples, selected, *, quarterly=False):
                         np.testing.assert_array_equal(value, ref_days[k])
                 difference = compare_reports(check["measured"], ref_days["measured"])
             print("exact first-day predictions and speeds, max measured vector delta", difference)
+        if quarterly:
+            from .quarter_scores import by_site, contrasts
+
+            sites = by_site(joined, g, p["good"])
     print("verified calendar, observations and controls", selected[0][0], len(selected))
     if len(selected) == 365:
         frame = pd.DataFrame(files, columns=["sample", "vectors"]).astype(str)
@@ -305,9 +309,8 @@ def verify(root, samples, selected, *, quarterly=False):
         save(Path("paired.npz"), **joined)
         score(joined)
         if quarterly:
-            from .quarter_scores import contrasts
-
             contrasts(joined).to_csv("contrasts.csv", index=False, mode="x")
+            sites.to_csv("sites.csv", index=False, mode="x")
 
 
 if __name__ == "__main__":
