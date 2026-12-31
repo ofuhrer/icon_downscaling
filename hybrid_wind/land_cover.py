@@ -36,7 +36,7 @@ def fractions(land, water_mask, ice, shares):
 def run(s):
     src = (
         s
-        / "seasonal_8day_alpha1_sxoff_rrtmgp_v1/input/terrain/domain_static_swiss_200m_terrain_radiation.nc"
+        / "seasonal_8day_alpha1_sxoff_rrtmgp_v1/input/runtime/domain_runtime_swiss_20200114_0000.nc"
     )
     grid = s / "sek2020_v1/grid.npz"
     if not src.with_suffix(".nc.ready").is_file() or digest(grid) != GRID:
