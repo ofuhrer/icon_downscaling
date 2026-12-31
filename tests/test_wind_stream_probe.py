@@ -220,3 +220,63 @@ def test_directional_pair_stream_and_reconciliation(tmp_path):
         reader.verify(path)
     with pytest.raises(ValueError, match="identity"):
         MapPair(reader.folder, times, None, shape, ["wrong"])[0]
+
+
+def test_directional_pair_receipts_reject_mixed_products(tmp_path):
+    import json
+    from datetime import datetime
+    from hybrid_wind.corridor_stream_audit import (
+        receipt,
+        EVIDENCE,
+        MODEL,
+        STATIC,
+        HICAR,
+        SOURCE,
+        identity,
+        calibration,
+    )
+    from hybrid_wind.produce import digest
+    from hybrid_wind.publish import transfer
+
+    day = "2019-01-08"
+    start = datetime.fromisoformat(day)
+    revision, manifest = "a" * 40, "b" * 64
+    folder = tmp_path / "durable"
+    src = [
+        "cycle",
+        "stations",
+        MODEL,
+        STATIC,
+        "sx",
+        "sources",
+        "observed",
+        "joint-v1",
+        *calibration(start),
+    ]
+    wind, limits = tmp_path / "20190108T00-24h.nc", tmp_path / "limits.nc"
+    wind.write_bytes(b"wind")
+    limits.write_bytes(b"limits")
+    record = dict(
+        day=start.isoformat(),
+        coordinator=revision,
+        hicar=HICAR,
+        manifest=manifest,
+        reference=EVIDENCE[day],
+        preparation=SOURCE,
+        recipe=identity(src, revision, compact=True),
+        wind=digest(wind),
+        limits=digest(limits),
+    )
+    for path, key in [(wind, "wind"), (limits, "limits")]:
+        transfer(path, folder, dict(record, filename=path.name, sha256=record[key]))
+    pair = folder / "pair.json"
+    pair.write_text(json.dumps(record))
+    with pytest.raises(FileNotFoundError):
+        receipt(folder, day, revision, manifest)
+    pair.with_suffix(".json.ready").write_text(digest(pair))
+    assert receipt(folder, day, revision, manifest)[0] == record
+    with pytest.raises(ValueError, match="receipt"):
+        receipt(folder, "2019-01-09", revision, manifest)
+    (folder / "limits.json").write_text((folder / "20190108T00-24h.json").read_text())
+    with pytest.raises(ValueError, match="disconnected"):
+        receipt(folder, day, revision, manifest)
