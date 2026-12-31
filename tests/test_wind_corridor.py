@@ -278,3 +278,17 @@ def test_interpolated_packed_limits_reject_inward_rounding():
     sample["bounds"][1, 0, 0] = 6.0
     with pytest.raises(ValueError, match="rounded"):
         compare_bounds(sample, x)
+
+
+def test_direction_discontinuity_at_constant_speed():
+    from hybrid_wind.corridor_domain import adjacent
+
+    keep = np.ones((8, 8), bool)
+    u = np.ones(keep.shape)
+    u[:, 4:] = -1
+    v = np.zeros_like(u)
+    vec = np.stack([u, v], -1)
+    edges = adjacent(keep, vec, vec, vector=True)
+    np.testing.assert_array_equal(edges, [[96, 0, 0, 0, 0], [16, 16, 16, 8, 8]])
+    with pytest.raises(ValueError):
+        adjacent(keep, u, u, vector=True)

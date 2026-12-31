@@ -25,9 +25,10 @@ LINEAR_JOBS = {"2020-02-11": 6035950, "2020-07-15": 6035951, "2023-01-01": 60359
 NAMES = ("speed", "u", "v")
 
 
-def adjacent(keep, a, b):
-    """Sum speed jumps along x and y separately at and inside the 4x4 weather cells."""
-    if keep.shape != a.shape or a.shape != b.shape or keep.ndim != 2 or keep.dtype != bool:
+def adjacent(keep, a, b, *, vector=False):
+    """Sum absolute speed or vector differences at and inside 4x4 weather cells."""
+    expected = (*keep.shape, 2) if vector else keep.shape
+    if expected != a.shape or a.shape != b.shape or keep.ndim != 2 or keep.dtype != bool:
         raise ValueError("invalid grid")
     result = np.zeros((2, 5))
     for axis in range(2):
@@ -36,6 +37,8 @@ def adjacent(keep, a, b):
         )
         cross = (np.arange(1, a.shape[axis]) % 4 == 0).reshape((-1, 1) if axis == 0 else (1, -1))
         da, db = np.abs(np.diff(a, axis=axis)), np.abs(np.diff(b, axis=axis))
+        if vector:
+            da, db = (np.hypot(d[..., 0], d[..., 1]) for d in (da, db))
         for row, sel in zip(result, (mask & ~cross, mask & cross)):
             row += np.array(
                 [
@@ -86,6 +89,18 @@ def phase(keep, a):
     if np.any(counts == 0):
         raise ValueError("incomplete offset coverage")
     return sums / counts
+
+
+def repeated_hour(prior, trial):
+    with nc.Dataset(prior) as short, nc.Dataset(trial) as full:
+        if len(full.variables) != 14 or set(full.variables) != set(short.variables):
+            raise ValueError("wrong variable set")
+        for k, v in full.variables.items():
+            if v.dimensions[:1] == ("time",):
+                np.testing.assert_array_equal(v[1], short[k][0])
+            else:
+                np.testing.assert_array_equal(v[:], short[k][:])
+        print("repeated all 14 variables exactly", flush=True)
 
 
 def check(root, day, inside, tpi, *, linear=False):
@@ -152,15 +167,7 @@ def check(root, day, inside, tpi, *, linear=False):
             (prior,) = (pilot / "result").glob("*.nc")
             if digest(prior) != prev["product_sha"]:
                 raise ValueError("unverified pilot")
-        with nc.Dataset(prior) as short, nc.Dataset(trial) as full:
-            if len(full.variables) != 14 or set(full.variables) != set(short.variables):
-                raise ValueError("wrong variable set")
-            for k, v in full.variables.items():
-                if v.dimensions[:1] == ("time",):
-                    np.testing.assert_array_equal(v[1], short[k][0])
-                else:
-                    np.testing.assert_array_equal(v[:], short[k][:])
-            print("repeated all 14 variables exactly", flush=True)
+        repeated_hour(prior, trial)
     rows = []
     edges = []
     phases = []
