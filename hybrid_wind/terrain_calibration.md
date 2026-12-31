@@ -1309,6 +1309,61 @@ new dates give zero representation to eight months, so these
 backtests do not justify an annual estimate for the projected
 directional model.
 
+### Two days per month in 2019
+
+At 019a298, continue the same random draw for the remaining
+eight months, in the order January, April, July, October, March,
+June, September, December. Preserve the original eight dates.
+This gives 24 distinct days. The dates were selected before
+running the additional directional fields. Some have already
+been studied with the earlier solver and all have station
+controls. The sample is independent of the 2020 statistical
+fit but has been used in model development. Keep this distinction
+when interpreting spatial or temporal transfer.
+
+Use the same 31 stations with at least 90% valid observations
+in every start month. For each site, start with the exact mean
+error of the dated point blend over valid reports. For each
+sampled day sum the paired difference between projected and
+blend errors over those reports. Multiply each month's two-day
+sum by the number of days in that month divided by two. Sum
+over months, divide by the site's full valid count and add to
+the known blend error. Apply the same calculation to hourly
+absolute errors. Use the common dates across stations to
+estimate the standard error of group averages, preserving
+spatial dependence. For a month with N days and contributions
+a and b already divided by the valid count, its estimated
+variance contribution is N(N−2)(a−b)²/4. This accounts for
+sampling days without replacement. It excludes station selection,
+input uncertainty and the choice of model.
+
+At fc9d47e the [sampling check](README.md#monthly-verification-sample)
+applied these exact calendar dates to known station series.
+Each year has 31 eligible sites. The membership may differ.
+In 2020 omit the unavailable 29 February. In both 2020 and
+2023 exclude the last two unavailable hours. The first error
+column compares estimated and known signed site biases. The
+last two compare model and observed means. All units are m/s.
+
+| Year | Known target | Mean absolute sampling error | Largest site error | Known MAE of means | Estimated MAE of means |
+|---|---|---:|---:|---:|---:|
+| 2019 | Directional point | 0.024 | 0.147 | 0.547 | 0.544 |
+| 2019 | MLWind | 0.054 | 0.262 | 0.674 | 0.679 |
+| 2020 | Directional point | 0.020 | 0.058 | 0.429 | 0.425 |
+| 2020 | MLWind | 0.039 | 0.122 | 0.581 | 0.570 |
+| 2020 | HICAR | 0.089 | 0.354 | 0.912 | 0.926 |
+| 2023 | Directional point | 0.026 | 0.092 | 0.613 | 0.612 |
+| 2023 | MLWind | 0.042 | 0.298 | 0.793 | 0.779 |
+
+The aggregate score can be close even when individual biases
+have substantial sampling error. Taking absolute values can
+also inflate the aggregate. As a second check, subtract the
+estimated sampling variance from each squared bias before
+averaging. Preserve negative estimates if they occur. The
+time series above have different relationships with the dated
+blend. Their sampling errors cannot be assigned to the
+national projected fields without checking those fields.
+
 ### Which part of the speed distribution changes the mean?
 
 At 6a1bb3c, split each hourly speed into its value capped at

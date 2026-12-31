@@ -2697,6 +2697,37 @@ The [results](terrain_calibration.md#eight-additional-days-in-2019)
 are conditional on these dates. Keep them separate from both the
 original 47-day comparison and the historical pilot.
 
+### Monthly verification sample
+
+Follow the [eight pilot procedure](#eight-seasonal-cpu-pilots).
+Use the four batches in `season_sample.EXTENSION` at 019a298
+with window digest
+`0b188a7b5ca32f5b94af8246e103b1c9c28e6cd6b10bf3d068499d59547dbe17`.
+The reader at 4cd6bff uses driver digest
+`8b8e4e5831fbd5936cf63c8d0e04960c3bba3b9298c375676adbaee20b6bf70a`.
+Each producer uses eight pp-long CPUs, each reader four. Bind
+each reader to its own producer and each subsequent batch to
+success of all four preceding readers. Use fresh job paths
+and the original HICAR pin 0294a983. Keep the 2019 validation
+network and the original bounded directional model unchanged.
+
+With fc9d47e on PYTHONPATH and one BLAS thread, run each command
+in an empty output directory. Use the combined seasonal folder
+including trace files. Use batch1 through batch4 in place of
+monthly for preliminary checks. For the 24-day analysis pass
+the output sample from the monthly score after confirming the
+extracts against their readbacks.
+
+```bash
+python3 -m hybrid_wind.monthly_control "$H"
+python3 -m hybrid_wind.season_score "$H" "$H/season-results" monthly
+python3 -m hybrid_wind.monthly_estimates "$H" "$SAMPLE" "$SAMPLE_SHA"
+```
+
+The [estimation method](terrain_calibration.md#two-days-per-month-in-2019)
+uses the grid winds only on the sampled dates. Keep the sampled
+scores separate from the reporting-weighted estimates.
+
 ### Diagnosing terrain effects on station means
 
 Use the archived point predictions at 8893511, both groups
