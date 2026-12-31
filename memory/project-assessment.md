@@ -611,6 +611,25 @@ over MLWind. Keep the projected trial focused on hourly and terrain
 diagnostics. Avoid close rankings of estimated interannual changes.
 See [the matched comparison](../hybrid_wind/terrain_calibration.md#matched-annual-changes-in-2019-and-2023).
 
+At 041a755 the [first ten days of 2019](../hybrid_wind/terrain_calibration.md#ten-consecutive-days-in-january-2019)
+passed all nine joins, including the resumed 8 January run.
+Six new national days used 7.63 CPU-hours plus 0.79 for readback.
+Across 10,630 reports at 46 sites, speed MAE was 1.652 m/s vs
+1.712 for the grid blend and 1.618 for MLWind. Both paired spatial
+intervals included zero. Vector error fell from 2.478 to 2.176
+m/s vs the blend. Of 215 strong valley reports the background,
+station update and projection detected 163, 22 and 14 with 432,
+125 and 92 false alarms. Keep these winter days separate from
+the monthly estimates and continue full-year verification.
+
+The [experimental direction warning](../hybrid_wind/terrain_calibration.md#direction-errors-and-weak-horizontal-vectors)
+flags weak vectors or turns above 45° relative to REA-L. Across
+the two 24-day samples at measured speeds ≥2.5 m/s it marked
+497 of 7,443 reports and caught 118 of 306 errors above 90°.
+In January it caught 18 of 78. A packed national day passed
+readback and matched all 1,152 station flags. Keep this optional
+and preserve the original vectors.
+
 At 631e906 the [24 matched national dates in 2023](../hybrid_wind/terrain_calibration.md#verified-24-day-replication-in-2023)
 passed readback through 6036867. On 25,796 reports at 48 sites,
 speed MAE was 1.115 vs 1.257 m/s for the grid blend and 1.180

@@ -1854,6 +1854,125 @@ The exact MLWind MAE was 0.109. This reversal precludes ranking
 the projected change. Retain the daily pilots for verification
 and require further qualification before a climatological run.
 
+### Ten consecutive days in January 2019
+
+The [continuous verification](README.md#continuous-january-verification)
+covers 1 January 00 UTC through 11 January 00 UTC, with hourly
+means labelled by interval end. HICAR was pinned to 0294a983.
+At f4b2eb5, producers 6037122–24 and 6037133–35 filled six days
+around the archived 4 January draw. Independent readers
+6037127–29 and 6037136–38 used 857646f. At 48d4d68 the first
+96 hours passed before the second group ran. The original 2019
+monthly sample reproduced byte for byte.
+
+Retain 6036602 with reader 6036606 for 4 January. Readers
+6037139–41 at 6672222 rechecked 6036229, 6036230 and 6036239
+for 8–10 January, including the resumed run and the original
+storm extracts. The 240-hour sample at 041a755 has SHA-256
+`b2f432501d330c4d5f165a546c8bd5b8f9cf84834ef4f573c620b5c907d31392`.
+All nine joins matched on time, domain, grid, method, shared 3D
+input, static weights, shifted predictors and remapped endpoint
+vectors at the 48 held-out cells. Both shorter samples reproduced
+exactly inside the ten days. This checks the common inputs at
+midnight. Consecutive hourly means can differ.
+
+**Speed.** KALTB and SLFGUT had no eligible reports. The other
+46 stations contributed 10,630 reports. Give stations equal weight
+for MAE in m/s and count hits and false alarms above 8 m/s by
+report. High and valley groups use 2 km TPI above 50 m and below
+−50 m respectively. There were 894 strong reports, 215 in valleys.
+
+| Stage or control | All | High (11) | Valley (12) | Hits / false alarms | Valley hits / false alarms |
+|---|---:|---:|---:|---:|---:|
+| Remapped model levels | 2.850 | 5.452 | 2.392 | 675 / 1,772 | 163 / 432 |
+| Station adjustment | 1.666 | 3.154 | 1.641 | 191 / 407 | 22 / 125 |
+| After projection | 1.652 | 3.138 | 1.634 | 166 / 310 | 14 / 92 |
+| Gridded blend | 1.712 | 3.091 | 1.717 | 130 / 242 | 23 / 135 |
+| Point MLWind | 1.618 | 2.806 | 1.747 | 114 / 175 | 8 / 54 |
+
+Paired 95% spatial intervals for projected minus control speed MAE
+were [−0.158, +0.028] for the blend and [−0.102, +0.188] for
+MLWind. On 7,403 reports from 1–7 January the directional revision
+reduced speed MAE from 1.597 to 1.555 versus the original projected
+hybrid. It detected 112 instead of 114 of 601 strong hours, with
+199 instead of 196 false alarms. The station update still accounts
+for most of the loss of strong valley winds. The provisional 90%
+limits covered 89.2% overall, 52.3% of strong winds and 55.3% of
+strong valley winds. All 426 misses on strong winds were above the
+upper bound.
+
+**Vectors.** At 19 sites with 4,560 pairs the equal-site mean
+vector error fell from 2.478 m/s for the gridded blend to 2.176
+for the hybrid, a change of −0.302 [−0.413, −0.211]. Direction
+MAE at observed speeds ≥1 m/s fell from 37.81° to 36.99°. At
+≥2.5 m/s it rose from 24.86° to 27.07°. Both angular intervals
+included zero. The [experimental direction warning](#direction-errors-and-weak-horizontal-vectors)
+flagged 90 of 2,104 reports in the higher speed group and caught
+18 of 78 reversals. The storm window overlaps the monthly draw on
+4 January. Keep its scores separate from the random monthly
+estimates. No full-year ranking follows.
+
+**Cost.** The six new days took 570–575 s each on eight pp-long
+CPUs and 104–130 s on four CPUs for readback. The corresponding
+allocations were 7.63 and 0.79 CPU-hours. Stored winds and limits
+used 2.488 and 0.444 GB. Maximum mass residual was
+1.41 × 10⁻¹³ kg m⁻² s⁻¹. The three extra archive checks each
+took 127 s on four CPUs, adding 0.42 CPU-hours. These timings
+exclude the earlier runs and the separate direction mask pilot.
+
+### Direction errors and weak horizontal vectors
+
+At e7b39f6, compare the hybrid hourly mean vector at 250 m with
+its parent REA-L surface vector. Flag a vector length below 1 m/s
+or a turn greater than 45°. Use the length of the mean vector,
+which can be smaller than mean scalar speed. Both inputs are
+available at inference. To evaluate the flag, count a direction
+error above 90° against measured wind as a reversal. Pool matched
+reports at the 19 vector sites. The observed scalar speed threshold
+is used only for verification. No eligible vectors in these two
+samples had undefined directions.
+
+| Draw and observed minimum | Reversals among flagged | Among unflagged | Share of reversals flagged |
+|---|---:|---:|---:|
+| 2019, 1 m/s | 474/1,542 | 428/6,289 | 52.5% |
+| 2023, 1 m/s | 425/1,470 | 468/5,965 | 47.6% |
+| 2019, 2.5 m/s | 61/248 | 83/3,564 | 42.4% |
+| 2023, 2.5 m/s | 57/249 | 105/3,382 | 35.2% |
+
+For measured speeds ≥2.5 m/s, weak hybrid vectors alone identified
+83 of 306 reversals in 355 flagged reports. Large turns added
+35 reversals in another 142 reports. A turn does not identify
+which model is closer. In those same speed subsets, among all
+turns above 45°, the hybrid corrected 31 and 41 REA-L reversals
+and introduced 20 and 16 respectively. Replacing the hybrid
+direction with REA-L on those hours would increase reversal counts.
+
+The extra information in the turn is uncertain. At 8cce6ab match
+each large turn to smaller turns at the same site in the same
+0.5 m/s bins of both predicted vector lengths. Weight each matched
+large turn equally. With the 2.5 m/s observation threshold, reversal
+rates were 23.1% versus 11.2% on 78 matched large turns in 2019,
+but 21.8% versus 31.1% on 87 in 2023. The two samples share sites.
+Keep the combined flag experimental. It misses most reversals at
+the higher speed threshold and gives no calibrated probability.
+
+On 11 February 2020 the hybrid, HICAR and REA-L had 10, 11 and
+10 reversals on 370 matched reports ≥2.5 m/s. On 15 July they
+had 4, 4 and 3 on 119 reports. These two development days do
+not establish a ranking.
+
+At 041a755 on Balfrin, job 6037143 (four pp-long CPUs, 35 s)
+read the resumed 8 January 2019 winds and original weather.
+A zero or near-zero parent vector (≤10⁻⁶ m/s) also triggers
+the flag. Bit packing round-tripped all 37,651,200 cells and
+hours. Of these 5,081,097 were flagged, including 188 of 1,152
+held-out cell-hours. The full-support area had 13.15% flagged.
+The local unpack reproduced all 1,152 flags from the independent
+vector extracts. The side file used 4,729,424 bytes, about
+34.55 GB for 7,305 daily files at this size. This optional
+diagnostic is outside the wind and interval budget. It has
+no effect on the wind solution or the speed intervals.
+
 ### Vector skill at standard masts
 
 At a0ef0d6 and 8c83215, on the [16 verified dates](#first-sixteen-verified-days),

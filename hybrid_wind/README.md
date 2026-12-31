@@ -33,6 +33,15 @@ winds and uncertainty at exposed sites remain unresolved.
   markedly over time. On the [sparsest day](terrain_calibration.md#a-national-day-at-minimum-historical-support)
   the directional pilot passed national readback. Four stations
   provided 96 speed observations and no strong winds.
+- **Continuous verification.** [1–10 January 2019](terrain_calibration.md#ten-consecutive-days-in-january-2019)
+  passed all nine midnight checks, including the resumed run.
+  Among 46 reporting holdouts, speed MAE was 1.652 m/s vs
+  1.712 for the grid blend and 1.618 for point MLWind. The
+  hybrid detected 14 of 215 strong valley reports. Keep the
+  winter window separate from the monthly estimates.
+  An optional [direction warning](terrain_calibration.md#direction-errors-and-weak-horizontal-vectors)
+  passed national readback on 8 January. It missed most errors
+  above 90° at measured speeds ≥2.5 m/s.
 - **Terrain.** The [terrain screen](#terrain-representation-and-uncertainty)
   flags 15.5% of Swiss grid centres. The eight flagged stations had
   roughly twice the hourly speed error of the remaining 40, but
@@ -51,9 +60,9 @@ winds and uncertainty at exposed sites remain unresolved.
   implies about 9,463 allocated CPU-hours plus 1,054 for independent
   readback with one producer per host. The 24-day mix of placements
   implies 11,411 plus 1,048. The 24 days in 2023 with one producer per host
-  give 9,229 plus 1,168. Both samples scale to 3.56 TB each for
-  archived surface winds and provisional limits. Allow separately
-  for staging and retries.
+  give 9,229 plus 1,168. Both samples imply a combined 3.56 TB
+  for archived surface winds and provisional limits. Allow separately
+  for staging, retries and any optional direction flags.
 
 Use the [calendar pilot procedure](#consecutive-verification-pilots)
 for historical windows. Keep research variants separate from
@@ -2926,6 +2935,55 @@ verified sample.
 The [estimation method](terrain_calibration.md#two-days-per-month-in-2019)
 uses the grid winds only on the sampled dates. Keep the sampled
 scores separate from the reporting-weighted estimates.
+
+### Continuous January verification
+
+Use the [independent reader procedure](#eight-seasonal-cpu-pilots)
+and HICAR 0294a983. At f4b2eb5 use the six days in
+`season_sample.OPENING` in two groups, 1–3 then 5–7 January.
+Call `window_plan.request(H, start, 1, opening=True)` for each.
+Keep the original 24 dates fixed. Use the CPU `direction-pilot`
+with one producer per host. Producer manifest and reader pins are
+`season_read.FIRST_WEEK` and `season_cost.READERS[FIRST_WEEK]`.
+Use reader 857646f. Check the opening four days before extending.
+
+Collect the sealed extracts as for monthly verification in
+`$H/opening-results`. Retain the reader sources under season-JOB,
+the per-day boundary JSON files and matching ready markers. The
+3 January reader also checks the archived 4 January pair. Reuse
+the original sealed 4 January station and trace files from
+season-results. To add 8–10 January, use the exact producer jobs
+in `season_read.ARCHIVED`, the original window station arguments
+and reader 6672222 with driver SHA-256
+`8cabf61c62c702134e29a3152ef847175ff9eaed98be487134ab319e6bfaba28`.
+These jobs only read existing products.
+
+At 041a755 run each command locally from its own empty output
+directory with the pinned source on PYTHONPATH. Use the CPU log
+procedure for the six fresh days only. Set TEN to sample.npz
+from mode ten and SHA to its verified digest.
+
+```bash
+python3 -m hybrid_wind.season_score "$H" "$H/opening-results" ten
+python3 -m hybrid_wind.season_cost "$H" "$LOGS" week
+python3 -m hybrid_wind.monthly_overlap "$H" week
+python3 -m hybrid_wind.direction_warning "$H" "$TEN" "$SHA"
+```
+
+Use `opening` or `week` with season_score for 4 or 7 days.
+The original 47-day series does not cover the last two days
+of the ten-day interval. For the optional one-day direction
+warning use `direction_mask.sbatch` like the reader, with
+driver 041a755 and driver digest
+`2f8aa268708d77dd3a7d47e2e83ab01757ee9044c74981b429f632f5e13816a6`.
+Pass the date, producer, reader and site SHA-256. Job 6037143
+used 2019-01-08, 6036229, 6037139 and
+`81e2d2f6e28b971f671965328ceb6f5494669737a6b48d36d6b6346720c559ed`.
+Use `daily.sealed` on the mask job folder and stem direction.
+Decode little_endian_bits with `np.unpackbits` along the last
+axis and bitorder set to little. The grid follows increasing
+LV95 northing and easting. The pilot digest was
+`2bfa53a1b5ec53bf68761f96ee81a023ae8b62bb245933a41e603e0a1bba9230`.
 
 ### Matched 2023 replication
 
