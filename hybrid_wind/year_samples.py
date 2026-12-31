@@ -270,7 +270,7 @@ def compare_quarter_prefix(previous, joined, days):
         np.testing.assert_array_equal(previous[name], expected)
 
 
-def verify(root, samples, selected, *, quarterly=False):
+def verify(root, samples, selected, *, quarterly=False, irregular=False):
     # The Balfrin solver environment runs only inventory and omits pandas.
     import pandas as pd
     from .annual import check_folders, join
@@ -356,10 +356,10 @@ def verify(root, samples, selected, *, quarterly=False):
                         np.testing.assert_array_equal(value, ref_days[k])
                 difference = compare_reports(check["measured"], ref_days["measured"])
             print("exact first-day predictions and speeds, max measured vector delta", difference)
-        if quarterly:
+        if quarterly or irregular:
             from .quarter_scores import by_site, contrasts
 
-            sites = by_site(joined, g, p["good"])
+            sites = by_site(joined, g, p["good"], irregular=irregular)
     print("verified calendar, observations and controls", selected[0][0], len(selected))
     if len(selected) == 365:
         frame = pd.DataFrame(files, columns=["sample", "vectors"]).astype(str)
@@ -368,8 +368,8 @@ def verify(root, samples, selected, *, quarterly=False):
     else:
         save(Path("paired.npz"), **joined)
         score(joined)
-        if quarterly:
-            contrasts(joined).to_csv("contrasts.csv", index=False, mode="x")
+        if quarterly or irregular:
+            contrasts(joined, irregular=irregular).to_csv("contrasts.csv", index=False, mode="x")
             sites.to_csv("sites.csv", index=False, mode="x")
     return joined
 
@@ -399,6 +399,7 @@ if __name__ == "__main__":
     c.add_argument("samples", type=Path)
     c.add_argument("part", choices=OFFSETS)
     d = sub.add_parser("available", help="descriptive comparison of all verified days")
+    d.add_argument("--episodes", action="store_true")
     d.add_argument("root", type=Path)
     d.add_argument("selection", type=Path)
     d.add_argument("samples", type=Path)
@@ -412,7 +413,7 @@ if __name__ == "__main__":
             station_bounds=args.station_bounds,
         )
     elif args.mode == "available":
-        verify(args.root, args.samples, available(args.selection))
+        verify(args.root, args.samples, available(args.selection), irregular=args.episodes)
     elif args.mode == "quarter":
         verify(args.root, args.samples, quarters(args.selection, args.part), quarterly=True)
     else:

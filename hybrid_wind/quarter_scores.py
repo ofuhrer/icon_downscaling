@@ -36,6 +36,37 @@ def windows(ends):
     ]
 
 
+def episodes(ends):
+    """Use all complete 2019 UTC days, one contiguous run at a time and its complement."""
+    raw = np.asarray(ends)
+    if (
+        raw.ndim != 1
+        or not len(raw)
+        or len(raw) % 24
+        or not np.issubdtype(raw.dtype, np.datetime64)
+    ):
+        raise ValueError("expected complete 2019 days")
+    starts = raw[::24].astype("datetime64[D]")
+    if (
+        starts[0] < np.datetime64("2019-01-01")
+        or starts[-1] > np.datetime64("2019-12-31")
+        or not (starts[1:] > starts[:-1]).all()
+        or not np.array_equal(
+            raw.reshape(-1, 24), starts[:, None] + np.arange(1, 25).astype("timedelta64[h]")
+        )
+    ):
+        raise ValueError("expected ordered complete 2019 days")
+    cuts = np.where(np.diff(starts) > np.timedelta64(1, "D"))[0] + 1
+    if len(cuts) < 2:
+        raise ValueError("need at least three separate periods")
+    rows = [("all", slice(None))]
+    for group in np.split(starts, cuts):
+        tag = f"{group[0]}_{group[-1]}"
+        use = np.repeat((starts >= group[0]) & (starts <= group[-1]), 24)
+        rows.extend([(tag, use), ("without_" + tag, ~use)])
+    return rows
+
+
 def paired(e, n, valid, trial, control):
     """Aggregate paired losses within sites before resampling whole 50 km tiles."""
     if valid.shape != trial.shape or valid.shape != control.shape or valid.dtype != bool:
@@ -60,8 +91,8 @@ def paired(e, n, valid, trial, control):
     )
 
 
-def contrasts(d):
-    periods = windows(d["ending_utc"])
+def contrasts(d, *, irregular=False):
+    periods = (episodes if irregular else windows)(d["ending_utc"])
     rows = []
 
     def add(metric, method, valid, a, b):
@@ -84,20 +115,22 @@ def contrasts(d):
     x, z = vectors["blend"]
     valid = np.isfinite(u + v)
     add("vector", "blend", valid, np.hypot(a - u, b - v), np.hypot(x - u, z - v))
-    windy = valid & (speed >= 2.5) & (np.hypot(u, v) > 1e-6)
+    directional = valid & (np.hypot(u, v) > 1e-6)
     for p, q in [*vectors.values(), (a, b)]:
-        windy &= np.hypot(p, q) > 1e-6
+        directional &= np.hypot(p, q) > 1e-6
 
-    def angles(p, q):
+    def angles(p, q, windy):
         loss = np.full(u.shape, np.nan)
         loss[windy] = angle_error(p[windy], q[windy], u[windy], v[windy])
         return loss
 
-    add("degrees_2.5", "blend", windy, angles(a, b), angles(x, z))
+    for threshold in [1, 2.5] if irregular else [2.5]:
+        windy = directional & (speed >= threshold)
+        add(f"degrees_{threshold}", "blend", windy, angles(a, b, windy), angles(x, z, windy))
     return pd.DataFrame(rows)
 
 
-def by_site(d, yearly, good):
+def by_site(d, yearly, good, *, irregular=False):
     """Compare sampled means with observed and point-control means on the full year."""
     from .verification_plan import annual_sets
 
@@ -106,7 +139,7 @@ def by_site(d, yearly, good):
         ends, np.arange("2019-01-01T01", "2020-01-01T01", dtype="datetime64[h]")
     )
     np.testing.assert_array_equal(d["ids"], yearly["ids"])
-    windows(d["ending_utc"])
+    (episodes if irregular else windows)(d["ending_utc"])
     ix = np.searchsorted(ends, d["ending_utc"])
     np.testing.assert_array_equal(ends[ix], d["ending_utc"])
     obs = np.where(good, yearly["obs"], np.nan)

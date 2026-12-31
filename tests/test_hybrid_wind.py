@@ -3564,6 +3564,12 @@ def test_quarter_contrasts_keep_midnight_pairs_and_equal_station_weights():
         rea_v=v,
     )
     result = contrasts(data)
+    runs = contrasts(data, irregular=True)
+    day = runs[runs.period == "2019-01-08_2019-01-08"].query('control=="blend"').set_index("metric")
+    assert day.loc["degrees_1", "pairs"] == 49
+    assert day.loc["degrees_2.5", "pairs"] == 48
+    omitted = runs[runs.period == "without_2019-01-08_2019-01-08"]
+    assert (omitted["pairs"] == 3 * 72).all()
     q = result[(result.period == "Q1") & (result.control == "blend")].set_index("metric")
     assert q.loc["speed", "pairs"] == 49
     assert q.loc["speed", "mae_change"] == 1
@@ -3771,3 +3777,19 @@ def test_packed_wind_keeps_vector_inside_speed_and_bounds():
     for bad in [s * 0, s + 170, s * np.nan]:
         with pytest.raises(ValueError):
             pack_vector(bad, u, v)
+
+
+def test_episode_windows_never_connect_gaps_or_wrap_the_year():
+    from hybrid_wind.quarter_scores import episodes
+
+    starts = np.array(
+        ["2019-01-01", "2019-03-31", "2019-04-01", "2019-12-31"], dtype="datetime64[D]"
+    )
+    ends = (starts[:, None] + np.arange(1, 25).astype("timedelta64[h]")).ravel()
+    out = dict(episodes(ends))
+    assert len(out) == 7
+    np.testing.assert_array_equal(ends[out["2019-03-31_2019-04-01"]], ends[24:72])
+    assert out["without_2019-12-31_2019-12-31"].sum() == 72
+    for bad in [ends[::-1], ends[:-1], ends + 1, ends[:72], np.tile(ends, 2)]:
+        with pytest.raises(ValueError):
+            episodes(bad)
