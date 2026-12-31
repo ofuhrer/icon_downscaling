@@ -131,3 +131,16 @@ def test_linear_wind_vectors_at_child_centres():
         linear_weather(fields, 1, 2, row * 0, col)
     with pytest.raises(ValueError, match="missing"):
         linear_weather(fields, 0, 2, row, col)
+
+
+def test_phase_separates_boundary_and_midpoint():
+    from hybrid_wind.corridor_domain import phase
+
+    y, x = np.indices((12, 12))
+    keep = np.ones_like(x, bool)
+    np.testing.assert_array_equal(phase(keep, (x // 4 + y // 4) * 2), [2, 0, 0, 0])
+    np.testing.assert_array_equal(phase(keep, ((x + 2) // 4 + (y + 2) // 4) * 3), [0, 0, 3, 0])
+    keep[:, 4] = False
+    np.testing.assert_array_equal(phase(keep, x + y), np.ones(4))
+    with pytest.raises(ValueError):
+        phase(keep & False, x)

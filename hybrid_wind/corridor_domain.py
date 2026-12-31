@@ -1,7 +1,7 @@
 """Verify the repeated storm hour and test for grid artefacts over the Swiss interior."""
 
+import argparse
 from pathlib import Path
-import sys
 
 import netCDF4 as nc
 import numpy as np
@@ -20,6 +20,8 @@ from .replay import save
 
 REV = "e57f82b29bdf92cfbaf47bcad67e40954453b834"
 JOBS = {"2020-02-11": 6035856, "2020-07-15": 6035857, "2023-01-01": 6035858}
+LINEAR_REV = "4d2d260ffedde4ee63abb24c4729bdc91f0eb0b9"
+LINEAR_JOBS = {"2020-02-11": 6035950, "2020-07-15": 6035951, "2023-01-01": 6035952}
 NAMES = ("speed", "u", "v")
 
 
@@ -66,8 +68,29 @@ def stats(keep, old, new):
     )
 
 
-def check(root, day, inside, tpi):
-    job = JOBS[day]
+def phase(keep, a):
+    """Group 250 m edge jumps by offset along the 1 km parent grid."""
+    if a.shape != keep.shape or keep.dtype != bool or not np.isfinite(a[keep]).all():
+        raise ValueError("invalid phase field")
+    sums = np.zeros(4)
+    counts = np.zeros(4)
+    for axis in (0, 1):
+        z = np.moveaxis(a, axis, 0)
+        ok = np.moveaxis(keep, axis, 0)
+        jumps = np.abs(z[1:] - z[:-1])
+        inside = ok[1:] & ok[:-1]
+        for k in range(4):
+            sel = slice((k - 1) % 4, None, 4)
+            sums[k] += jumps[sel][inside[sel]].sum(dtype=float)
+            counts[k] += inside[sel].sum()
+    if np.any(counts == 0):
+        raise ValueError("incomplete offset coverage")
+    return sums / counts
+
+
+def check(root, day, inside, tpi, *, linear=False):
+    job = (LINEAR_JOBS if linear else JOBS)[day]
+    rev = LINEAR_REV if linear else REV
     work = root / f"hybrid/check-{job}"
     _, block, _, sha = CASES[day]
     base, meta, ident = published(root / f"hybrid/block-{block}")
@@ -78,7 +101,7 @@ def check(root, day, inside, tpi):
     if (
         digest(base) != sha
         or ident[:2] != (SOURCE, HICAR)
-        or key != (REV, *ident[1:])
+        or key != (rev, *ident[1:])
         or m["kind"] != "bounded_trial"
         or m["hours"] != 24
         or m["inputs"] != [*meta["inputs"][:26], digest(target), *meta["inputs"][-3:]]
@@ -87,18 +110,43 @@ def check(root, day, inside, tpi):
     with np.load(target) as t, np.load(sample) as s:
         if (
             s["product_sha"] != digest(trial)
-            or s["revision"] != REV
+            or s["revision"] != rev
             or s["target_sha"] != digest(target)
             or t["table_sha"] != TREES
             or t["control_sha"] != sha
             or s["update"] != "bounded_trial"
         ):
             raise ValueError("wrong source")
+        if linear:
+            if t["weather"] != "linear" or s["weather"] != "linear":
+                raise ValueError("different predictors")
+            old = root / f"hybrid/check-{JOBS[day]}"
+            with np.load(sealed(old, "sample")) as prev, np.load(old / "target.npz") as prior:
+                if prev["revision"] != REV or digest(old / "target.npz") != prev["target_sha"]:
+                    raise ValueError("changed replicated target")
+                for name in (
+                    "speed_m_s",
+                    "table_sha",
+                    "control_sha",
+                    "context",
+                    "domain_sha256",
+                    "support",
+                    "posterior_sha256",
+                    "ending_utc",
+                    "context_count",
+                    "lag_fill",
+                ):
+                    np.testing.assert_array_equal(prior[name], t[name])
         np.testing.assert_array_equal(t["ending_utc"], s["ending_utc"])
     if day == "2020-02-11":
-        pilot = root / "hybrid/check-6035854"
+        pilot_id, pilot_sha = (
+            (6035949, "60a6bfb004faa44168fc899d130519a1a9ac181fdfc178e3e0e05e7d9c9529dc")
+            if linear
+            else (6035854, "6367098e04e6f18ea2c50c4b54352e116d01a54eff326a076ad363a1fc6d5c55")
+        )
+        pilot = root / f"hybrid/check-{pilot_id}"
         path = sealed(pilot, "sample")
-        if digest(path) != "6367098e04e6f18ea2c50c4b54352e116d01a54eff326a076ad363a1fc6d5c55":
+        if digest(path) != pilot_sha:
             raise ValueError("changed first hour")
         with np.load(path) as prev:
             (prior,) = (pilot / "result").glob("*.nc")
@@ -115,6 +163,7 @@ def check(root, day, inside, tpi):
             print("repeated all 14 variables exactly", flush=True)
     rows = []
     edges = []
+    phases = []
     with nc.Dataset(base) as a, nc.Dataset(trial) as b:
         for k in ("time", "x", "y", "context_count", "station_support"):
             np.testing.assert_array_equal(field(a[k]), field(b[k]))
@@ -125,6 +174,16 @@ def check(root, day, inside, tpi):
                 [stats(sel, old, new) for sel in [keep, keep & (tpi > 50), keep & (tpi < -50)]]
             )
             edges.append(adjacent(keep, old[0], new[0]))
+            if linear:
+                phases.append([phase(keep, z[0]) for z in (old, new)])
+    if linear:
+        previous = root / f"hybrid/check-{JOBS[day]}"
+        (other,) = (previous / "result").glob("*.nc")
+        with np.load(sealed(previous, "sample")) as s, nc.Dataset(other) as f:
+            if digest(other) != s["product_sha"]:
+                raise ValueError("changed replicated output")
+            for k, row in enumerate(phases):
+                row.insert(1, phase(keep, field(f["speed"], k)))
     params = dict(
         job=job,
         day=day,
@@ -134,6 +193,8 @@ def check(root, day, inside, tpi):
         product=digest(trial),
         control=sha,
     )
+    if linear:
+        params["phase"] = np.array(phases)
     save(Path(day + ".npz"), **params)
     for name, s in zip(("Swiss", "high", "valley"), np.sum(rows, axis=0)):
         print(day, name, int(s[0] / 24), np.round(s[1:] / s[0], 6).tolist(), flush=True)
@@ -141,7 +202,7 @@ def check(root, day, inside, tpi):
         print(day, name, int(s[0] / 24), np.round(s[1:] / s[0], 6).tolist(), flush=True)
 
 
-def run(root):
+def run(root, *, linear=False):
     geo = root / "sek2020_v1/grid.npz"
     grid = root / "hybrid/withhold-6033154/grid.npz"
     if digest(geo) != GRID or digest(grid) != STATIC:
@@ -150,8 +211,12 @@ def run(root):
         np.testing.assert_array_equal(b["e"], g["x"])
         np.testing.assert_array_equal(b["n"], g["y"])
         for day in JOBS:
-            check(root, day, b["swiss"], g["TOPO_TPI_2000M"])
+            check(root, day, b["swiss"], g["TOPO_TPI_2000M"], linear=linear)
 
 
 if __name__ == "__main__":
-    run(Path(sys.argv[1]))
+    parser = argparse.ArgumentParser()
+    parser.add_argument("root", type=Path)
+    parser.add_argument("--linear", action="store_true")
+    args = parser.parse_args()
+    run(args.root, linear=args.linear)
