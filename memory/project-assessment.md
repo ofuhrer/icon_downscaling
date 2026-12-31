@@ -582,7 +582,7 @@ d281ff4 across 16 days in eight months, speed MAE was 1.071
 vs 1.198 m/s grid blend and 1.158 MLWind. The MLWind contrast
 included zero. Vector error fell from 1.837 to 1.581 vs grid
 blend. Only 1/47 strong valley reports was detected. Estimated
-eight-month MAE of means at 31 sites was 0.675 m/s vs 0.675
+eight-month MAE of means at 31 sites was 0.675 m/s vs 0.674
 MLWind. Verify jobs 6036618–33 before scoring all 12 months.
 See the [sampling check](../hybrid_wind/terrain_calibration.md#two-days-per-month-in-2019).
 
@@ -665,6 +665,17 @@ were concentrated at Chasseral and Pilatus. The other 46 sites
 lost 118 and 114 hits. Both scale and preferred-axis predictors
 increased valley MAE. Keep the national trial unchanged.
 See [the site comparison](../hybrid_wind/terrain_calibration.md#do-typical-rea-l-winds-identify-exposed-sites).
+
+At 4d72946 replacing station terrain with cell terrain raised
+2020 MAE of means with wind scale from 0.392 to 0.534 m/s at
+31 well-covered sites. The GP terrain change accounted for
+0.136 m/s. At efa4e08 translating the projected 2019 wind
+to the mast via an hourly point-to-cell ratio reduced estimated
+eight-month MAE of means from 0.675 to 0.505 m/s. On 16 days
+vector error fell from 1.581 to 1.521 m/s at 19 sites but
+false alarms doubled and only 2/47 valley events were detected.
+Keep this as an instrument diagnostic. Repeat on the 24-day draw.
+See [mast sampling](../hybrid_wind/terrain_calibration.md#reading-projected-wind-at-an-instrument).
 
 At 0714140 two Alpine sites accounted for 77–89% of the strong
 negative-TPI winds in 2019, 2020 and 2023. At 93be8a6 the expanded

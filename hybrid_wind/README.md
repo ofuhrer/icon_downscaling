@@ -1578,6 +1578,41 @@ sensitivity-YYYY.csv for the two-peak comparison. The rank_hits
 column supplies observed counts in hindsight. See the
 [verification](terrain_calibration.md#do-typical-rea-l-winds-identify-exposed-sites).
 
+### Terrain transfer and mast sampling
+
+Use the [wind scale outputs](#typical-rea-l-wind-strength-and-preferred-axis)
+from 3032bb7 and the 50 m terrain patch from 6036595. Use HICAR
+0294a983, scikit-learn 1.9.0 and the same single-thread environment.
+Start in a new private directory with H absolute and the 4d72946
+snapshot on PYTHONPATH. Keep the result under `$H/scale-terrain-4d72946`.
+
+```bash
+mkdir pilot year
+for mode in pilot year; do
+    (cd "$mode" && python3 -m hybrid_wind.scale_terrain "$H" "$mode") || exit 1
+done
+```
+
+For the [mast comparison](terrain_calibration.md#reading-projected-wind-at-an-instrument)
+use efa4e08 in a separate empty directory. It also needs the
+verified January controls from the vector comparison. The fixed
+factor uses only model predictions. The hourly factor uses both
+directional targets. The pilot must match the January control.
+
+```bash
+mkdir pilot interim
+(cd pilot && python3 -m hybrid_wind.terrain_sampling "$H" pilot) || exit 1
+(cd interim && python3 -m hybrid_wind.terrain_sampling "$H" interim \
+    "$H/monthly-eight_months-d281ff4/sample.npz")
+```
+
+For the 24-day draw, run `python3 -m hybrid_wind.terrain_sampling
+"$H" monthly "$SAMPLE" "$SHA"` from a new sibling of pilot with
+the verified full sample path and SHA-256 digest. Compare the
+spatial contrasts in pairs.csv, stratified estimates in estimates.csv
+and scaled interval coverage in limits.csv. Positive paired differences
+mean the mast reading has lower error than the cell.
+
 ### Point calibration experiments
 
 At aa19cde use empirical_limits for the direct quantile comparison

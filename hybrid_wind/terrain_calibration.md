@@ -1399,7 +1399,7 @@ Use `monthly_overlap "$H" first` at a65c59a for this matched test.
 
 Across the eight represented months only, at 31 sites with
 179,671 valid hours the estimated MAE of projected site means
-was 0.675 m/s vs 0.675 for MLWind and 0.540 for the directional
+was 0.675 m/s vs 0.674 for MLWind and 0.540 for the directional
 point fit using the complete series for those months. Estimated
 group bias was −0.180 m/s with day-sampling SE 0.019.
 The median site SE was 0.039 and maximum 0.253 m/s. Estimated
@@ -1760,6 +1760,103 @@ for diagnosing instrument representativeness. Use the unchanged
 250 m projection for the primary national verification. No
 new 50 m wind archive or national cost estimate follows from
 these small station calculations.
+
+### Moving the wind scale correction to cell terrain
+
+At 4d72946 repeat the [blocked 2020 fits](#do-typical-rea-l-winds-identify-exposed-sites).
+Each original point prediction, including both new variants, reproduced
+exactly over 8,758 timestamps. The 24-hour pilot also reproduced.
+Use the 250 m cell containing the surveyed mast. First replace the
+eight static inputs to the GP while retaining the original terrain
+seen directly by the regression trees. Then update elevation, both
+prominence indices and the 32 horizon angles in the trees. Retain
+station weather, wind-dependent 500 m exposure, the reference wind
+scale and reports throughout. The intermediate combination separates
+two effects in this order only. There is no weather interpolation,
+column adjustment or projection in this test.
+
+On 31 sites with ≥90% valid reports in each calendar month, score
+269,709 matched 2020 reports. Errors are in m/s with equal station
+weights. Include the missing leap day and two final hours in the
+coverage denominator. These are development scores.
+
+| Prediction | Hourly MAE | MAE of means | Hits / false alarms above 8 m/s |
+|---|---:|---:|---:|
+| HICAR 200 m | 1.293 | 0.912 | 4,144 / 4,535 |
+| Point MLWind | 1.060 | 0.581 | 2,607 / 605 |
+| Dated point blend | 1.042 | 0.591 | 2,782 / 791 |
+| Original directional at point | 0.920 | 0.429 | 3,366 / 852 |
+| With scale at point | 0.908 | 0.392 | 3,785 / 943 |
+| With scale and cell terrain in GP only | 0.973 | 0.527 | 3,049 / 445 |
+| Original directional with cell terrain throughout | 0.987 | 0.558 | 2,611 / 406 |
+| With scale and cell terrain throughout | 0.972 | 0.534 | 3,060 / 452 |
+
+For the model with scale, changing terrain increased MAE of means
+by 0.142 [0.025, 0.293] m/s in the paired tile and week bootstrap.
+The first step contributed 0.136 m/s. At Pilatus bias changed from
+−0.218 to −1.937 m/s. Adding scale to the cell model reduced MAE of
+means by 0.025 [−0.004, 0.062] m/s. Omitting Chasseral and Pilatus
+reduced this gain to 0.006 m/s. Across all 48 sites on available
+hours, scale added 461 hits, including 498 at Chasseral alone.
+In valleys hits fell from 34 to 23 of 1,774 and false alarms from
+146 to 121. Retain the original national pilot.
+
+### Reading projected wind at an instrument
+
+At efa4e08 compare two ways of translating the unchanged projected
+cell wind to a mast. Multiply speed, east and north components and
+both provisional interval endpoints by (P + 0.5) / (C + 0.5), using
+m/s. This preserves direction. Unlike the 25-point calculation, the
+denominator refers to the cell centre. Neither method preserves
+a 25-point mean or supplies a new mass-consistent grid.
+
+- **Fixed.** P and C are GP means at station and cell terrain from
+  8,590 training-period hours starting 8 January 2020. Include all
+  model hours regardless of target reporting. Weather is identical
+  in both calculations. Factors range from 0.812 to 1.488.
+- **Hourly.** P and C are the directional point and interpolated
+  cell targets for the hour under evaluation. Their difference
+  also includes weather and exposure changes. Neither uses the
+  held-out observation. This method requires a separate point
+  prediction. Both methods use the existing projected product
+  without the experimental wind scale predictors.
+
+On 16 sampled days in eight months of 2019 there were 17,401 speed
+reports at 48 sites and 7,291 vectors at 19 sites. MAE and mean
+vector error use equal station weights and m/s. Pool counts for
+observed and predicted speeds above 8 m/s.
+
+| Reading | Hourly speed MAE | Vector error | Hits / 583 | False alarms | Valley hits / 47 | Valley false alarms |
+|---|---:|---:|---:|---:|---:|---:|
+| Unchanged cell | 1.071 | 1.581 | 163 | 61 | 1 | 6 |
+| Fixed | 1.049 | 1.541 | 172 | 71 | 2 | 14 |
+| Hourly | 1.018 | 1.521 | 235 | 122 | 2 | 15 |
+
+Relative to the unchanged cell, the hourly reading reduced vector
+error by 0.060 [0.010, 0.148] m/s across 19 sites and by 0.017
+[−0.003, 0.038] at the 12 standard masts. Its speed MAE reduction
+was 0.052 [−0.006, 0.126] across 48 sites. These 95% spatial ranges
+condition on the sampled days. Of the 72 additional net hits, 70
+came from the 12 high sites. On 9–10 January outside the draw,
+the hourly reading detected one of 59 strong valley reports with
+seven false alarms. On 1 January 2023 it missed all five.
+
+The [eight-month estimator](#two-days-per-month-in-2019) at 31
+sites gave MAE of station means of 0.675, 0.569 and 0.505 m/s for
+cell, fixed and hourly readings. At Pilatus the estimated bias
+changed from −2.086 to −0.828 and +0.319 m/s. At Corvatsch it
+went from −2.955 to −2.429 and −1.774. Estimated hourly MAE
+fell by 0.050 and 0.081 m/s with day-sampling standard errors
+0.009 and 0.024. The two 31-site cohorts in 2019 and 2020 use
+year-specific coverage checks.
+
+On the sampled days the nominal 90% limits covered 92.1%, 92.8%
+and 93.5% overall. For strong reports coverage rose from 60.9%
+to 70.7% and 81.6% as mean width rose from 9.35 to 9.95 and
+11.34 m/s. In strong valley winds the hourly limits covered just
+24 of 47. Keep these as retrospective station diagnostics.
+The results do not validate uncertainty at unsampled grid cells
+or establish a full-year ranking.
 
 ### Retaining more background wind on prominent terrain
 
