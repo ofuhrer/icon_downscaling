@@ -46,10 +46,18 @@ def reference(root, day):
 
 
 def check(d, patch, target, source, expected):
+    rev, manifest = (
+        (REV, MANIFEST)
+        if source not in CHECKS.values()
+        else (
+            "fcfbe40b97414b691539a5134719f2bfc2c0f555",
+            "380d825ff344c32a69c62c91e39f1fbd4786c38a1ccd225a19a26709672f5fff",
+        )
+    )
     if any(
         target[key] != value
         for key, value in dict(
-            source=source, patch=PATCH, hicar=HICAR, revision=REV, manifest=MANIFEST
+            source=source, patch=PATCH, hicar=HICAR, revision=rev, manifest=manifest
         ).items()
     ):
         raise ValueError("wrong replay identity")
@@ -109,6 +117,9 @@ def run(root):
 RUNS = {
     "2019-01-09": (6036599, "24da90b7358442713b6276ad025bee75bce53f0986f7dd30d7ef20383a48d3da"),
     "2019-01-10": (6036599, "19297013a41e15e4bd0fc88d73e73da9eae5509bc407530be7718317b6d70b01"),
+    "2020-02-11": (6036601, "96e0d963e69ea2659a39039022289ddf955fdcc5b122694080c3ae87bfaadd48"),
+    "2020-07-15": (6036601, "1e961ce82e604c8c220324043dd8b9d4684e893e6a7c5810fa40bd121dfdb79b"),
+    "2023-01-01": (6036601, "f5468239c49ac9ed0eb9792f254d567e92b5cfd5a4b10cf6a2b57d1937b239e6"),
 }
 
 if __name__ == "__main__":
