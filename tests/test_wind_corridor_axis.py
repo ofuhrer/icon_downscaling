@@ -67,3 +67,33 @@ def test_missing_hours_and_two_site_influence():
     speed[0, 1] = np.nan
     with pytest.raises(ValueError, match="invalid speed"):
         sensitivity(sites, tpi, obs, {"original": speed})
+
+
+def test_axis_replay_uses_ready_marker_and_digest(tmp_path, monkeypatch):
+    from hybrid_wind import pass_means
+    from hybrid_wind.replay import save
+
+    target = tmp_path / "axis-3032bb7/transfer/axis-2019.npz"
+    target.parent.mkdir(parents=True)
+    obs = np.ones((2, 3))
+    d = dict(
+        ids=np.array(["CHA", "PIL", "A"]),
+        ending_utc=np.arange(2),
+        obs=obs,
+        tpi=np.array([100, 100, -100]),
+    )
+    save(target, ids=d["ids"], ending=d["ending_utc"], obs=obs, original=obs, axis=obs, scale=obs)
+    monkeypatch.chdir(tmp_path)
+    trial = dict(original=obs)
+
+    def add():
+        pass_means.add_axis(tmp_path, 2019, d, obs > 0, trial)
+
+    with pytest.raises(ValueError, match="changed axis"):
+        add()
+    monkeypatch.setitem(pass_means.AXIS, 2019, pass_means.digest(target))
+    add()
+    assert set(trial) == {"original", "axis", "scale"}
+    target.with_suffix(".npz.ready").rename(tmp_path / "missing")
+    with pytest.raises(ValueError, match="changed axis"):
+        add()

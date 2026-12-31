@@ -68,8 +68,8 @@ def sensitivity(ids, tpi, obs, trial):
 
 
 def add_axis(h, year, data, valid, trial):
-    path = sealed(h / "axis-3032bb7/transfer", f"axis-{year}")
-    if digest(path) != AXIS[year]:
+    path = h / f"axis-3032bb7/transfer/axis-{year}.npz"
+    if not path.with_suffix(".npz.ready").is_file() or digest(path) != AXIS[year]:
         raise ValueError("changed axis experiment")
     obs = np.where(valid, data["obs"], np.nan)
     with np.load(path) as a:
