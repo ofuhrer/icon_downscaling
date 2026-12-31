@@ -90,14 +90,18 @@ def fit(x, y, weather, train):
     return models, ref[n:]
 
 
-def predict(x, weather, models, ref, control):
+def apply_models(x, weather, models, ref):
     z = augment(x, weather, ref).reshape(-1, WIDTH["axis"])
     if not np.isfinite(z).all():
         raise ValueError("incomplete held-out features")
-    out = {
+    return {
         name: np.maximum(0, z[:, 0] + models[name].predict(z[:, :width])).reshape(x.shape[:2])
         for name, width in WIDTH.items()
     }
+
+
+def predict(x, weather, models, ref, control):
+    out = apply_models(x, weather, models, ref)
     np.testing.assert_array_equal(out["original"], control)
     return out
 
