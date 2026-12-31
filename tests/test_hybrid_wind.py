@@ -3083,3 +3083,73 @@ def test_archive_recomputes_raw_envelope_hashes_and_checks_wind(tmp_path):
         f["station_support"][0, 0] = 0.99
     with pytest.raises(ValueError, match="mask"):
         audit(path, wind, {})
+
+
+def test_joint_predict_finishes_after_fresh_hour_with_weather_lag(tmp_path, monkeypatch):
+    """Exercise daily serialization after calibration and checkpoint recovery."""
+    from types import SimpleNamespace
+    import sys
+    from hybrid_wind import conditional, exposure, history, joint
+    from hybrid_wind.produce import digest
+
+    x, y = np.arange(1480), np.arange(32)
+    chunks = dict(
+        x=x, y=y, azimuth=np.arange(0, 360, 5), SX_RADIUS500=np.zeros((72, 32, 1480), "i1")
+    )
+    module = SimpleNamespace(B=tmp_path, chunk=lambda root, key: chunks[key])
+    monkeypatch.setitem(sys.modules, "analysis.wind2020.extract", module)
+    monkeypatch.setattr(exposure, "select", lambda table, az: table[0])
+    monkeypatch.setattr(history, "sector", lambda a: np.zeros((24, 1 + 265 * 370), "i1"))
+    gp = SimpleNamespace(
+        names=["NWP_SX_500M_10M", "NWP_WSPEED_10M_AV", "TOPO_TPI_2000M"],
+        condition=lambda *args: None,
+        predict=lambda state, mat: (mat[:, 1], np.zeros(len(mat)), np.ones(len(mat))),
+        moments=lambda mu, sd: (np.ones_like(mu),),
+        a=2.0,
+        b=1.0,
+        c=1.0,
+    )
+    monkeypatch.setattr(history, "Frozen", lambda path: gp)
+    monkeypatch.setattr(conditional, "correct", lambda table, mean, rea, tpi, mu, sd: (mu, sd))
+    weather, stations, model, grid, table = [
+        tmp_path / (name + ".npz") for name in ("weather", "sites", "gp", "grid", "fit")
+    ]
+    ends = np.datetime64("2005-01-01T01") + np.arange(24)
+    lag = np.arange(24) == 0
+    np.savez(
+        weather,
+        ids=["A"],
+        ending_utc=ends,
+        lag_fill=lag,
+        NWP_WSPEED_10M_AV=np.ones((24, 1 + 265 * 370), "f4"),
+    )
+    np.savez(
+        stations,
+        ids=["A"],
+        excluded=["B"],
+        ending_utc=ends,
+        y=np.ones((24, 1)),
+        sx=np.zeros((1, 72)),
+        TOPO_TPI_2000M=[0],
+    )
+    np.savez(grid, x=x, y=y, TOPO_TPI_2000M=np.zeros((32, 1480)))
+    np.savez(table, expanded=np.ones(1))
+    table.with_suffix(".npz.ready").touch()
+    monkeypatch.setattr(joint, "calibration", lambda date: (digest(table), "expanded"))
+    model.touch()
+    (tmp_path / "sources").write_text("fixture")
+    first = tmp_path / "first"
+    first.mkdir()
+    monkeypatch.chdir(first)
+    monkeypatch.delenv("CYCLE_RESTART_DIR", raising=False)
+    monkeypatch.setenv("STOP_AFTER_GP", "1")
+    history.predict(weather, stations, model, grid, joint_table=table)
+    assert not (first / "posterior.npz").exists()
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("CYCLE_RESTART_DIR", str(first))
+    monkeypatch.delenv("STOP_AFTER_GP")
+    history.predict(weather, stations, model, grid, joint_table=table)
+    with np.load("posterior.npz") as p:
+        np.testing.assert_array_equal(p["lag_fill"], lag)
+        np.testing.assert_array_equal(p["ending_utc"], ends)
+        np.testing.assert_array_equal(p["speed"], 1)

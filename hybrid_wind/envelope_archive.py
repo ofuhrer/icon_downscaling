@@ -20,7 +20,7 @@ from .publish import transfer
 from .retain_holdout import HICAR
 
 REV = "ce20bb2c1d85b44e48a0329395426cfea073d05c"
-JOINT = "f58bd664e14f008acd6887d71560df336651a214"
+JOINT = "8979f5820c37fb16ea3c02a2840054d84a08b81a"
 
 
 def overlap(a, b):
@@ -133,7 +133,7 @@ def audit(path, wind, sig):
 def retain(root, archive, start, joint=None, control=None):
     wind = product(root / archive, start)
     sig = signature(wind, start)
-    dest = root / "envelope_f58bd66" / archive / start.strftime("%Y/%m/%Y%m%dT00")
+    dest = root / "envelope_8979f58" / archive / start.strftime("%Y/%m/%Y%m%dT00")
     path = dest / "envelope.nc"
     if joint is not None:
         if control is None:
