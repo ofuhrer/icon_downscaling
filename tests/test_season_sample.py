@@ -660,3 +660,32 @@ def test_two_day_estimator_matches_census_over_all_pairs_with_missing_hours():
     assert abs(bias).mean() > abs(signed).mean()
     with pytest.raises(ValueError):
         exhaustive(y[:-1], target[:-1], proxy[:-1])
+
+
+def test_replacement_uses_all_hours_and_only_remaining_sampling_variance():
+    from hybrid_wind.full_months import combine
+    import numpy as np
+
+    sizes = np.array([31, 28])
+    n = 24 * sum(sizes)
+    y = np.full((n, 2), 3.0)
+    y[0:120, 0] = np.nan
+    y[-8:, 1] = np.nan
+    ref = np.full_like(y, 4.0)
+    actual = np.arange(n)[:, None] / 300 + np.zeros_like(y)
+    ix = (np.array([3, 14, 35, 39])[:, None] * 24 + np.arange(24)).ravel()
+    v, se, _ = combine(y, ref, ix, actual[ix], actual[:744], sizes, 1)
+    err = actual - y
+    sample = ix[48:]
+    delta = np.where(np.isfinite(y[sample]), actual[sample] - ref[sample], 0.0)
+    expected = np.nansum(err[:744], 0) + np.nansum((ref - y)[744:], 0) + 14 * delta.sum(0)
+    np.testing.assert_allclose(v["bias"], expected / np.isfinite(y).sum(0))
+    assert (se["bias"] > 0).all()
+    v, se, _ = combine(y, ref, ix, actual[ix], actual, sizes, 2)
+    np.testing.assert_allclose(v["hourly_mae"], np.nanmean(abs(err), 0))
+    np.testing.assert_allclose(v["bias"], np.nanmean(err, 0))
+    np.testing.assert_array_equal(se["bias"], 0)
+    with pytest.raises(ValueError):
+        combine(y, ref, ix, actual[ix], actual[:-1], sizes, 2)
+    with pytest.raises(AssertionError):
+        combine(y, ref, ix, actual[ix] + 1, actual, sizes, 2)
