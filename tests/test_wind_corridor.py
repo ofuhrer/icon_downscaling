@@ -371,3 +371,16 @@ def test_retro_rank_at_reporting_hours_within_each_site():
     assert np.isnan(strong(obs * 0, speed)["estimated_strong"])
     with pytest.raises(ValueError):
         strong(obs, -speed)
+
+
+def test_new_2019_day_requires_independent_cell_check():
+    from hybrid_wind.corridor_national import run
+    from hybrid_wind.corridor_window import compare_targets
+
+    with pytest.raises(ValueError, match="independent"):
+        run(None, "2019-01-09", "day", case=(1, 2, "table", "abc"))
+    values = np.arange(96).reshape(1, 2, 48)
+    sample = dict(speed=values[:, 0], conditional=values[:, 1])
+    np.testing.assert_array_equal(compare_targets(sample, values), [0, 0])
+    with pytest.raises(AssertionError):
+        compare_targets(sample, values[:, ::-1])

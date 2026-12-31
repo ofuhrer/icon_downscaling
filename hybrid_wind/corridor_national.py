@@ -39,8 +39,9 @@ def interpolate(names, coarse, sx, h):
     return result, sx[az, y, x]
 
 
-def distribution(root, day, ix):
-    cycle = root / "data" / f"cycle-{CASES[day][0]}"
+def distribution(root, day, ix, *, case=None):
+    cycle_id = (CASES[day] if case is None else case)[0]
+    cycle = root / "data" / f"cycle-{cycle_id}"
     src = (cycle / "sources").read_text().splitlines()
     if len(src) != 6 or src[:4] != [SOURCE, HICAR, day + "T00", "24"] or src[-1] != MODEL:
         raise ValueError("unexpected weather input")
@@ -143,17 +144,24 @@ def pack(work, result, j, i, recipe):
         print("verified envelope", len(ix), first[2], first[-1], flush=True)
 
 
-def run(root, day, mode):
+def run(root, day, mode, *, case=None, verify=None):
+    if (case is None) != (verify is None):
+        raise ValueError("additional cases require independent cell verification")
     ix = hours(mode)
     start = monotonic()
-    result, recipe = distribution(root, day, ix)
+    result, recipe = distribution(root, day, ix, case=case)
     print("inference seconds", monotonic() - start, flush=True)
     cells = []
 
     def prepare_target(root, date, subset):
         np.testing.assert_array_equal(subset, ix)
-        bundle = prepare(root, date, subset, linear=True, alternative=(result["speed"], recipe))
-        check_targets(root, day, ix, bundle[4])
+        bundle = prepare(
+            root, date, subset, linear=True, alternative=(result["speed"], recipe), case=case
+        )
+        if verify is None:
+            check_targets(root, day, ix, bundle[4])
+        else:
+            verify(ix, *bundle[4:])
         cells.extend(bundle[-2:])
         return bundle
 

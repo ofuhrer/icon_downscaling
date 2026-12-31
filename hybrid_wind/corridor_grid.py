@@ -84,9 +84,9 @@ def linear_weather(fields, h, n, row, col):
     return weather, az
 
 
-def prepare(root, date, ix, *, cells=False, linear=False, alternative=None):
+def prepare(root, date, ix, *, cells=False, linear=False, alternative=None, case=None):
     day = date.date().isoformat()
-    cycle_id, block_id, key, expected = CASES[day]
+    cycle_id, block_id, key, expected = CASES[day] if case is None else case
     cycle = root / "data" / f"cycle-{cycle_id}"
     block = root / "hybrid" / f"block-{block_id}"
     path, meta, identity = published(block)
