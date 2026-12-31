@@ -80,3 +80,17 @@ def test_early_mask_changes_use_all_modelled_hours():
     assert shifts(early, orig, keep)["mean"] == -0.5
     with pytest.raises(ValueError, match="invalid paired"):
         shifts(orig, early[:1], keep)
+
+
+def test_toggle_only_uses_available_contemporary_reports():
+    from hybrid_wind.corridor_station_effect import toggle
+
+    v = np.array([[2.0, np.nan, 4.0], [1.0, 4.0, 5.0]])
+    early = np.array([[True, False, True], [False, False, True]])
+    d = toggle(v, early, 1)
+    np.testing.assert_array_equal(d["dense"], v)
+    np.testing.assert_array_equal(d["early"], np.where(early, v, np.nan))
+    np.testing.assert_array_equal(d["plus"], [[2.0, np.nan, 4.0], [np.nan, 4.0, 5.0]])
+    np.testing.assert_array_equal(d["without"], [[2.0, np.nan, 4.0], [1.0, np.nan, 5.0]])
+    with pytest.raises(ValueError, match="absent"):
+        toggle(v, early, 2)
