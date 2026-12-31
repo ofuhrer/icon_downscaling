@@ -280,3 +280,40 @@ def test_directional_pair_receipts_reject_mixed_products(tmp_path):
     (folder / "limits.json").write_text((folder / "20190108T00-24h.json").read_text())
     with pytest.raises(ValueError, match="disconnected"):
         receipt(folder, day, revision, manifest)
+
+
+def test_directional_trial_derives_key_only_after_the_live_inputs_close(tmp_path, monkeypatch):
+    from datetime import datetime
+    import hybrid_wind.corridor_stream as stream
+    from hybrid_wind.produce import digest
+    from hybrid_wind.replay import save
+
+    revision = "a" * 40
+    monkeypatch.setenv("STREAM_REV", revision)
+    monkeypatch.setenv("STATIONS_SHA", "1" * 64)
+    cycle = tmp_path / "new"
+    trial = stream.Trial(tmp_path, datetime(2019, 1, 10), cycle)
+    assert trial.original is None and not cycle.exists()
+    receiver, centers = trial.pair([trial.start], None, (1, 1))
+    assert not centers and callable(receiver.key)
+    cycle.mkdir()
+    times = np.datetime64("2019-01-10T00") + np.arange(1, 25).astype("timedelta64[h]")
+    weather = cycle / "cycle.npz"
+    save(weather, ending_utc=times)
+    (cycle / "cycle.sha256").write_text(digest(weather) + "  cycle.npz\n")
+    station, model, grid = [tmp_path / k for k in ("station", "model", "grid")]
+    for p in (station, model, grid):
+        p.write_bytes(p.name.encode())
+    monkeypatch.setenv("STATIONS_SHA", digest(station))
+    trial.inputs = [weather, station, model, grid]
+    src = cycle / "sources"
+    src.write_text(
+        "\n".join(
+            [stream.SOURCE, stream.HICAR, "2019-01-10T00", "24", digest(station), stream.MODEL]
+        )
+    )
+    with pytest.raises(ValueError, match="static data"):
+        receiver.key()
+    src.write_text("another source")
+    with pytest.raises(ValueError, match="configuration"):
+        receiver.key()

@@ -32,13 +32,17 @@ directional=0
 case ${7:?} in
     direction-*)
         [[ $SLURM_JOB_PARTITION == pp-long && $SLURM_CPUS_PER_TASK == 8 ]]
-        [[ $BEGIN == 2019-01-08T00 || $BEGIN == 2019-01-09T00 ]]
+        if [[ $7 == direction-pilot ]]; then
+            [[ $BEGIN == 2019-01-10T00 ]]
+        else
+            [[ $BEGIN == 2019-01-08T00 || $BEGIN == 2019-01-09T00 ]]
+        fi
         directional=1
         export DIRECTIONAL_WORKERS=4 DIRECTIONAL_COMPACT_RIM=1 TREE_FILE="$s/hybrid-bf5839f/trees.npz"
         case "$7" in
             direction-stop) export STOP_AFTER_GP=2 ;;
             direction-resume) [[ ${8:?} =~ ^[0-9]+$ ]]; export RESTART_JOB=$8 ;;
-            direction-fresh) ;;
+            direction-fresh|direction-pilot) ;;
             *) exit 2 ;;
         esac ;;
     interrupt) export STOP_AFTER_GP=2 ;;

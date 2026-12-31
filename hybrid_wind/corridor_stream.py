@@ -14,7 +14,7 @@ import numpy as np
 from .analysis import field
 from .audit import inspect
 from .checkpoint import checkpoint, restore
-from .corridor_block import targets
+from .corridor_block import targets, EXPOSURE
 from .corridor_maps import checked_maps, identity, NAMES, STATIC, TREES
 from .corridor_window_audit import JOBS, REV
 from .daily import sealed
@@ -22,7 +22,7 @@ from .edges import edges
 from .envelope import envelope, pack_bounds, store
 from .history import predict
 from .holdout import MODEL, SOURCE
-from .joint import calibration
+from .joint import calibration, table_key
 from .produce import digest
 from .publish import transfer, write_text
 from .retain_holdout import HICAR
@@ -45,6 +45,9 @@ class MapPair:
         self.centers = []
 
     def read(self, when):
+        if callable(self.key):
+            # Live weather is sealed before the first map, not at solver startup.
+            self.key = self.key()
         block = restore(self.folder, when, self.key, (len(NAMES), *self.shape))
         if block is None:
             raise ValueError("lost directional checkpoint")
@@ -82,6 +85,12 @@ class Trial:
         self.cycle, self.start = cycle, start
         self.rev = os.environ["STREAM_REV"]
         day = start.date().isoformat()
+        self.table = root / "hybrid-f65469e" / (calibration(start)[0] + ".npz")
+        self.inputs = inputs(root, cycle)
+        if day == "2019-01-10":
+            self.original = None
+            self.hashes = None
+            return
         folder = root / "hybrid" / f"check-{JOBS[day]}"
         self.original = folder / "result" / start.strftime("%Y%m%dT00-24h.nc")
         evidence = sealed(folder, "evidence")
@@ -95,13 +104,34 @@ class Trial:
                 or digest(self.original) != a["wind"]
             ):
                 raise ValueError("unexpected reference recipe or product")
-            self.key = identity(recipe["source"], self.rev)
+            self.reference_key = identity(recipe["source"], self.rev)
             self.hashes = a["hashes"]
-        self.table = root / "hybrid-f65469e" / (calibration(start)[0] + ".npz")
-        self.inputs = inputs(root, cycle)
+
+    def live_key(self):
+        weather = sealed(self.cycle, "cycle")
+        sources = self.cycle / "sources"
+        expected = [
+            SOURCE,
+            HICAR,
+            self.start.isoformat(timespec="hours"),
+            "24",
+            os.environ["STATIONS_SHA"],
+            MODEL,
+        ]
+        if sources.read_text().splitlines() != expected:
+            raise ValueError("changed source configuration")
+        hashes = list(map(digest, self.inputs))
+        if hashes[1:] != [expected[4], MODEL, STATIC]:
+            raise ValueError("changed live model or static data")
+        base = [*hashes, EXPOSURE, digest(sources), "observed"]
+        with np.load(weather) as a:
+            key = identity(table_key(a["ending_utc"], self.table, base), self.rev)
+        if self.original is not None and key != self.reference_key:
+            raise ValueError("different reference inputs")
+        return key
 
     def pair(self, dates, producer, shape):
-        self.maps = MapPair(self.cycle / "maps", dates, producer, shape, self.key)
+        self.maps = MapPair(self.cycle / "maps", dates, producer, shape, self.live_key)
         return self.maps, self.maps.centers
 
     def interrupted(self, path):
@@ -134,8 +164,9 @@ class Trial:
             self.rev,
             folder=self.cycle,
         )
-        if key != self.key:
+        if key != self.maps.key:
             raise ValueError("changed station or weather inputs")
+        self.key = key
         self.maps.verify(target)
         if prior := os.environ.get("RESTART_JOB"):
             parent = self.cycle.parent / ("cycle-" + prior)
@@ -158,7 +189,7 @@ class Trial:
         print("all 14 variables and all 25 forcing endpoints identical", flush=True)
 
     def finish(self, dest):
-        path = Path("result") / self.original.name
+        path = Path("result") / self.start.strftime("%Y%m%dT00-24h.nc")
         meta, _ = inspect(path)
         limits = Path("limits.nc")
         sig = json.dumps(
@@ -170,8 +201,9 @@ class Trial:
             again = store(*args)
             if not first[0] or again[0] or first[-1] != again[-1]:
                 raise ValueError("limit retry mismatch")
-            np.testing.assert_array_equal(first[1], self.hashes)
-            np.testing.assert_array_equal(again[1], self.hashes)
+            np.testing.assert_array_equal(first[1], again[1])
+            if self.hashes is not None:
+                np.testing.assert_array_equal(first[1], self.hashes)
             peak = float(field(w["max_flux_error"]).max())
         print("verified 24 packed limit pairs, peak residual", peak, flush=True)
         with np.load(self.inputs[0]) as weather:
@@ -187,7 +219,8 @@ class Trial:
             wind=digest(path),
             limits=first[-1],
             max_residual=peak,
-            reference=EVIDENCE[self.start.date().isoformat()],
+            reference=EVIDENCE.get(self.start.date().isoformat()),
+            packed=hashlib.sha256("".join(first[1]).encode()).hexdigest(),
         )
         for f, k in [(path, "wind"), (limits, "limits")]:
             receipt = dict(record, sha256=record[k], filename=f.name)
