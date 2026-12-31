@@ -2390,3 +2390,17 @@ def test_replication_binds_both_annual_controls():
     for key in ("mlwind", "context_count", "measured", "obs", "ending_utc"):
         with pytest.raises(AssertionError):
             check_replication({**d, key: d[key] + 1}, good, point, wind)
+
+
+def test_network_history_matches_nonleap_interval_starts():
+    from hybrid_wind.network_history import align
+
+    ending = np.arange("2005-01-01T01", "2025-01-01T01", dtype="datetime64[h]")
+    rows = align(ending)
+    assert rows.shape == (20, 8760)
+    assert ending[rows[-1, 59 * 24 - 1]] == np.datetime64("2024-02-29T00")
+    assert ending[rows[-1, 59 * 24]] == np.datetime64("2024-03-01T01")
+    assert ending[rows[-1, -1]] == np.datetime64("2025-01-01T00")
+    ending[rows[3, 12]] += np.timedelta64(1, "h")
+    with pytest.raises(AssertionError):
+        align(ending)

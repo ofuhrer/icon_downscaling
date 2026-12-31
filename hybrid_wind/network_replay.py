@@ -51,8 +51,7 @@ def skill(gp, z, y, tpi):
     )
 
 
-def replay(root, network, model, pilot):
-    gp = Frozen(model)
+def inputs(root, network, gp, pilot):
     src = root / "sek2020"
     mask = np.load(network / "archive-mask.npz")
     current = np.load(network / "context-2020.npz")
@@ -71,7 +70,6 @@ def replay(root, network, model, pilot):
     np.testing.assert_array_equal(verified["ids"], ids)
     tpi = c["TOPO_TPI_2000M"][0, -len(swiss) :][swiss]
     cols = np.array([list(c["context"]).index(k) for k in mask["context"]])
-    nt = len(cols)
     use = np.r_[cols, len(c["context"]) + np.flatnonzero(swiss)]
     rows = (current["ending"] - np.datetime64("2020-01-01T01")) // np.timedelta64(1, "h")
     np.testing.assert_array_equal(rows, np.arange(8784))
@@ -89,6 +87,13 @@ def replay(root, network, model, pilot):
     out = {"full": verified["observed"][p]}
     obs = target["obs"][p][:, swiss].astype(float)
     raw = target["rea"][p][:, swiss]
+    return mask, first, p, ids, features, y, obs, raw, out, tpi
+
+
+def replay(root, network, model, pilot):
+    gp = Frozen(model)
+    mask, first, p, ids, features, y, obs, raw, out, tpi = inputs(root, network, gp, pilot)
+    nt = y.shape[1]
     for key, valid in [
         ("dated", np.isfinite(y)),
         ("early", mask["active"][first]),
