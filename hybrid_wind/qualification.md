@@ -1,6 +1,6 @@
 # Qualification of the Swiss 250 m wind analysis
 
-**Keep the 24-level solver fixed for independent 2019 evaluation.**
+**Keep the 24-level solver fixed for independent evaluation.**
 [All 240 months](#extending-the-inventory) have catalogue entries
 for the inputs to 175,320 hourly analyses. The [station calendar](#historical-pilot)
 also passed the 20-year scheduling check. The archive still needs
@@ -21,6 +21,13 @@ controls](#independent-2019-point-benchmarks) show that short samples
 can reverse the ranking of site means. Complete the full 2019
 comparison before interpreting annual skill. The [resource
 estimates](#national-compute-and-storage) use CPU allocations only.
+
+The [2023 annual controls](#independent-replication-in-2023)
+show persistent bias in annual means across the two reserved
+years. In the [fixed-weather experiment](#twenty-reporting-masks-under-fixed-weather)
+network changes shifted the predicted annual point mean by
+nearly 0.2 m/s at one site. Assess network changes locally before
+interpreting trends.
 
 ## Surface skill and mass closure
 
@@ -2790,3 +2797,191 @@ receipt bindings and directory contents in 21 s on two CPUs. It
 identified 2 January 2005 at 00 UTC as the first gap. No adjacent
 pair exists yet in this destination. The station verification
 archive and its incompatible pilot days remain separate.
+
+## Independent replication in 2023
+
+The outcome-blind plan at 747e56d has SHA-256
+`2d77b93c01ceac756250afbebe511ccd05b2d496e4899f4299945120152c44f1`.
+Exclude the last two ending hours before selecting station predictors.
+The last eligible interval ends at 22 UTC on 31 December. The
+annual comparison covers station controls. The short national
+replay below tests the projected field separately.
+
+At 1cd662c with HICAR pin 0294a983, the 2019 input file matched
+db4cad5 byte for byte. Pilot 6034523 reproduced all 21 arrays
+over 120 hours. At 0dba11b all five 2019 score tables matched
+a7e3f15 byte for byte. The 2023 package had SHA-256
+`5a88b1b52cfc4331de0d669b2ab2b0e520d6161a1a9eb3abb23f802ae9ad4514`.
+The 2023 pilot 6034528 used the first day of each quarter and
+22 hours on 31 December. Job 6034530 ran the 8,758 eligible hours
+in 407 s on four shared CPUs. All 118 overlapping hours matched
+exactly. All simultaneous station values used in the dated network
+agreed with the parent archive. The annual point sample SHA-256 was
+`5a4071bea8f806437331fee03ee1253375c07ca6059318f4873cd4c66f4451d2`.
+
+At 07183f0 there were 396,519 paired station-hours at 48 sites
+including 17,638 winds above 8 m/s. The full network used 335–560
+reports, the dated network 106–121 and the 10 km exclusion 87–98.
+Speed metrics are equal-site averages in m/s. The error of annual
+means uses each site's available paired hours. CSI pools events.
+
+| Point predictor | Hourly MAE | Bias | MAE of annual means | CSI above 8 m/s |
+|---|---:|---:|---:|---:|
+| Station REA-L | 1.509 | +0.292 | 0.880 | 0.231 |
+| MLWind replay | 1.219 | +0.119 | 0.745 | 0.227 |
+| Full network, observed-only covariance | 1.219 | +0.121 | 0.746 | 0.227 |
+| Dated GP | 1.256 | +0.155 | 0.761 | 0.216 |
+| Dated GP, 10 km exclusion | 1.270 | +0.151 | 0.764 | 0.211 |
+| MLWind blend | 1.202 | +0.163 | 0.754 | 0.239 |
+| Dated blend | 1.231 | +0.189 | 0.766 | 0.232 |
+| Buffered blend | 1.240 | +0.186 | 0.765 | 0.229 |
+
+Moving from the full observed-only GP to the dated GP increased
+hourly MAE by 0.037 [0.019, 0.056] m/s. The 10 km exclusion
+added 0.014 [0.006, 0.025]. Adding 25% REA-L to the dated GP
+changed hourly error by −0.025 [−0.070, +0.015] and error of
+annual means by +0.005 [−0.042, +0.043]. These are 95% paired
+intervals from 5,000 crossed draws of 18 spatial tiles and seven-day
+blocks with seed 2023. The two excluded hours carry zero weight.
+At 17 ground-mounted 10 m sites the annual mean MAEs for REA-L,
+MLWind and the dated blend were 0.569, 0.781 and 0.715 m/s.
+
+The dated blend's bias was −0.698 m/s at 12 high sites and
++0.407 m/s at 13 valley sites. It detected only 82 of 1,907
+valley events with 409 false alarms. The dated GP 90% interval
+covered 89.63% overall, 84.38% at high sites and 88.62% in
+valleys. These intervals have not been transferred to a 2023 grid.
+
+### Are mean biases persistent across independent years?
+
+Match 2019 and 2023 by site and interval start month, day and hour.
+Require ≥90% joint availability in every month, keeping the entire
+December denominator. The common sample has 199,838 hourly pairs
+at 23 sites. The table compares site mean prediction errors across
+years and the MAE of predicted changes in site means from 2019 to
+2023. All speed quantities use m/s. The no-change MAE was 0.165.
+Average observed change across these sites was −0.018.
+
+| Point predictor | Same bias sign | Pearson r of biases | Mean predicted change | MAE of change |
+|---|---:|---:|---:|---:|
+| Station REA-L | 19/23 | 0.995 | −0.020 | 0.082 |
+| MLWind | 23/23 | 0.991 | +0.042 | 0.109 |
+| Dated GP | 22/23 | 0.993 | +0.029 | 0.110 |
+| Dated blend | 23/23 | 0.994 | +0.017 | 0.095 |
+| Buffered blend | 23/23 | 0.993 | +0.019 | 0.098 |
+
+The best absolute annual means across all sites and the best
+changes on this subset need not come from the same method. Keep
+the station network, exposure and measurement differences in
+mind. Two years do not establish a climate trend. Do not fit
+corrections to the reserved sites.
+
+### Independent 2023 vector controls
+
+At 3762101, HICAR pin 0294a983, jobs 6034542_1 and 6034545_2–12
+read the 19 SwissMetNet target records. The six ten-minute
+observations must share a sensor and pass the quality screen.
+Independent daily controls 6034543 and 6034549 matched 456 and
+418 vectors on 1 January and 31 December within 1.78 × 10⁻¹⁵ m/s.
+At fa20355 the 2019 vector archive and three score tables were
+byte-identical to the earlier run. The 2023 vector archive SHA-256 was
+`2ce7e69d586e21e9376ed3dd5b3375c69cb60a879fd8c73e4bb2b17a3dc8092b`.
+
+Of 165,890 eligible hourly reports, 165,879 had complete vectors.
+The largest speed discrepancy was 0.050001 m/s or less. All
+station REA-L speeds matched the annual point benchmark.
+The following predictions retain station REA-L direction.
+Both error measures pool station-hours and use m/s.
+
+| Magnitude | Mean vector error | Vector RMSE |
+|---|---:|---:|
+| REA-L vector magnitude | 1.840 | 2.510 |
+| Point MLWind | 1.960 | 2.398 |
+| Point MLWind blend | 1.877 | 2.332 |
+| Dated GP | 1.994 | 2.424 |
+| Dated blend | 1.904 | 2.356 |
+
+The dated blend lowered RMSE while raising mean vector error,
+as in 2019. Its equal-site change relative to REA-L was +0.064
+[−0.077, +0.189] m/s using 15 tiles and 5,000 crossed resamples.
+Five of 19 sites improved. Pooled mean errors fell from 3.519 to
+3.304 at three high sites and rose from 1.695 to 1.768 at five
+valley sites. Direction MAE was 36.53° above or at 1 m/s
+(119,298 pairs), 23.51° above or at 2.5 (61,264), and 12.83°
+above 8 (9,424). These are point controls for the national test.
+
+### First two hours of the 2023 national replay
+
+The January package passed the frozen calendar check and transfer
+6034562. With 27e992e, HICAR pin 0294a983, 6034563 prepared the
+weather and GP in 70 s on four CPUs. Job 6034565 solved both
+hours in 163 s on eight shared CPUs. Job 6034581 at 43e9a55
+took 40 s on four CPUs to check and extract 48 stations.
+The maximum absolute mass residual was 7.30 × 10⁻¹⁴ kg m⁻² s⁻¹
+or less. At ca9724a the control comparisons reproduced both
+hours of the annual point and vector records. Only 87 target
+reports and 38 vectors were available. Require the overlapping
+hours to match before scoring the full day.
+
+## Additional 2019 national checks
+
+All runs here keep the 27e992e solver and HICAR pin 0294a983.
+On 6 January, e3dfd87 jobs 6034208–6034210 used 345 s on four
+CPUs, 912 s on an exclusive node and 89 s on four CPUs. The
+midnight mean absolute speed change was 0.192 m/s. Checks
+6034536 and 6034537 covered 11 independent days and six joins.
+At 336a3db all 28 arrays of the preceding five days matched.
+On 6,342 pairs the six-day hybrid MAE was 1.655 m/s against 1.674
+for the gridded blend and 1.591 for MLWind.
+
+On 2 April, cd2d15c jobs 6034416–6034418 took 419, 1,030 and
+67 s on four, eight and four shared CPUs. The change at midnight
+was 0.134 m/s. Job 6034560 at d4cd13d found 385 distinct hours.
+Readback 6034561 at dcc546d checked 41,472 station values from
+12 independent 2019 days and seven joins. At fa20355 all 27
+non-vector-observation arrays for 1 April matched the original
+sample. Measured vector differences were below 10⁻¹⁵ m/s.
+Across 1–2 April the 2,201 observations at 47 sites gave speed MAE
+of 1.185 m/s for the hybrid, 1.275 for the gridded blend and 1.230
+for MLWind. Mean vector error on 911 pairs was 1.802, 1.942 and
+1.789 m/s for the hybrid, blend and gridded REA-L respectively.
+These windows overlap the original four quarterly days.
+
+## Twenty reporting masks under fixed weather
+
+At ca9724a the 24-hour pilot and annual run held weather,
+predictors, observations, model and the 48 targets fixed to 2020.
+For each mask year, select only conditioning reports available
+both at the matched hour of that year and in the dated 2020
+archive. Match UTC interval starts, omitting 29 February in all
+leap years. Use 2020 report values in every case. No missing value
+is imputed. Target means use all 8,760 predictions regardless of
+target reporting. For each of the 20 masks the first day matched
+the pilot exactly. All GP outputs for the 2005 and 2020 masks
+matched 36b1356 exactly over the whole sample. Daily means and
+report counts are in history.npz, SHA-256
+`0fa4321d3ae29ad37d4580f0aba014da8f3f77b010e2f8b30290f14170f9191f`.
+
+Differences in m/s are relative to the 2005 reporting mask.
+Each station has equal weight. The intersection means the
+report counts differ slightly from observed yearly counts.
+
+| Mask year | Mean reports | Signed mean shift | Mean absolute site shift | Site range |
+|---|---:|---:|---:|---:|
+| 2005 | 23.42 | 0 | 0 | 0 |
+| 2010 | 75.17 | +0.0043 | 0.0114 | −0.074 to +0.079 |
+| 2015 | 109.23 | −0.0001 | 0.0174 | −0.197 to +0.079 |
+| 2020 | 119.46 | +0.0015 | 0.0174 | −0.198 to +0.079 |
+| 2024 | 117.98 | +0.0014 | 0.0173 | −0.196 to +0.078 |
+
+The median absolute endpoint shift was 0.0072 m/s. The mean
+absolute shift was 0.0173 [0.0151, 0.0207], using 2,000 common
+circular seven-day resamples of the 2020 weather, excluding
+leap day and retaining all sites. One site exceeded 0.1 m/s.
+Its shift was −0.196 [−0.219, −0.174] m/s, equivalent to
+−0.147 for the 75/25 point blend. Its full span across the
+20 masks was 0.203 m/s. A small signed average can obscure a
+local discontinuity. These estimates isolate reporting changes
+for the point GP in one weather year. They do not estimate a
+climate trend, account for instrument changes, or bound the
+effect on the 250 m field after projection.

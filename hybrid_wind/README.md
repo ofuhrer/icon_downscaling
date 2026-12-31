@@ -1095,3 +1095,85 @@ local folder run `python3 -m hybrid_wind.relaxation ROOT/hybrid`.
 The reader requires development trace 6034400 and the original
 paired references in febdaily-fe5b925 and juldaily-be8b520.
 It writes sensitivity.csv. None of the alternatives is projected.
+
+### Reproduce the 2023 station controls
+
+At 1cd662c use the same procedure as for point_year in 2019.
+In a fresh private directory build the dated inputs with
+`python3 -m hybrid_wind.point_year prepare ROOT/hybrid 2023`.
+Keep the input location in replica-input-1cd662c under ROOT/hybrid.
+The local plan deliberately retains a full calendar. The reader
+checks its time mask, selects before fetching station predictors
+and excludes the last two ending hours. The job chooses the year
+from the ordered timestamps and checks the frozen plan digest.
+Use the first day of each quarter and 31 December as the pilot.
+The last day contributes 22 hours. Verify the sealed 118 hours
+and reporting counts before the 8,758-hour run.
+
+At 07183f0 or later run the checks in an empty private folder.
+YEAR and PILOT are the folders for 6034530 and 6034528. The second
+command also requires the frozen 2019 controls under ROOT/hybrid.
+
+```sh
+python3 -m hybrid_wind.reference_scores replica ROOT INPUTS YEAR PILOT
+python3 -m hybrid_wind.paired_years ROOT/hybrid YEAR
+```
+
+station_means.csv uses the 2023 mask alone. matched_means.csv
+uses the intersection of reporting hours from 2019 and 2023.
+For the bootstrap, restore the two absent rows with NaN in both
+predictions and observations, preserving UTC day boundaries.
+The comparison excludes gridded forecasts.
+
+### HICAR initialization
+
+At 336a3db use dense.sbatch as for the 31 December 2019 control.
+Use BEGIN=2019-12-30T00 for the earlier day. The cold start at
+midnight has no preceding hourly wind. Require a masked initial
+record for all three variables and exactly twelve following means.
+An ordinary segment contains twelve records. Validate the 31
+December replay against 6033688 first. Score each day separately
+using independent_check with the appropriate dated holdout sample,
+the December observation package and the corresponding dense folder.
+
+### Independent January 2023 national replay
+
+For the 2023 vector reference use vector_month.sbatch at 3762101.
+Set EVALUATION_YEAR=2023 and SAMPLE_SITES to the 19 SwissMetNet
+IDs in the frozen plan in order. Use array task 1 first, compare
+with the independent 1 January extract, then use tasks 2-12%2.
+Require the year-month source tag and 22 eligible hours on the
+last day. At fa20355 or later run in an empty private directory.
+
+```sh
+python3 -m hybrid_wind.vector_reference PLAN2023 YEAR JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC JAN1_OBS DEC31_OBS
+```
+
+Keep the sealed 6034530 point sample and vector_year.npz in
+ROOT/hybrid/point_year-6034530 and
+ROOT/hybrid/vectors-replay-2023-fa20355. For the national
+pilot use the pinned 27e992e cycle and block with the January 2023
+package and BEGIN=2023-01-01T00. Use two hours first. At 43e9a55
+submit holdout.sbatch with the matching 48 test sites, cycle,
+block and length. The monthly comparison checks the frozen
+weather, report counts, MLWind predictions, eligibility and
+observations against the two annual controls. The full day also
+requires the overlapping two-hour sample. Use separate private
+output folders for each command. JAN is the monthly vector extract.
+
+```sh
+python3 -m hybrid_wind.holdout_score ROOT PLAN2023 TWO_HOURS JAN
+python3 -m hybrid_wind.independent_check ROOT PLAN2023 DAY JAN --prefix TWO_HOUR_SCORES
+```
+
+### Sensitivity to changes in station availability
+
+At ca9724a use the existing 2020 weather and reporting data in
+ROOT/sek2020 and the private controls in ROOT/hybrid. Set the
+BLAS thread count to one. In the same fresh private directory run
+`python3 -m hybrid_wind.network_history ROOT pilot` for 24 hours.
+Require exact agreement with the earlier sparse and dated controls
+before repeating with `year` for 8,760 non-leap hours. Keep the
+20 × 365 × 48 daily means, report counts and two CSV tables private.
+The only historical input that changes between rows is the reporting
+mask. No observed wind value from another year enters this replay.

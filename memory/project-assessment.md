@@ -258,7 +258,24 @@ RMSE from 2.596 to 2.429. The mean error increase concentrated
 below 1 m/s. The paired equal-site change was +0.060 [−0.083,
 +0.185] m/s. Both controls use REA-L direction.
 
-At e60eec8, speed, within-hour cancellation and direction account
+At 07183f0 jobs 6034528 and 6034530 from 1cd662c replicated
+    point controls over 8,758 independent 2023 hours. Exclude the
+    last two. On 396,519 pairs, hourly and annual site mean MAEs
+    were 1.219 and 0.745 m/s for MLWind, 1.231 and 0.766 for the
+    dated point blend. Across 23 sites with ≥90% joint monthly
+    coverage both kept the same bias sign at every site between
+    2019 and 2023. Station REA-L best captured changes in those
+    means (0.082 m/s MAE). At fa20355 the 165,879 complete 2023
+    vectors showed lower RMSE for the dated blend (2.356 vs 2.510)
+    but higher mean error (1.904 vs 1.840) than station REA-L.
+    
+    At ca9724a using the same 2020 reports and weather with all
+    20 masks reproduced the 2005 and 2020 controls exactly. The
+    2024 vs 2005 masks shifted predicted annual point GP means by
+    +0.0014 m/s across 48 sites but −0.196 at one. Check network
+    discontinuities locally before interpreting climate trends.
+    
+    At e60eec8, speed, within-hour cancellation and direction account
 for 0.088, 0.075 and 0.029 m/s of the four-day hybrid vector gain
 over the gridded blend. At a3380bc a cheap alternative accounting
 for six ten-minute REA-L winds cut blend error by 0.008 and 0.066
