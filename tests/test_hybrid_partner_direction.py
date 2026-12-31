@@ -27,3 +27,22 @@ def test_partner_requests_are_bounded():
     ]:
         with pytest.raises(ValueError, match="partner window"):
             retrieve(end, hours, stations, hourly=True)
+
+
+def test_partner_weather_weights_and_axis_wrap():
+    import pandas as pd
+    from hybrid_wind.partner_stability import matched
+
+    def frame(month, angle):
+        z = np.exp(2j * np.radians(angle))
+        return pd.DataFrame(
+            dict(angle=angle, month=month, sector=0, speed=1, strong=True, c=z.real, s=z.imag)
+        )
+
+    a = frame([1, 1, 2, 3], [179, 179, 179, 90])
+    b = frame([1, 2, 2], [1, 1, 1])
+    r = matched(a, b)
+    assert r["effective"] == 2
+    assert r["delta"] == pytest.approx(2)
+    with pytest.raises(ValueError):
+        matched(a, b.assign(sector=3))
