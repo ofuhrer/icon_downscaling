@@ -30,7 +30,11 @@ py=$s/seasonal_8day_alpha1_sxoff_rrtmgp_v1/venv/bin/python
 "$py" -V
 if [[ -n ${SAMPLE_END:-} ]]; then
     printf '%s\n' "$SAMPLE_END" "${SAMPLE_HOURS:?}" "${SAMPLE_SITES:-SMN}" >> sources
-    "$py" -u -m hybrid_wind.directions samples "$SAMPLE_END" "$SAMPLE_HOURS"
+    if [[ ${SAMPLE_MODE:-samples} == hourly ]]; then
+        echo hourly >> sources
+        (cd "$REPO_ROOT"; echo "$DRIVER_SHA  driver.sha256" |sha256sum -c -; sha256sum --quiet -c driver.sha256)
+    fi
+    "$py" -u -m hybrid_wind.directions "${SAMPLE_MODE:-samples}" "$SAMPLE_END" "$SAMPLE_HOURS"
     sha256sum *.csv > samples.partial
     mv samples.partial samples.sha256
 else
