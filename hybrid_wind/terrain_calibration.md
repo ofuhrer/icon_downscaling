@@ -858,11 +858,8 @@ including comparisons. These are shared allocations.
 
 These private probes stop before daily assembly. They do not
 measure weather retrieval, wind projection, restart or durable
-publication. The next test is concurrent station and wind
-processing on one device, with separate resource timing,
-comparison to archived fields and a forced restart. Keep the
-current archive budget until that test and sustained processing
-with publication demonstrate a change.
+publication. The [coupled experiment](#sharing-one-gpu-between-inference-and-projection)
+below tests these operations together.
 
 ### Streaming the directional correction through publication
 
@@ -933,6 +930,94 @@ producer hashes were available for the interval comparison.
 Across the three days, wind and limit files together occupied
 491.1, 489.0 and 486.6 MB respectively. The maximum mass residual
 was 1.29 × 10⁻¹³ kg m⁻² s⁻¹ or less.
+
+### Sharing one GPU between inference and projection
+
+At bdfb2e0 the [directional driver](README.md#coupled-station-and-wind-replay-on-one-gpu)
+used the 27e992e preparation and 0294a983 HICAR pins. The
+station producer and the wind process shared one GPU per job.
+The CPU version used the same driver. Both processed live
+REA-L inputs and four-thread station encoders. No historical
+day was added. These are replays of two development days.
+
+Job 6036430 stopped after the first two hours of 8 January 2019.
+It took 172 s, matched both packed pairs, all five hourly
+station fields and all three surface fields exactly, and left
+two checkpoints and an unpublished partial file. The recovery
+verified the weather and both maps and recomputed the wind
+from midnight. Count the stop separately from recovery.
+
+| Day | Mode | Job | Through close (s) | Full job (s) | Allocated CPU-h | Single GPU-h |
+|---|---|---:|---:|---:|---:|---:|
+| 8 January | GPU recovery | 6036434 | 287.8 | 391 | 0.869 | 0.109 |
+| 9 January | Fresh CPU | 6036431 | 528.9 | 623 | 1.384 | 0 |
+| 9 January | Fresh GPU | 6036435 | 367.6 | 471 | 1.047 | 0.131 |
+
+All jobs used eight Slurm CPUs. Through close starts at producer
+launch. Full job times also include startup, compilation, input
+and restart checks, verification against the CPU reference, packing
+and durable publication with a repeat transfer check. The GPU
+jobs additionally checked every station map against 6036229/30.
+Queue time and independent readback are separate. Peak batch RSS
+for 9 January was 16.36 GiB on CPU and 14.82 GiB on GPU.
+
+For the only fresh pair the GPU job saved 24.4% of elapsed time
+(1.32× throughput). The CPU job ran on nid001225. Both GPU
+jobs started simultaneously on nid001065 with a separate device
+each. The different hosts and concurrent load limit attribution.
+The stop plus recovery cost 563 GPU-seconds in total. Do not
+compare recovery alone with a fresh day.
+
+| 9 January | Station steps (s) | Warm station step (s/h) | First station wait and read (s) | Other 23 (s) | Wind steps including waits (s) |
+|---|---:|---:|---:|---:|---:|
+| CPU | 349.2 | 14.34 | 98.49 | 2.64 | 476.5 |
+| GPU | 240.6 | 9.93 | 73.31 | 66.59 | 304.9 |
+
+Station and wind steps overlap. On GPU the wait and read total
+was 38% of time through close. The last wind endpoint preceded
+the last station map by 100 s. Using the same [timestamp bound](#how-much-more-can-the-wind-solver-save),
+only about 16 s could still be saved by accelerating the wind
+loop alone at fixed producer rates. The corresponding CPU
+figures were 312 and 57 s. For recovery the last wind input
+arrived one second after the last station map.
+
+On 9 January, station maps 2–13 took 12.14 s each on average
+while the other job was also producing station maps. Its station
+checksum was written between maps 13 and 14. Maps 15–24 then
+averaged 7.38 s. The same subsets on CPU averaged 14.25 and
+14.58 s. The other job was still processing winds and publication
+for some of the later hours. This suggests sensitivity to shared
+load. The timings cannot isolate the cause or predict scaling
+to four simultaneous jobs.
+
+Across the 48 simulated hours on GPU all five station fields,
+the 10 m speed, and both packed bounds matched the CPU controls.
+Four eastward and nine northward component values differed by
+at most 5.97 × 10⁻⁸ m/s. All 48 flux diagnostics changed within
+roundoff. Peak GPU residual was 1.64 × 10⁻¹³ kg m⁻² s⁻¹ or less.
+
+Independent durable readback at 878795d used two pp-long CPUs
+per job. Job 6036457 (54 s) confirmed the CPU replay. Job
+6036458 (65 s) checked the GPU pair against the original
+durable CPU files, including the midnight endpoint, weather
+halos, fields and packed grids. The first CPU audit 6036440
+at cc4fc81 stopped after hashing the packed fields because it
+also expected a packed hash in the older receipt. The corrected
+reader checks both files and the new receipt against the pinned
+daily hash. No producer rerun or data changes were needed.
+
+Linear scaling of 9 January to 7,305 days gives 956 individual
+GPU-hours and 7,646 host CPU-hours versus 10,113 CPU-hours on
+pp-long. This would occupy 239 GPU node-hours under ideal
+four-way packing at the measured speed. Only two simultaneous
+jobs were tested and one was a recovery. No billing equivalence
+is implied. The 489 MB daily file pair scales to 3.57 TB.
+These projections exclude staging space, independent audits
+and exceptional retries. Retain the original historical cost
+estimate and the CPU path for exact reproduction. A shared
+GPU is a viable candidate for further pilots when the measured
+roundoff is acceptable. The model still requires independent
+annual and strong-wind qualification.
 
 ### Verification on 10 January 2019
 

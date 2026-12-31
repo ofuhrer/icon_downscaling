@@ -530,8 +530,20 @@ dates. The three short inference runs including setup saved
 26%. Threaded CPU covariance at 6036418 gave no overall gain.
 The alternate encoder at 6036426 matched three January hours
 but its timing was confounded by device variability. Keep
-the original encoder. Test CUDA inference and the wind solver
-together before changing the archive cost estimate.
+the original encoder.
+
+At bdfb2e0 one normal-shared GPU ran both station inference
+and the wind solver. Job 6036430 stopped at two hours. Job
+6036434 recovered both maps on 8 January 2019. A fresh run
+on 9 January took 471 s (6036435) vs 623 s on CPU (6036431)
+including private durable publication. Both GPU jobs shared
+nid001065. All speeds and packed limits matched across 48
+hours. Thirteen vector component values changed by at most
+5.97e-8 m/s. Readback at 878795d (6036457/58) verified the
+published fields and midnight join. The one fresh GPU rate
+scales to 956 individual GPU-hours plus 7,646 host CPU-hours.
+Keep the planning budget pending sustained historical tests.
+These repeats add no new verification dates.
 
 At 4313d4a the new 10 January run 6036239 took 565 s on eight
 CPUs through durable publication, with 2.05 s total wait and

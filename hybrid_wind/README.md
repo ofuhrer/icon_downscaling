@@ -2415,6 +2415,75 @@ boundary. Do not sum overlapping timers. Require a successful
 job and the five-field comparison for each mode before using
 the [timings](terrain_calibration.md#accelerating-the-station-posterior).
 
+### Coupled station and wind replay on one GPU
+
+Use bdfb2e0 on the 8–9 January 2019 pair. The trials share
+the same directional driver for both partitions. The station
+and wind processes on normal-shared use one Slurm device
+together. The pp-long driver retains host-only arithmetic.
+Use the [directional stream](#streaming-the-directional-targets)
+arguments from window_plan.request and the same prepared
+dependencies. Keep input preparation at 27e992e and HICAR
+at 0294a983. CUDA requires the two pinned wheels described in
+the [balance trials](#cpu-allocation-and-gpu-mass-balance).
+
+For this driver, create a local hybrid-bdfb2e0 directory with
+the Git archive of hybrid_wind, analysis/wind2020, preprocessing
+and scripts/check_slurm_partition.sh. Compute window.sha256 in its
+parent, retaining the hybrid-bdfb2e0 prefix on all paths. Move
+it into the directory and stage the snapshot below the remote
+scratch project root. The launcher checks this manifest and
+the f65469e dependencies from that root.
+
+```bash
+find hybrid-bdfb2e0 -type f -print0 | xargs -0 shasum -a 256 |
+    LC_ALL=C sort > window.sha256
+mv window.sha256 hybrid-bdfb2e0/
+```
+
+After verifying the R&D cluster and usage, submit from the
+remote snapshot. BEGIN, STATIONS_SHA, EXPECTED_COUNTS and
+TEST_SITES come from the corresponding date. Use direction-stop
+on 8 January first and check that the job has only a partial
+wind file, two sealed station maps and no final publication.
+Use the resulting job ID only for direction-resume on that
+date. For 9 January use direction-fresh on each partition.
+
+```bash
+rev=bdfb2e0d71ff788ed0d63596a8e694054572142c
+manifest=ea7f28c47486aeb39fe8aae0b7f037cd40c6615f10293d2d63bfae2390ef0b67
+cd "$SCRATCH/icon_hicar/hybrid-bdfb2e0"
+prior=()
+if [[ $MODE == direction-resume ]]; then prior=("$STOP_JOB"); fi
+part=normal-shared
+gpu=(--gres=gpu:1)
+# CPU comparison only
+# part=pp-long
+# gpu=()
+bash scripts/check_slurm_partition.sh "$part" >/dev/null &&
+sbatch -p "$part" "${gpu[@]}" -N1 -n1 -c8 --mem=42G --time=00:18:00 \
+  --no-requeue --parsable -o "$PWD/day-%j.log" "$PWD/hybrid_wind/stream_day.sh" \
+  "$rev" "$manifest" "$BEGIN" "$STATIONS_SHA" "$EXPECTED_COUNTS" \
+  "$TEST_SITES" "$MODE" "${prior[@]}"
+```
+
+Check all five station fields against 6036229/30 after
+wind file close. The GPU launcher permits wind differences
+up to 1e−5 m/s and absolute flux residuals up to 1e−9 kg m⁻² s⁻¹.
+All ten remaining variables and both packed limits must match
+exactly. The CPU launcher compares all 14 variables exactly.
+Use the same private directional_stream_v1/job-JOB namespace
+as the earlier tests. Never append these repeats to the archive.
+
+For independent durable readback stage 878795d with the same
+files using the driver.sha256 procedure of the station tests,
+with paths relative to REPO_ROOT. Set COORDINATOR_COMMIT,
+HICAR_COMMIT and DRIVER_SHA for this reader. Keep rev and manifest
+from the producer. Submit coupled_audit.sbatch on pp-long after
+the live partition check with two CPUs. Supply "$rev" "$manifest"
+followed by the fresh CPU job alone (6036431), or both GPU
+jobs in date order (6036434 and 6036435). See [coupled timings](terrain_calibration.md#sharing-one-gpu-between-inference-and-projection).
+
 ### Streaming the directional targets
 
 The CPU reference test at 2a1b371 is limited to 8 and 9 January
