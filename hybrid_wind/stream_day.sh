@@ -39,7 +39,7 @@ case ${7:?} in
             [[ $SLURM_JOB_PARTITION == pp-long ]]
         fi
         if [[ $7 == direction-pilot ]]; then
-            [[ $BEGIN == 2019-01-10T00 ]]
+            PYTHONPATH=$driver "$s/seasonal_8day_alpha1_sxoff_rrtmgp_v1/venv/bin/python" -B -m hybrid_wind.season_sample "$BEGIN"
         else
             [[ $BEGIN == 2019-01-08T00 || $BEGIN == 2019-01-09T00 ]]
         fi

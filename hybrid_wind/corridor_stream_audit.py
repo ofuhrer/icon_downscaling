@@ -19,6 +19,7 @@ from .holdout import MODEL, SOURCE
 from .joint import calibration
 from .produce import digest
 from .retain_holdout import HICAR
+from .season_sample import PILOTS
 
 # SHA-256 of the 24 ordered hexadecimal packed-pair hashes in the audited evidence.
 PACKED = {
@@ -28,7 +29,7 @@ PACKED = {
 
 
 def receipt(folder, day, revision, manifest):
-    if day not in EVIDENCE and day != "2019-01-10":
+    if day not in EVIDENCE and day not in PILOTS:
         raise ValueError("unplanned daily pair")
     when = datetime.fromisoformat(day)
     pair = folder / "pair.json"

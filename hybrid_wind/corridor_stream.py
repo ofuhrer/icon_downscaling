@@ -1,4 +1,4 @@
-"""Verify the bounded directional analysis with two live producers on the January 2019 pair."""
+"""Verify the bounded directional analysis with two live producers on selected 2019 days."""
 
 from datetime import datetime
 import hashlib
@@ -26,6 +26,7 @@ from .joint import calibration, table_key
 from .produce import digest
 from .publish import transfer, write_text
 from .retain_holdout import HICAR
+from .season_sample import PILOTS
 from .stream_day import replay, wait_for
 
 EVIDENCE = {
@@ -89,7 +90,9 @@ class Trial:
         day = start.date().isoformat()
         self.table = root / "hybrid-f65469e" / (calibration(start)[0] + ".npz")
         self.inputs = inputs(root, cycle)
-        if day == "2019-01-10":
+        if day in PILOTS:
+            if self.device:
+                raise ValueError("new pilots require the CPU reference path")
             self.original = None
             self.hashes = None
             return
