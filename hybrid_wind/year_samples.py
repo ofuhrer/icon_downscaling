@@ -149,7 +149,15 @@ def select(file, start, days):
     return [(d, *found[key(d)]) for d in result]
 
 
-OFFSETS = {"first": (0,), "second": (1,), "both": (0, 1), "third": (2,), "three": (0, 1, 2)}
+OFFSETS = {
+    "first": (0,),
+    "second": (1,),
+    "both": (0, 1),
+    "third": (2,),
+    "three": (0, 1, 2),
+    "fourth": (3,),
+    "four": (0, 1, 2, 3),
+}
 
 
 def quarters(file, part):
@@ -166,18 +174,20 @@ def hour_rows(selected):
     return np.concatenate([(d - START) // HOUR + np.arange(24) for d in dates])
 
 
-def compare_eight_days(previous, joined):
-    """Require all archived fields to agree before interpreting the new third days."""
+def compare_quarter_prefix(previous, joined, days):
+    """Every field from the preceding quarterly sample must be unchanged."""
+    hours = days * 96
     if (
-        set(previous) != set(joined)
-        or len(previous["ending_utc"]) != 192
-        or len(joined["ending_utc"]) != 288
+        days not in (3, 4)
+        or set(previous) != set(joined)
+        or len(previous["ending_utc"]) != hours - 96
+        or len(joined["ending_utc"]) != hours
     ):
         raise ValueError("wrong coverage")
-    take = np.arange(288).reshape(4, 72)[:, :48].ravel()
+    take = np.arange(hours).reshape(4, -1)[:, :-24].ravel()
     for name, values in joined.items():
         values = np.asarray(values)  # plan_sha is a scalar string until serialized.
-        expected = values[take] if values.ndim and len(values) == 288 else values
+        expected = values[take] if values.ndim and len(values) == hours else values
         np.testing.assert_array_equal(previous[name], expected)
 
 
@@ -223,16 +233,24 @@ def verify(root, samples, selected, *, quarterly=False):
         for k in ["mlwind", "station_rea"]:
             np.testing.assert_array_equal(joined[k], g[k][sl])
         np.testing.assert_array_equal(joined["obs"], np.where(p["good"][sl], g["obs"][sl], np.nan))
-        if quarterly and len(selected) == 12:
-            overlap = h / "quarter-6034739-both-be98844/paired.npz"
-            if (
-                digest(overlap)
-                != "c9bef7aa6af99c0e339ed15badfdf54703272c56ff7a2bb950cd28c30f6a68e2"
-            ):
+        if quarterly and len(selected) in (12, 16):
+            days = len(selected) // 4
+            folder, sha = {
+                3: (
+                    "quarter-6034739-both-be98844",
+                    "c9bef7aa6af99c0e339ed15badfdf54703272c56ff7a2bb950cd28c30f6a68e2",
+                ),
+                4: (
+                    "q72-6034987-three-f6a1824",
+                    "11eeaa9b2a7c323e17731839b0ba8501a76ec77aa9e673bc0d72c709ccd00718",
+                ),
+            }[days]
+            overlap = h / folder / "paired.npz"
+            if digest(overlap) != sha:
                 raise ValueError("wrong quarterly baseline")
             with np.load(overlap) as previous:
-                compare_eight_days(previous, joined)
-            print("exact eight-day overlap")
+                compare_quarter_prefix(previous, joined, days)
+            print("exact overlap, days", len(selected) - 4)
         if quarterly and selected[0][0] == START:
             original = h / "quarter-a7e3f15/quarter.npz"
             if (

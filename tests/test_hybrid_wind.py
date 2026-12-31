@@ -2742,25 +2742,26 @@ def test_bounded_verification_rejects_bad_closure_and_changed_overlap():
         check_overlap(b, dict(p, u=p["u"] + 0.01))
 
 
-def test_third_quarter_days_preserve_all_eight_earlier_days():
-    from hybrid_wind.year_samples import compare_eight_days
+@pytest.mark.parametrize("days", [3, 4])
+def test_quarter_days_preserve_all_earlier_days(days):
+    from hybrid_wind.year_samples import compare_quarter_prefix
 
-    hours = np.arange(288)
-    data = dict(ending_utc=hours, ids=np.array(["A", "B"]), vector=np.ones((288, 2, 3)))
-    ix = hours % 72 < 48
+    hours = np.arange(days * 96)
+    data = dict(ending_utc=hours, ids=np.array(["A", "B"]), vector=np.ones((days * 96, 2, 3)))
+    ix = hours % (days * 24) < (days - 1) * 24
     old = {k: v if k == "ids" else v[ix] for k, v in data.items()}
     data["plan_sha"] = "a" * 64
     old["plan_sha"] = np.asarray(data["plan_sha"])
-    compare_eight_days(old, data)
+    compare_quarter_prefix(old, data, days)
     with pytest.raises(AssertionError):
-        compare_eight_days(old, dict(data, plan_sha="b" * 64))
-    data["vector"][48, 0, 1] = 2
-    compare_eight_days(old, data)
-    data["vector"][72, 0, 1] = 2
+        compare_quarter_prefix(old, dict(data, plan_sha="b" * 64), days)
+    data["vector"][(days - 1) * 24, 0, 1] = 2
+    compare_quarter_prefix(old, data, days)
+    data["vector"][days * 24, 0, 1] = 2
     with pytest.raises(AssertionError):
-        compare_eight_days(old, data)
+        compare_quarter_prefix(old, data, days)
     with pytest.raises(ValueError):
-        compare_eight_days(old, dict(data, extra=hours))
+        compare_quarter_prefix(old, dict(data, extra=hours), days)
 
 
 def test_strong_ranking_is_per_station_and_uses_no_observed_reporting_mask():
