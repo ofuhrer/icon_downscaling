@@ -10,6 +10,7 @@ from .corridor_events import PREDICTIONS
 from .monthly_estimates import align_points
 from .season_budget import THRESHOLD, groups, read
 from .season_sample import MONTHLY, REPLICATION
+from .strong_ranking import select_hours
 
 
 def matches(events, predicted, tolerance):
@@ -51,6 +52,9 @@ def counts(ending, obs, model):
     x = model[valid] > THRESHOLD
     event = clock[y]
     forecast = clock[x]
+    # Retrospective diagnostic only. Give the model the observed event count
+    # at this site, preserving the order of scores and breaking ties in time order.
+    ranked = select_hours(model[valid, None], np.array([len(event)]))[:, 0]
     hits = (y & x).sum()
     near = matches(event, forecast, 3)
     ceiling = min(len(event), len(forecast))
@@ -65,6 +69,8 @@ def counts(ending, obs, model):
         timing=near - hits,
         misplaced=ceiling - near,
         deficit=len(event) - ceiling,
+        ranked_hits=(y & ranked).sum(),
+        ranked_within3=matches(event, clock[ranked], 3),
         sustained=sizes[sizes >= 6].sum(),
     )
 
@@ -90,6 +96,21 @@ def evaluate(data, tpi, methods, period):
             .assign(group=group)
         )
     return sites, pd.concat(totals)
+
+
+def annual(h):
+    frames = []
+    for year in (2019, 2020, 2023):
+        tag = "development" if year == 2020 else "transfer"
+        p = read(h / f"corridor-{tag}-8893511/predictions-{year}.npz", PREDICTIONS[year])
+        methods = ["rea", "mlwind", "blend", "directional"]
+        if year == 2020:
+            methods.append("hicar")
+        else:
+            align_points(p, year)
+        frames.append(evaluate(p, p["tpi"], methods, str(year)))
+    for name, parts in zip(("sites", "totals"), zip(*frames)):
+        pd.concat(parts).to_csv(f"{name}-annual.csv", index=False)
 
 
 def run(h, sample, sha, year):
@@ -127,4 +148,7 @@ def run(h, sample, sha, year):
 
 
 if __name__ == "__main__":
-    run(Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], int(sys.argv[4]))
+    if sys.argv[2:] == ["annual"]:
+        annual(Path(sys.argv[1]))
+    else:
+        run(Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], int(sys.argv[4]))

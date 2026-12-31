@@ -27,6 +27,8 @@ def test_decomposition_and_continuity():
         misplaced=0,
         deficit=2,
         sustained=6,
+        ranked_hits=3,
+        ranked_within3=7,
     )
     obs[3] = np.nan
     assert counts(t, obs, model)["sustained"] == 0
