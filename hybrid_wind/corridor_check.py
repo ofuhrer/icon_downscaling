@@ -12,7 +12,7 @@ from .corridor_grid import TREES
 from .daily import sealed
 from .dense_score import speed_metrics
 from .increment_screen import response, TRACE
-from .produce import digest
+from .produce import digest, bounded_target
 from .retain_holdout import HICAR
 from .stage_score import align
 
@@ -49,12 +49,19 @@ def assess(day, stage, obs, measured, tpi, fields):
     return rows
 
 
+SCREENS = {
+    "2020-02-11": "aeb95448e6bf91d3cd48f7bd2066ad47ea4181a9acaa35045a1c794bd65fa781",
+    "2020-07-15": "73a548e99e1471ee7fe4a7427b04b85f5300b38d4eee0c6300677f324306d244",
+    "2023-01-01": "895a0f8ca793f11638859d2a2a67544cc973a41e764ae9e0f2dc9de2b9c8dbbd",
+}
+
+
 def check(h, folder, trial=None):
     rows = []
     for day in CASES:
         d = reference(h, day)
         path = folder / (day + ".npz")
-        if not path.with_suffix(".npz.ready").is_file():
+        if not path.with_suffix(".npz.ready").is_file() or digest(path) != SCREENS[day]:
             raise ValueError("unpublished cells")
         with np.load(path) as cells:
             if cells["table_sha"] != TREES or cells["control_sha"] != CASES[day][3]:
@@ -83,7 +90,11 @@ def check(h, folder, trial=None):
             original = a + derivative * (d["gp"] - a[..., 0])[..., None]
             np.testing.assert_allclose(original, b, atol=1e-10, rtol=0)
             changed = a + derivative * (new - a[..., 0])[..., None]
-            rows.extend(score("adjusted", dict(original=original, directional=changed)))
+            goal = bounded_target(a[..., 0], d["gp"], new)
+            limited = a + derivative * (goal - a[..., 0])[..., None]
+            rows.extend(
+                score("adjusted", dict(original=original, directional=changed, bounded=limited))
+            )
         if trial is not None:
             rev, hicar, date, mode = (trial / "sources").read_text().splitlines()
             if date not in CASES or hicar != HICAR:
@@ -92,7 +103,7 @@ def check(h, folder, trial=None):
                 continue
             ix = hours(mode)
             with np.load(sealed(trial, "sample")) as f, np.load(path) as cells:
-                if f["revision"] != rev:
+                if f["revision"] != rev or f["update"] != "bounded_trial":
                     raise ValueError("different driver")
                 for k in ("control_sha", "ids", "table_sha"):
                     np.testing.assert_array_equal(f[k], cells[k])
@@ -104,7 +115,7 @@ def check(h, folder, trial=None):
                     np.stack([d[k][ix] for k in ("hybrid", "hybrid_u", "hybrid_v")], axis=-1),
                 )
                 changed = np.stack([f["trial_" + k] for k in ("speed", "u", "v")], axis=-1)
-                rows.extend(score("projected", dict(original=control, directional=changed), ix))
+                rows.extend(score("projected", dict(original=control, bounded=changed), ix))
                 print("peak, maximum residual", f["peak"].max(), f["residual"].max())
     frame = pd.DataFrame(rows)
     frame.to_csv("screen.csv", mode="x", index=False)

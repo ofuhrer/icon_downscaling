@@ -158,10 +158,12 @@ def prepare(root, date, ix, *, cells=False):
         if cells:
             save(Path(day + ".npz"), **sample)
             return
+        sample["update"] = "bounded_trial"
         save(
             Path("target.npz"),
-            conditioning="conditional_trial",
-            speed_m_s=result,
+            conditioning="bounded_trial",
+            speed_m_s=gp,
+            conditional=result,
             table_sha=TREES,
             control_sha=expected,
             **{k: old[k] for k in ("context", "domain_sha256", "support", "posterior_sha256")},
@@ -177,5 +179,10 @@ if __name__ == "__main__":
             prepare(root, datetime.fromisoformat(d), np.arange(24), cells=True)
     else:
         replay(
-            root, sys.argv[2], sys.argv[3], os.environ["COORDINATOR_COMMIT"], prepare_target=prepare
+            root,
+            sys.argv[2],
+            sys.argv[3],
+            os.environ["COORDINATOR_COMMIT"],
+            prepare_target=prepare,
+            kind="bounded_trial",
         )

@@ -160,7 +160,7 @@ def prepare(root, date, ix):
     return block, path, m, identity, sample, j, i
 
 
-def replay(root, day, mode, revision, *, prepare_target=prepare):
+def replay(root, day, mode, revision, *, prepare_target=prepare, kind="conditional_trial"):
     date = datetime.fromisoformat(day)
     ix = hours(mode)
     block, reference, m, identity, sample, j, i = prepare_target(root, date, ix)
@@ -180,7 +180,7 @@ def replay(root, day, mode, revision, *, prepare_target=prepare):
     trial, tid = inspect(result)
     if (
         tid != (revision, *identity[1:])
-        or trial["kind"] != "conditional_trial"
+        or trial["kind"] != kind
         or trial["inputs"]
         != [
             m["inputs"][0],
