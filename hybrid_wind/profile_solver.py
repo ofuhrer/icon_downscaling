@@ -32,6 +32,7 @@ def timer(func, times, name):
 def run(block, n, mode="original", order="serial", source="retained"):
     from stream_probe import configure, live_reader, overlap
 
+    device = mode == "gpu-balance"
     if source not in ("retained", "fresh") or order not in ("serial", "stream"):
         raise ValueError("unknown schedule")
     started = perf_counter()
@@ -80,7 +81,7 @@ def run(block, n, mode="original", order="serial", source="retained"):
             wrap, check = live_reader(stack, block, dates, paths, hashes, order)
         dom = DirectDomain(inputs[0])
         np.testing.assert_array_equal(dom.support.astype("f4"), support)
-        configure(stack, dom, mode)
+        configure(stack, dom, "gpu" if device else mode)
         for parent, attr in [
             (DirectDomain, "load"),
             (type(dom.op), "apply"),
@@ -92,6 +93,10 @@ def run(block, n, mode="original", order="serial", source="retained"):
             stack.enter_context(
                 patch.object(parent, attr, timer(getattr(parent, attr), times, attr))
             )
+        if device:
+            from device_balance import enable
+
+            enable(stack, dom)
         if source == "fresh":
             wrap(dom)
         if order == "stream":
@@ -124,12 +129,22 @@ def run(block, n, mode="original", order="serial", source="retained"):
         flush=True,
     )
     with nc.Dataset(original) as ref, nc.Dataset(sample) as test:
-        if set(test.variables) != set(ref.variables):
+        if len(ref.variables) != 14 or set(test.variables) != set(ref.variables):
             raise ValueError("different variables")
+        changes = {}
         for k, v in test.variables.items():
             expected = ref[k][:n] if v.dimensions[:1] == ("time",) else ref[k][:]
-            np.testing.assert_array_equal(v[:], expected)
-        print("exact variables", len(test.variables), dates[0], n)
+            if device:
+                from device_balance import compare_field
+
+                changes[k] = compare_field(k, expected, v[:])
+            else:
+                np.testing.assert_array_equal(v[:], expected)
+        if device:
+            print("changed values and max absolute differences", changes)
+            print("maximum residual", test["max_flux_error"][:].max())
+        else:
+            print("exact variables", len(test.variables), dates[0], n)
     for k, ratio, skip in [
         ("load", 1, 1),
         ("apply", 3, 3),

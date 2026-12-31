@@ -142,3 +142,22 @@ def test_blind_station_comparison(tmp_path):
     np.savez(b, **common)
     with pytest.raises(ValueError):
         same_samples(a, b)
+
+
+def test_device_wind_tolerances():
+    from hybrid_wind.device_balance import compare_field
+
+    a = np.array([1.0, 0.0], dtype="f4")
+    b = np.nextafter(a, np.float32(2.0))
+    assert compare_field("speed", a, b) == (2, float(b[0] - a[0]))
+    with pytest.raises(AssertionError):
+        compare_field("x", a, b)
+    with pytest.raises(ArithmeticError):
+        compare_field("u", a, a + 1.0e-4)
+    with pytest.raises(ValueError):
+        compare_field("v", a, a * np.nan)
+    with pytest.raises(ValueError):
+        compare_field("v", a, np.ma.array(b, mask=[True, False]))
+    with pytest.raises(ArithmeticError):
+        compare_field("max_flux_error", a, a)
+    compare_field("max_flux_error", a * 1e-14, a * 1e-13)
