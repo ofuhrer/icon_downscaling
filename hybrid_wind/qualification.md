@@ -387,6 +387,97 @@ analysis/wind2020/predict.py sparse /absolute/path/to/prod with obsweatherscale
 ec7c312, PyTorch 2.6.0 and GPyTorch 1.15.1. Run network.py SOURCE REPLAY
 and sensitivity.py SOURCE REPLAY at 60d7cdb for the tables and uncertainty.
 
+### Historical verification coverage and changes of installation
+
+At a04ade0 build a private [verification panel](README.md#dated-verification-and-input-audits)
+for the 19 SwissMetNet sites among the 48 Swiss holdouts. Check the
+83 site exclusions and conditioning IDs against all 240 calendar
+packages. The 175,320 UTC intervals from 2005 through 2024 contain
+2,724,395 corrected speeds from eligible installations, including
+10,979 reported zeros. Of these speeds, 1,692,623 come from 10 m
+masts with no recorded roof height above zero. There are 75,699
+missing readings within eligible windows and 530,986 site-hours
+outside them. No eligible finite speed was outside 0–75 m/s.
+The first 48 hours match the four opening masts. The full run
+reproduces January 2005 and 2020 from the pilot.
+
+Date installations by UTC interval end. Omit start and end dates
+because a move time is unknown. Use heights from 6 through 15 m.
+Assign years and months by interval start. Six holdout IDs have
+multiple installation records. None crosses a 250 m cell boundary,
+but COV and KLO have different recorded heights across installations.
+Only GRE meets 90% coverage every calendar month throughout. Its
+installation ID changed in December 2010 at unchanged nominal
+height. No single installation met this coverage cut for 20 years.
+The panel gives observed scalar speeds, without continuous vector
+coverage or partner sites. It does not make the weather in these
+years independent of the underlying MLWind training.
+
+Over the eligible timestamps of the earlier 2019, 2020 and 2023
+point comparisons, all 166,086, 166,077 and 165,890 shared speeds
+respectively agree exactly. The additional 332, 247 and 131 speeds
+in the corrected source were all zero. Preserve these separately.
+Including them changed directional speed MAE by less than 0.001 m/s
+in each year on the common 8,758-hour calendar.
+
+**Conditioning observations.** At e54a281 independently reconstruct
+the 121-site input series from the corrected CSV with the historical
+date, height, distance and positive-speed filters. All 16,237,849
+retained values and the missing positions agreed with the monthly
+packages. The 2005 and 2020 pilot totals reproduced. Across all
+years, 4,773,935 site-hours had no qualifying installation, 150,310
+were missing within a qualifying window and 51,626 were zero.
+
+These 121 input sites are separate from the holdouts. The 19 sites
+in the [fixed membership control](terrain_calibration.md#reporting-changes-under-different-weather)
+each have two installation IDs with retained reports. Four have
+coordinate differences of at least 10 m. BOU changed from 10 to
+10.5 m and ORO from 15 to 10 m. Fifteen of the 19 have nominal
+10 m height and no roof throughout their retained records.
+Metadata changes flag possible discontinuities. They cannot
+establish a shift in observed winds.
+
+### Separating verification coverage from input availability
+
+At faa6d83 replay the historical **verification** masks on fixed
+modern weather. For every reporting year, match UTC start month,
+day and hour after dropping leap day and the final two hours.
+Require positive readings in both calendars for at least 90% of
+the 8,758 hours at each site. Only the availability flag comes
+from the historical holdout. Use modern observations and modelled
+point winds throughout. The 2005 mask retains BRL, BUF, GRE and
+SCM. The 2024 mask retains all 19. Each site counts equally.
+
+Separately change the directional model's **conditioning** from
+the 2005 input mask to the actual weather year's network. Retain
+the same 2020 fit. The full comparison reproduced the 2019 pilot.
+Values are hourly speed MAE in m/s before gridding or projection.
+
+| Weather | Verification mask | Matched reports | 2005 input mask | Actual inputs |
+|---|---:|---:|---:|---:|
+| 2019 | 2005 | 34,217 | 0.782 | 0.748 |
+| 2019 | 2024 | 165,383 | 1.046 | 1.024 |
+| 2023 | 2005 | 34,124 | 0.815 | 0.782 |
+| 2023 | 2024 | 165,223 | 1.028 | 1.003 |
+
+Averaging changes over the two possible orders, expanding the
+verification sample contributes +0.270 and +0.217 m/s to the
+apparent change. Denser conditioning contributes −0.029 m/s in
+both years. Under 2019 weather, strong observations account for
+539 of 34,217 reports in the smaller comparison and 9,444 of
+165,383 in the larger one. The samples differ in difficulty.
+
+Even the ranking by MAE of site means changes. With actual inputs
+and 2019 weather, raw station REA-L scores 0.129 vs 0.320 m/s for
+the directional correction on the early sample. With the recent
+sample these errors are 0.576 and 0.572. For 2023 the corresponding
+pairs are 0.157 vs 0.389 and 0.615 vs 0.569. These are descriptive
+sensitivities with only four early sites. For comparisons across
+periods, report the changing sample alongside scores on common
+sites and hours. Split results by installation when assessing
+discontinuities. Neither this test nor the fixed input network
+establishes trend homogeneity.
+
 ## Processing and archive boundary
 
 Balfrin pp-short job 6033116 at 5021e40 prepared the three REA-L endpoints

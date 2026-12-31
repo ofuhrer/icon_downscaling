@@ -658,6 +658,17 @@ uncertain and strong hits fell. Keep the multiplier out of
 production. Trend use remains unqualified.
 See hybrid_wind/terrain_calibration.md.
 
+At a04ade0 the dated 19-site SwissMetNet holdout panel contains
+2,724,395 corrected speeds over 175,320 hours. Only GRE meets
+90% monthly coverage throughout and its installation changed.
+At e54a281 all 16,237,849 conditioning reports reproduced. All
+19 fixed input IDs changed installations. At faa6d83 switching
+verification from 2005 to 2024 coverage under fixed 2019 and
+2023 weather raised point MAE by 0.270 and 0.217 m/s while
+denser inputs lowered it by 0.029 in both years. Report matched
+sites and hours separately from evolving coverage. See the
+[historical audit](../hybrid_wind/qualification.md#historical-verification-coverage-and-changes-of-installation).
+
 At 3032bb7 the training-period REA-L wind scale reduced matched
 point MAE of means at 23 sites from 0.538 to 0.472 m/s in 2019
 and 0.537 to 0.479 in 2023. At 4e88457 the extra strong hits

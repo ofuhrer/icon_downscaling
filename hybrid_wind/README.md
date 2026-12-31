@@ -442,6 +442,40 @@ week.npz as the fourth argument. At 499c999 run archive_edges with the
 recovered opening, monthly opening and monthly closing cycle directories,
 the two respective calendar packages and the last block directory.
 
+### Dated verification and input audits
+
+Use coordinator e54a281 with HICAR 0294a983 and the local corrected
+SwissMetNet series. The [coverage analysis](qualification.md#historical-verification-coverage-and-changes-of-installation)
+requires the private calendar from 0494f83, network mask ba07284,
+opening measurements 9d1a037, grid 97fcc84, annual quality plans,
+8893511 point references and d958877 network predictions. Keep
+the snapshot on PYTHONPATH and H set to the absolute tmp/hybrid
+directory. Use fresh private working directories.
+
+```bash
+set -e
+umask 077
+for spec in archive_holdouts:holdout-panel-a04ade0 holdout_composition:composition-faa6d83 archive_masts:input-masts-e54a281; do
+    base="$H/${spec#*:}"
+    mkdir "$base" "$base/pilot" "$base/archive"
+    for mode in pilot archive; do
+        (cd "$base/$mode" && python3 -m "hybrid_wind.${spec%%:*}" "$H" "$mode")
+    done
+done
+```
+
+In panel.npz, episode indexes the installation arrays including
+station, e, n, row and col. Always mask negative episode values
+before indexing. Row and column refer to increasing LV95 northing
+and easting at 250 m. Quality 0 denotes a positive speed, 1 no
+qualifying installation, 2 a missing report, 3 a reported zero
+and 4 an out-of-range value. Use quality 0 to match the earlier
+verification convention. Retain 3 for the calm sensitivity check.
+Never pass these holdout speeds into the conditioning network.
+The composition experiment writes scores.csv and effects.csv.
+The separate input audit reports station changes in sites.csv
+and coverage by year in annual.csv.
+
 ### Two-day national verification
 
 Run the pp-short steps on the pushed snapshots with the matching HICAR
