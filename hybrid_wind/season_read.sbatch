@@ -27,5 +27,9 @@ printf '%s\n' "$COORDINATOR_COMMIT" "$HICAR_COMMIT" "$DRIVER_SHA" "$@" >sources
 py=$s/seasonal_8day_alpha1_sxoff_rrtmgp_v1/venv/bin/python
 "$py" -V
 p=/store_new/mch/msopr/olifu/icon_downscaling/hybrid_wind/directional_stream_v1
+export HC=/store_new/mch/msopr/olifu/icon_downscaling/swiss_200m/swiss_200m_wind_2020_monthly_v2
+export SEK_INPUT=/scratch/mch/illornsj/mlwind/2_operational_input
+export SEK_GRID=/store_new/mch/msclim/mlwind/1_deliverables/output-dataset
+export RESULTS=$work BLOSC=$s/terrain-radiation-env-v1/lib/libblosc.so
 export TREE_FILE=$s/hybrid-bf5839f/trees.npz STATIONS_SHA=${3:?} EXPECTED_COUNTS=${4:?}
 "$py" -u -m hybrid_wind.season_read "$s" "$p" "$1" "$2"
