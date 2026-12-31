@@ -1408,6 +1408,105 @@ with SEs 0.077 and 0.099. Applying the estimator to the known
 directional point series gave 0.032 m/s mean absolute sampling
 error. These are partial-period results.
 
+### Vector skill at standard masts
+
+At a0ef0d6 and 8c83215, on the [16 verified dates](#first-sixteen-verified-days),
+retain 17 non-rooftop 10 m stations for scalar speed and the
+12 with verified six-sample vectors for vector and angle errors.
+Use equal site weights. Assign the station REA-L direction to
+the directional point prediction. Grid blends take their direction
+from the parent cell. The corrected blend uses 75% directional
+cell speed and 25% REA-L speed. These statistical controls use
+the same dated reporting network as the hybrid.
+
+| Method | Speed MAE, 6,406 reports | Mean vector error, 4,603 reports | Bias of vector length |
+|---|---:|---:|---:|
+| Original gridded blend | 0.984 | 1.599 | +0.360 |
+| Corrected gridded blend | 0.821 | 1.367 | +0.031 |
+| Corrected gridded blend with cancellation | 0.821 | 1.326 | −0.055 |
+| Directional point | 0.809 | 1.357 | +0.067 |
+| Directional point with cancellation | 0.809 | 1.304 | −0.030 |
+| Projected hybrid | 0.830 | 1.329 | −0.008 |
+
+All values are m/s. Speed MAE vs point MLWind (1.042)
+improved at 15 of 17 masts. Compared to the corrected blend
+without cancellation, the hybrid gained 0.038 m/s vector error.
+Averaging the six orders of factor substitution assigns 0.008
+to speed, 0.032 to a shorter hourly vector and −0.002 to
+direction. These are diagnostic substitutions. The total
+improvement from the last projection and reconstruction alone
+was 0.014 m/s relative to its own adjusted input. Direction
+MAE above or at 1 m/s was 36.16° vs 35.83° at the point and
+36.89° for the grid blends. Neither spatial contrast resolves
+a gain over REA-L direction.
+
+**Cancellation controls.** The magnitude of a time-averaged
+wind vector can be smaller than the average scalar speed.
+Apply a multiplier only to the two statistical wind components.
+The scalar prediction and direction stay fixed. At b5a1d75,
+a linear trend between neighbouring hourly REA-L vectors
+supplied six centred subinterval estimates. With verified
+ten-minute REA-L controls on the 22 interior hours of 15 July
+2020, the mean estimated fraction was 0.989 vs 0.950 measured
+from the six REA-L samples. On 11 February it was 0.999 vs
+0.995. There were 1,056 cell-hours per day.
+
+At 51b592d estimate the ratio from 868,054 REA-L predictor
+pairs at 121 context sites in 2020. Omit February, July, the
+first week and the final two hours. No wind observations enter
+this ratio. For mean vector V and instantaneous endpoint E,
+use the pair E and 2V−E. Divide the length of V by the mean
+of their lengths. Average the fractions in 0.25 m/s bins of
+REA-L mean vector length, pooling 10 m/s and above. Interpolate
+between bin means, anchoring zero at calm. The July mean fraction
+was 0.940 and February 0.994. Absolute fraction errors (0.043
+and 0.005) were slightly larger than with the linear trend
+(0.040 and 0.004). This is a statistical estimate of cancellation.
+
+| Held-out point vectors, 12 standard sites | Reports | Vector error before → after | Vector length bias before → after |
+|---|---:|---:|---:|
+| 2019 | 104,818 | 1.559 → 1.505 | +0.020 → −0.075 |
+| 2023 available hours | 104,727 | 1.531 → 1.476 | +0.041 → −0.053 |
+
+The annual comparisons use point controls only. Against speeds
+above 8 m/s, vector error at the ten reporting standard sites
+rose from 3.817 to 3.829 in 2019 and 4.012 to 4.023 in 2023.
+The proxy reduces average vector error mainly in light winds.
+It can make a negative bias worse. Keep it as a control.
+
+**Date and site sensitivity.** On the 16 dates, projected minus
+corrected grid vector error after cancellation was +0.003 m/s
+at the 12 masts. The 95% spatial interval was [−0.011, +0.017].
+Omitting one month at a time gave −0.004 to +0.014. Across all
+19 vector stations the corresponding contrast was −0.048
+[−0.119, +0.010]. The point control with cancellation gave
+a contrast of +0.025 [−0.011, +0.064] at the 12 masts. On the
+two 2020 development days the hybrid vs HICAR vector errors
+were 2.549 vs 2.787 in February and 1.294 vs 1.231 in July
+at these masts. Both spatial intervals included zero.
+
+At 28887ad estimate the eight represented months using
+[paired monthly expansion](#two-days-per-month-in-2019) with
+the complete point vector control after cancellation. At 12
+standard masts (69,802 vector reports), estimated vector error
+was 1.511 m/s for the hybrid vs 1.509 for the corrected grid
+control with cancellation. Their paired difference had day
+sampling SE 0.008 m/s. Mean vector length bias was −0.050 vs
+−0.097 m/s. Across all 19 stations (110,551 reports), the
+estimated vector errors were 1.742 vs 1.790, paired SE 0.011.
+Day sampling errors condition on fixed sites. They exclude
+spatial uncertainty. Reconstructing the known unscaled point
+control yielded mean absolute sampling error 0.006 m/s across
+19 sites. This closely related control cannot validate the
+absolute sampling error of the hybrid.
+
+Retain the mass-consistent projection for the national 3D
+pilots. Include the corrected surface blend with cancellation
+when evaluating the extra cost of the solve. The surface
+control has no vertically resolved transport or mass constraint.
+The comparisons are retrospective. No annual projected ranking
+or production timing for the new control follows.
+
 ### Which part of the speed distribution changes the mean?
 
 At 6a1bb3c, split each hourly speed into its value capped at

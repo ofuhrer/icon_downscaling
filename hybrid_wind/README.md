@@ -2728,6 +2728,31 @@ The [estimation method](terrain_calibration.md#two-days-per-month-in-2019)
 uses the grid winds only on the sampled dates. Keep the sampled
 scores separate from the reporting-weighted estimates.
 
+### Vector controls at standard masts
+
+Use 28887ad with the [monthly sample](#monthly-verification-sample),
+the stored annual point, weather and vector archives, 2020
+annual-context, the three HICAR and transfer control dates and
+turning-6034114 and turning-6034118. Use one BLAS thread. Set
+SAMPLE to the verified sample.npz path and SAMPLE_SHA to its
+audited SHA-256. Each module writes into a separate fresh
+directory. For the 16-day sample use the [eight-month digest](terrain_calibration.md#first-sixteen-verified-days).
+All other supplied samples must cover the full 24-day design.
+
+```bash
+python3 -m hybrid_wind.monthly_vectors "$H" "$SAMPLE" "$SAMPLE_SHA"
+python3 -m hybrid_wind.monthly_turn "$H" "$SAMPLE" "$SAMPLE_SHA"
+python3 -m hybrid_wind.vector_period "$H" "$SAMPLE" "$SAMPLE_SHA"
+```
+
+Use contrasts.csv and lengths.csv from monthly_vectors for
+all sampled hours. In monthly_turn the linear trend needs
+adjacent hours, so years.csv and contrasts.csv exclude the
+endpoints. Use year_lengths.csv for all available point
+vectors. The period estimates compare represented months
+at fixed stations, with day sampling errors separate from
+the [spatial comparisons](terrain_calibration.md#vector-skill-at-standard-masts).
+
 ### Diagnosing terrain effects on station means
 
 Use the archived point predictions at 8893511, both groups

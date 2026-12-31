@@ -586,6 +586,17 @@ eight-month MAE of means at 31 sites was 0.675 m/s vs 0.675
 MLWind. Verify jobs 6036618–33 before scoring all 12 months.
 See the [sampling check](../hybrid_wind/terrain_calibration.md#two-days-per-month-in-2019).
 
+At 8c83215 a surface control derives the shorter hourly vector
+length from 2020 REA-L inputs at 121 other sites. On the 16
+verified days at 12 standard 10 m masts, mean vector error was
+1.329 m/s projected vs 1.326 for the corrected grid blend with
+this adjustment. The spatial contrast includes zero. The
+hybrid had less vector length bias (−0.008 vs −0.055). At
+28887ad the eight-month difference was +0.003 m/s with day
+sampling SE 0.008. Keep both controls. The surface shortcut
+does not supply 3D winds and slightly increases strong-wind
+point vector errors. See the [mast comparison](../hybrid_wind/terrain_calibration.md#vector-skill-at-standard-masts).
+
 At 6a1bb3c, 22/23 sites retained the same sign of directional
 point bias in 2019 and 2023 after capping both series at 8 m/s.
 At 6747b14 the directional point-to-cell speed change on eight
