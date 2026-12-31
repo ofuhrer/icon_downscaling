@@ -447,13 +447,13 @@ def test_directional_restart_rejects_old_or_partial_state(tmp_path):
         "table",
         "expanded",
     ]
-    checkpoint = identity(key, "1" * 40)
+    checkpoint = identity(key, "1" * 40, compact=False)
     payload = np.ones((5, 3, 4), dtype="f4")
     payload[2] = 0
     when = np.datetime64("2019-01-09T01", "s")
     store(tmp_path, when, checkpoint, checked_maps(payload))
     np.testing.assert_array_equal(restore(tmp_path, when, checkpoint, payload.shape), payload)
-    for wrong in (key, identity(key, "2" * 40)):
+    for wrong in (key, identity(key, "2" * 40), identity(key, "1" * 40, compact=True)):
         with pytest.raises(ValueError, match="identity"):
             restore(tmp_path, when, wrong, payload.shape)
     with pytest.raises(ValueError):
@@ -497,6 +497,34 @@ def test_parent_rim_preserves_predictor_batch_size():
     assert sizes[-1] == 128 and set(sizes[:-1]) == {4096}
     with pytest.raises(ValueError, match="incomplete"):
         rim_prediction(GP(), None, x[:-1], j[:-1], i[:-1], shape)
+
+
+def test_compact_strip_preserves_cells_and_rejects_different_roundoff():
+    from hybrid_wind.corridor_maps import rim_prediction, rim
+
+    shape = (1060, 1480)
+    j, i, _ = rim(shape)
+    x = (j * shape[1] + i).astype("f4")[:, None]
+    lengths = []
+
+    class GP:
+        def encode(self, mat):
+            return mat[:, 0], mat
+
+        def predict(self, context, mat, *, rows):
+            lengths.append(len(mat))
+            return (mat[rows, 0],)
+
+    result = rim_prediction(GP(), None, x, j, i, shape, compact=True)
+    np.testing.assert_array_equal(result, x[:, 0])
+    assert lengths.count(32 * 88) == 29 and lengths[-1] == 4 * 1480
+
+    class Drift(GP):
+        def encode(self, mat):
+            return mat[:, 0], mat + len(mat)
+
+    with pytest.raises(ValueError, match="changed the encoder"):
+        rim_prediction(Drift(), None, x, j, i, shape, compact=True)
 
 
 def test_directional_window_is_aligned_and_bounded():

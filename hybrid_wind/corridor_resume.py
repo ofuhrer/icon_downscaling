@@ -95,7 +95,9 @@ def run(root, day, *, check_serial=False):
                 raise ValueError("missing directional map")
             gp, center, lo, hi, trial = checked_maps(block)
             if check_serial:
-                original = [*key[:-1], "a265701741ec797ad615dfe8f13bce37b3fecf8f"]
+                original = identity(
+                    key[:-3], "a265701741ec797ad615dfe8f13bce37b3fecf8f", compact=False
+                )
                 baseline = restore(root / "hybrid/check-6036143/maps", when, original, block.shape)
                 if baseline is None or not np.array_equal(checked_maps(baseline), block):
                     raise ValueError(f"different serial checkpoint at {when}")
