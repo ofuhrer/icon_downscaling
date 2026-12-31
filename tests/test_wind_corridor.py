@@ -333,3 +333,29 @@ def test_compare_gp_edges_on_same_side_of_boundary():
     trial[0, 0, 2] += 1
     with pytest.raises(AssertionError):
         boundaries(trial, audit)
+
+
+def test_transfer_requires_original_gp_and_matching_hours(tmp_path):
+    from hybrid_wind.corridor_transfer_score import verify, SELECTION, MODEL, TREES, REV, VARIANTS
+
+    x = np.ones((24, 3, 2, 48))
+    ids = np.arange(48)
+    ends = np.arange(24)
+    path = tmp_path / "sample.npz"
+    np.savez(
+        path,
+        speed=x,
+        ids=ids,
+        ending_utc=ends,
+        samples=["sha"],
+        selection=SELECTION,
+        model=MODEL,
+        table=TREES,
+        revision=REV,
+        variants=VARIANTS,
+    )
+    ref = dict(gp=x[:, 0, 0], ids=ids, ending_utc=ends)
+    np.testing.assert_array_equal(verify(path, ref, ["sha"]), x)
+    for change in [dict(gp=x[:, 0, 0] + 1), dict(ending_utc=ends + 1), dict(ids=ids[::-1])]:
+        with pytest.raises(AssertionError):
+            verify(path, dict(ref, **change), ["sha"])
