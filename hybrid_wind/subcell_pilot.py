@@ -31,7 +31,11 @@ def files(root, mode):
         cases, folder = (STORM, "check-6036246") if mode == "storm" else (CASES, "check-6036027")
         jobs = {}
         for day, record in cases.items():
-            path = sealed(root / "hybrid" / folder, day)
+            directory = root / "hybrid" / folder
+            # The earlier patch run published a shared checksum table, not daily sidecars.
+            path = sealed(directory, day) if mode == "storm" else directory / (day + ".npz")
+            if not path.with_suffix(".npz.ready").is_file():
+                raise ValueError("incomplete reference targets")
             if digest(path) != (record[-1] if mode == "storm" else CHECKS[day]):
                 raise ValueError("changed reference targets")
             jobs[day] = (record[0], path)
