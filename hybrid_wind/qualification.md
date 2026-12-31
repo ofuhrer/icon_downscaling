@@ -6,8 +6,9 @@ for the inputs to 175,320 hourly analyses. The [station calendar](#historical-pi
 also passed the 20-year scheduling check. The archive still needs
 daily decoding and validation. Production remains unqualified.
 The [two-day restart](#two-day-restart-and-updated-production-estimate)
-passed. Nine shared solves and two measured finishes imply about
-20,800 shared CPU-hours, zero GPU node-hours and 3.03 TB for
+passed. [Twelve shared solves](terrain_calibration.md#updated-production-estimate)
+and two historical finishes imply about 20,400 shared CPU-hours,
+zero GPU node-hours and 3.03 TB for
 the three 10 m fields over 7,305 days.
 
 The new [conditional correction](#conditional-speed-correction)
@@ -15,19 +16,20 @@ reduced hourly and annual-mean speed error at withheld stations
 against the dated blend in 2019 and 2023. The gain persisted
 with a [10 km exclusion](#excluding-stations-within-10-km).
 On the [national trials](#conditional-national-trials), the
-correction increased storm error and false alarms. Retain the
-original solver and target for the frozen comparison. A complete
-year of projected winds is still missing.
+correction increased storm error and false alarms. A
+[bounded update](terrain_calibration.md#three-national-replays)
+reduced the additional false alarms from 28 to five and lowered
+error on the other two days. Retain the original solver and target
+for the frozen comparison. A complete year of projected winds
+is still missing.
 
-On [eight days across four quarters](#eight-days-across-four-quarters)
-of 2019, the hybrid reduced speed MAE from 1.391 to 1.342 m/s
-and mean vector error from 2.135 to 1.964 m/s against the
-gridded blend. Point MLWind scored 1.323 m/s on speed.
-Direction MAE changed little. Only 1 of 78 strong valley winds
-was detected. The [statistical correction](#where-strong-valley-winds-are-lost)
-lost 49 valley hits while removing 76 false alarms. The
-[local adjustment](#local-station-support-on-the-development-days)
-on the development days increased storm false alarms.
+On the [first three days of each 2019 quarter](terrain_calibration.md#twelve-days-across-four-quarters)
+the hybrid reduced speed MAE from 1.409 to 1.349 m/s and mean
+vector error from 2.181 to 2.005 m/s against the matched gridded
+blend. Point MLWind scored 1.323 m/s on speed. Only 5 of 118
+strong valley winds were detected. Readback verified 19 distinct
+days including these 12. The [experimental interval](terrain_calibration.md#can-the-extra-observations-help-quantify-uncertainty)
+covered 90.5% overall and 84.3% at high sites on the 19 days.
 
 The [2023 national day](#independent-national-day-in-2023)
 also showed lower speed and vector error than the gridded blend.
@@ -37,11 +39,11 @@ the hybrid beat HICAR on speed MAE, while HICAR led on vector error.
 For [1–7 January](#seven-consecutive-days-in-january) the hybrid
 scored 1.597 m/s for speed against 1.618 for the gridded blend
 and 1.541 for point MLWind. Nominal 90% coverage fell to 53.5%
-at high sites. The week shares two days with the eight-day sample.
+at high sites. The week shares three days with the 12-day sample.
 The [annual station controls](#independent-2019-point-benchmarks) show that short samples
 can reverse the ranking of site means. Complete the full 2019
 comparison before interpreting annual skill. The [resource
-estimates](#shared-cpu-planning-sample) use CPU allocations only.
+estimates](terrain_calibration.md#updated-production-estimate) use CPU allocations only.
 
 The [2023 annual controls](#independent-replication-in-2023)
 show persistent bias in annual means across the two reserved
@@ -3618,7 +3620,7 @@ Speeds are in m/s. On the storm day, the fraction of interior
 cell-hours above 8 m/s rose from 17.28% to 19.98%. The observed
 false alarms and limited empirical support on high terrain argue
 against adopting the table unchanged. Keep the original projected
-model as the comparison standard. Test an adjustment to the
-**increment relative to the terrain background** on development
-storms before revisiting the held-out comparisons. The 349 missing
-national days in the original 2019 evaluation remain outstanding.
+model as the comparison standard. The [follow-up
+experiment](terrain_calibration.md) bounds the increment
+relative to the diagnostic background and evaluates a larger
+calibration sample at the original withheld sites.

@@ -67,10 +67,10 @@ day. Exclude verification, uncertainty, setup and exceptional retries.
 At e3dfd87, shared 3 January 2019 replay 6034223 matched all 14
 variables and the file digest of exclusive run 6034086. Comparison
 6034298 verified a drop from 63.15 to 2.65 allocated CPU-hours.
-Nine shared solves ranged from 871 to 1,259 s on eight CPUs.
+Twelve shared solves averaged 1,017 s on eight CPUs (871–1,259).
 Across those days weather and GP averaged 431 s on four CPUs.
 The historical finish including retry averaged 53.5 s on four
-CPUs over 1–2 January 2005. These rates imply about 20,800
+CPUs over 1–2 January 2005. These rates imply about 20,400
 allocated shared CPU-hours, zero GPU or exclusive node time.
 Budget 3.03 TB for the three fields and 16 GB scratch per active
 day. Test sustained throughput before a production decision.
@@ -309,7 +309,16 @@ pairs at 48 sites. MAE was 1.342 m/s hybrid, 1.391 gridded
 blend and 1.323 MLWind. The hybrid improved on the blend in
 each 48-hour window. Mean vector error fell from 2.135 to
 1.964 m/s but direction MAE was 40.79° vs 40.67°. High-site
-90% coverage was 64.2%. The annual check needs 349 more days.
+90% coverage was 64.2%.
+
+At 5c4cefb jobs 6034893–6034901 added 3 April, July and October.
+Readback 6034987 verified 65,664 grid values and 14 joins over
+19 days in 2019. At f6a1824 all 28 earlier fields matched. The
+first three days of each quarter yielded 13,117 speed pairs.
+MAE was 1.349 m/s hybrid, 1.409 gridded blend and 1.323 point
+MLWind. Hybrid vector error was 2.005 vs 2.181 m/s blend. The
+hybrid detected 5/118 strong valley winds. The annual comparison
+requires another 346 days.
 
 At 4801bff trace 6034742 showed valley hits falling from 51/78
 to 2/78 after the station adjustment, then 1/78 after projection.
@@ -334,10 +343,24 @@ reduced vector error against its own cheap blend on all three
 days. Against the frozen hybrid, February storm speed MAE rose
 2.527 to 2.672 m/s with 28 extra false alarms. July and January
 speed and vector errors fell. At b017d96 the storm mean rose
-0.419 m/s over high terrain. Retain 27e992e for verification.
-Test whether changing the increment relative to the diagnostic
-background can preserve annual gains without the storm bias.
-See hybrid_wind/qualification.md under Conditional national trials.
+0.419 m/s over high terrain.
+
+At bc4a77f, bounding the calibrated target against the remapped
+background in 6034888–6034890 reduced the additional storm MAE
+from +0.145 to +0.015 m/s and the extra false alarms from 28 to
+five. July and January MAE improved by 0.031 and 0.057 m/s over
+the frozen projection. Retain 27e992e as the verification model.
+
+At 0714140 two Alpine sites accounted for 77–89% of the strong
+negative-TPI winds in 2019, 2020 and 2023. At 93be8a6 the expanded
+calibration lowered point speed MAE by 0.047 m/s in both transfer
+years but missed over 1,400 more strong winds each year. Keep
+the additional sites out of the central estimate. At ed05abe
+the envelope of expanded statistical and translated intervals
+covered 91.6% on three added days and 90.5% on all 19 days.
+High-site coverage was 84.3% overall. Evaluate high terrain,
+storm reliability and interval storage before release.
+See hybrid_wind/terrain_calibration.md for the comparisons.
 
 At 336a3db HICAR reads 6034534 and 6034535 verified both spin-up
 days, skipping the masked cold start. At cd2d15c jobs 6034538–

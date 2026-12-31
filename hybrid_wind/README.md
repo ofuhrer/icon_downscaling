@@ -13,14 +13,15 @@ The national pilot runs on shared CPUs. The tested archive unit
 is a complete UTC day. Two consecutive opening days passed
 publication, repeat publication, restart and comparison with
 the earlier national runs. See the [resource estimate](qualification.md#shared-cpu-planning-sample)
-and [independent comparison](qualification.md#eight-days-across-four-quarters).
+and [independent comparison](terrain_calibration.md#twelve-days-across-four-quarters).
 Keep the analysis experimental. Strong valley winds, high-site
 uncertainty and full-year performance remain unresolved.
 
 The [conditional speed correction](#conditional-speed-correction)
 improved the two annual point comparisons against the dated
-blend. The projected storm trial increased error. Keep the
-trial out of the original production and verification archives.
+blend. The [bounded correction](terrain_calibration.md) reduced
+the projected storm penalty. Keep all research variants out
+of the original production and verification archives.
 
 Use the [calendar pilot procedure](#consecutive-verification-pilots)
 for historical windows. The older single-hour and research cases
@@ -987,6 +988,18 @@ python3 -m hybrid_wind.year_samples quarter ROOT selection.json SAMPLES second
 python3 -m hybrid_wind.year_samples quarter ROOT selection.json SAMPLES both
 ```
 
+At f6a1824 or later the following commands also work. For three,
+retain the verified eight-day paired.npz under ROOT/hybrid in
+quarter-6034739-both-be98844. It checks every overlapping field
+before scoring. The available command includes every verified
+day once. Keep its descriptive scores separate from annual results.
+
+```sh
+python3 -m hybrid_wind.year_samples quarter ROOT selection.json SAMPLES third
+python3 -m hybrid_wind.year_samples quarter ROOT selection.json SAMPLES three
+python3 -m hybrid_wind.year_samples available ROOT selection.json SAMPLES
+```
+
 ### Ten-minute turning control on development days
 
 At a3380bc use the retained 2020 cycles and daily extracts on
@@ -1288,3 +1301,58 @@ The sample stores sums by hour over cells with station_support
 equal to one. Divide the column sums by the total number of
 cell-hours for each group. Verify the second February hour
 against the pilot before interpreting the field comparison.
+
+### Bounded corrections and uncertainty
+
+Use H for the absolute ROOT/hybrid path from the previous procedures,
+a separate private output directory for each group and the pinned
+sources in [the experiment report](terrain_calibration.md).
+Run the 2020 screen with 46df983 and both commands in one folder.
+For the 2019 pre-projection comparison use 5c4cefb and a second folder.
+
+```sh
+python3 -m hybrid_wind.increment_screen "$H" pilot
+python3 -m hybrid_wind.increment_screen "$H" days
+
+python3 -m hybrid_wind.increment_transfer "$H" january
+python3 -m hybrid_wind.increment_transfer "$H" quarters
+```
+
+Use bounded_replay.sbatch at bc4a77f with HICAR 0294a983 on
+live-checked pp-short. Set REPO_ROOT to the snapshot and supply full
+COORDINATOR_COMMIT and HICAR_COMMIT. The inputs are the original
+blocks and conditional trial folders listed in conditional_grid.CASES
+and bounded_replay.REFERENCE. Start with DAY=2020-02-11 and
+SAMPLE_MODE=pilot. After checking this hour use SAMPLE_MODE=day for
+the three dates in REFERENCE. Copy the sealed samples with sources
+and SHA-256 receipts. In a fresh local folder per job run
+`python3 -m hybrid_wind.bounded_score "$H" SAMPLE_FOLDER [PILOT_FOLDER]`.
+Supply the last argument only on the full storm day.
+
+For the exposure analysis run strong_ranking at dbaf275 and
+valley_exposure at 0714140, each as a module with arguments
+`"$H" YEAR` for 2020, 2019 and 2023. For calibration use the
+existing quarterly score and transfer outputs. Run these commands
+in the indicated private folders with the snapshot on PYTHONPATH.
+
+```sh
+# 689e7db in $H/extra-689e7db
+python3 -m hybrid_wind.additional_reports "$H" pilot
+python3 -m hybrid_wind.additional_reports "$H" year
+# 958211d in $H/extra-check-958211d
+python3 -m hybrid_wind.additional_score "$H"
+# 9dd1e2a in a new folder
+python3 -m hybrid_wind.additional_score "$H" standard
+# 93be8a6 in $H/mast-transfer-93be8a6
+python3 -m hybrid_wind.mast_transfer "$H"
+# ed05abe in separate new folders, checking the daily pilots first
+python3 -m hybrid_wind.projected_intervals "$H"
+python3 -m hybrid_wind.projected_intervals "$H" SAMPLES [EARLIER_SAMPLES]
+```
+
+The last command verifies a partial 2019 inventory, reassembles
+the original scores and writes bands.csv. When given the earlier
+folder, it checks strict containment of the old selection with
+identical hashes and scores the extra days separately. It reads
+the three retained daily controls for every run. Interval
+diagnostics do not alter the archived 10 m fields.
