@@ -591,6 +591,16 @@ was 0.682 vs 0.674. At 4700267 the hourly gain held across all
 Keep full-year point scores distinct from projected estimates.
 See the [24-day results](../hybrid_wind/terrain_calibration.md#verified-24-day-sample-and-2019-estimates).
 
+At d0f5e33 the directional point model gave the smallest hourly
+and station-mean errors on 199,838 paired 2019 and 2023 hours
+at 23 sites. For the change in annual means, MAE was 0.107 m/s
+vs 0.109 MLWind, 0.096 for 75% MLWind plus 25% REA-L and 0.082
+for REA-L. With 24 days per year and the dated blend as control,
+only 36.7% of 5,000 simulated samples recovered the small advantage
+over MLWind. Keep the projected trial focused on hourly and terrain
+diagnostics. Avoid close rankings of estimated interannual changes.
+See [the matched comparison](../hybrid_wind/terrain_calibration.md#matched-annual-changes-in-2019-and-2023).
+
 At 401498b estimated annual vector error at 12 standard masts
 was 1.527 vs 1.529 m/s for the corrected surface blend with
 cancellation, paired difference −0.002 ± 0.006 m/s from day

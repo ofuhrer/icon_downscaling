@@ -2830,6 +2830,36 @@ The [estimation method](terrain_calibration.md#two-days-per-month-in-2019)
 uses the grid winds only on the sampled dates. Keep the sampled
 scores separate from the reporting-weighted estimates.
 
+### Matched 2023 replication
+
+Run `python3 -m hybrid_wind.matched_changes "$H"` from d0f5e33 in
+an empty directory with the source on PYTHONPATH and single-threaded
+BLAS. The file `annual.csv` gives matched point scores,
+`changes.csv` and `site_changes.csv` give errors in 2023 minus
+2019 means, and `sampling.csv` checks how often the sampled target
+beats each complete benchmark. See [the paired analysis](terrain_calibration.md#matched-annual-changes-in-2019-and-2023).
+
+Use the 2019 CPU protocol with producer 1bbd54a, reader 89f8d61
+and HICAR 0294a983. Restrict `direction-pilot` to the 2023 dates
+in `season_sample.REPLICATION`, with counts and station hashes from
+`window_plan.request(H, start, 1, replication=True)`. Keep all
+fit, projection and uncertainty parameters fixed. Check 4 January
+before submitting further dates. Read the two sealed station extracts
+per day into a separate folder with a trace subdirectory. With 0694cd5
+or later run the score below, using `replica` only after verification
+of all 24 dates.
+
+```bash
+python3 -m hybrid_wind.season_score "$H" "$H/replica-results" replica_pilot
+```
+
+The scorer reproduced all five monthly 2019 CSVs and the original
+sample digest exactly. With both samples independently checked,
+pass the 2019 sample, 2023 sample and verified 2023 SHA-256 as three
+additional arguments to `matched_changes` for estimates of the change
+in projected and gridded blend means. The common coverage restriction
+and calendar draw apply to both years.
+
 ### Vector controls at standard masts
 
 Use 28887ad with the [monthly sample](#monthly-verification-sample),

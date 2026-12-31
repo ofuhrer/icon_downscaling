@@ -1508,6 +1508,58 @@ strong valley winds. Keep the mast reading diagnostic. The
 national field is unchanged, and a full 2019 projected series
 remains unverified.
 
+#### Matched annual changes in 2019 and 2023
+
+At d0f5e33 compare identical UTC month, day and hour at each held-out
+station. Exclude the last two hours in both years for the 2023 training
+margin. Of 376,654 paired reports at 48 stations, 199,838 remain at
+23 sites with at least 90% paired coverage in every month. Give each
+site equal weight. This is a retrospective check of **point predictions**
+on all eligible hours. No national projection enters these scores.
+
+| Point method | Hourly MAE 2019 / 2023 | MAE of station means 2019 / 2023 | MAE of change |
+|---|---:|---:|---:|
+| REA-L | 1.348 / 1.315 | 0.637 / 0.661 | 0.082 |
+| MLWind | 1.207 / 1.176 | 0.691 / 0.708 | 0.109 |
+| 75% MLWind + 25% REA-L | 1.133 / 1.112 | 0.658 / 0.676 | 0.096 |
+| 75% dated GP + 25% REA-L | 1.170 / 1.141 | 0.671 / 0.681 | 0.095 |
+| Directional point | 1.063 / 1.023 | 0.538 / 0.537 | 0.107 |
+
+All columns are in m/s. The last measures absolute error in each
+station's 2023 minus 2019 mean, averaged across stations. Assuming
+zero change gives 0.165 m/s. Site biases can cancel across years.
+The directional model has the smallest errors in the two individual
+means but underestimates speed by 0.278 and 0.232 m/s on average.
+REA-L has larger errors in the means and the smallest error in their
+change. Two years cannot establish long-term trend skill.
+
+**Can two days per month resolve that ranking?** Treat the directional
+point series as a target with known full-year scores. Estimate signed
+mean errors by expanding its daily differences from a complete reference
+within each month. Use each station's exact matched-hour count. Difference
+the estimates across years before taking absolute values. The selected
+dates give 0.103 m/s using the dated blend and 0.139 using MLWind.
+The corresponding mean absolute errors in reconstructing station changes
+are 0.033 and 0.086 m/s.
+
+For each sample size draw 5,000 sets without replacement within months
+(seed 2023), sharing dates across years and sites. Use the dated blend
+as reference. Compare sampled directional scores to complete controls.
+
+| Days per year | Central 95% of sampled MAE (m/s) | Lower MAE than MLWind | Lower MAE than 75% MLWind + 25% REA-L |
+|---:|---:|---:|---:|
+| 24 | 0.093–0.138 | 36.7% | 4.9% |
+| 48 | 0.096–0.125 | 46.0% | 3.0% |
+| 96 | 0.098–0.118 | 58.1% | 0.7% |
+| 192 | 0.102–0.113 | 74.8% | 0% |
+
+The known advantage over MLWind is only 0.0021 m/s. Even the largest
+sample often reverses it. Sampling noise also inflates the average
+absolute error to 0.1134 at 24 days. These frequencies describe
+calendar sampling in this point experiment. Use the matched national
+sample for hourly and terrain diagnostics. Reserve close rankings of
+annual changes for substantially more complete projected records.
+
 ### Vector skill at standard masts
 
 At a0ef0d6 and 8c83215, on the [16 verified dates](#first-sixteen-verified-days),
