@@ -2482,3 +2482,49 @@ See the [stage comparisons](terrain_calibration.md#where-the-strong-winds-were-l
 and [annual probability results](terrain_calibration.md#estimating-strong-wind-probability-directly).
 The classifier estimates event probabilities at points. No
 production model or forecast limits change.
+
+### Exposure and reporting sensitivity
+
+Run locally using the [point setup](#flow-relative-to-the-terrain)
+and the original and buffered [event controls](#strong-wind-diagnostics-for-the-directional-pilot).
+Use scikit-learn 1.9.0 with single-thread numerical libraries,
+the same 2020 calibration and the original 48 test sites.
+Keep the event directories under H as event-development-c31ebb2,
+event-transfer-c31ebb2 and event-buffer-af5528f. Use an empty
+private directory for each mode of the first command. At a623b4f
+run pilot, development, transfer and buffer in that order,
+saving each directory as mast-MODE-a623b4f under H. The first
+quarter must reproduce the reference speed and probability.
+
+```bash
+python3 -m hybrid_wind.corridor_exposure "$H" "$MODE"
+# f27be6d, separate working directories
+python3 -m hybrid_wind.corridor_exposure_score "$H"
+python3 -m hybrid_wind.corridor_exposure_sparse "$H"
+# bd72c6c, restricted verification subsets
+python3 -m hybrid_wind.corridor_mast_score "$H"
+```
+
+The scorer checks the quarterly pilot against the annual file.
+The sparse experiment checks every dense prediction before
+changing the GP network. Retain early.npz and its ready marker
+under mast-sparse-f27be6d. With the same frozen 2020 weather,
+network20-ba07284, network-width-1fbb78a, corridor-trees-304f6f7
+and the calendar-0494f83 monthly packages, run the following.
+Keep both station tests at 3346016 together. The year checks
+the first 24 hours against the pilot.
+
+```bash
+python3 -m hybrid_wind.corridor_station_effect "$H" pilot
+python3 -m hybrid_wind.corridor_station_effect "$H" year
+# 66493c0, fresh directory
+python3 -m hybrid_wind.corridor_history_effect "$H"
+```
+
+The final command checks the complete reporting calendar and
+replays the 2005 and 2020 controls before the other masks.
+history.npz stores annual means by reporting year, method
+(GP, dated blend, directional target) and site. The weather
+year stays fixed. Use sites.csv for changes and years.csv for
+matched report counts. See [exposure](terrain_calibration.md#exposure-network-composition-and-sensor-height)
+and [reporting changes](terrain_calibration.md#twenty-reporting-networks-under-fixed-weather).

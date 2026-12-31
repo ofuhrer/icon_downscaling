@@ -127,6 +127,15 @@ remained about one third below observed counts at high sites.
 The model has yet to demonstrate calibrated probabilities or
 an improvement over the earlier conditional distribution.
 
+[Sensor height and exposure tests](terrain_calibration.md#exposure-network-composition-and-sensor-height)
+gave no robust reason to change the directional fit at the 17
+non-rooftop 10 m masts. Only one was a high-TPI site. With
+[2020 weather and 20 reporting patterns](terrain_calibration.md#twenty-reporting-networks-under-fixed-weather),
+the median range of annual point estimates at 48 sites was
+0.017 m/s. Ricken had a range of 0.280 m/s, largely due to
+Ebnat-Kappel. Check network stability in projected fields
+before interpreting historical trends.
+
 The earlier [conditional correction](#conditional-speed-correction)
 reduced hourly and annual-mean speed error at withheld stations
 against the dated blend in 2019 and 2023. The gain persisted

@@ -535,8 +535,15 @@ A separate direct point classifier reduced annual station
 frequency MAE by 1.22 and 1.32 percentage points versus the
 shifted GP blend in 2019 and 2023. The gain persisted with a
 10 km exclusion at af5528f. High-site counts remained about a
-third too low. Test exposure and network calibration before
-considering a gridded event probability.
+third too low. Chasseral and Corvatsch accounted for 69%
+and 67% of the net high-site shortfall. At bd72c6c height
+features gave no robust improvement at 17 standard masts.
+Keep the directional fit. At 66493c0 applying 20 reporting
+patterns to fixed 2020 weather gave a median annual speed
+range of 0.017 m/s at 48 sites before projection. Ricken's
+range was 0.280 m/s. Removing Ebnat-Kappel alone raised its
+mean by 0.269 m/s at 3346016. Check network shifts in projected
+fields under multiple weather years before trend analysis.
 See hybrid_wind/terrain_calibration.md.
 
 At 0714140 two Alpine sites accounted for 77–89% of the strong

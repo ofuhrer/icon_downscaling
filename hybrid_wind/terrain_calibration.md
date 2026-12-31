@@ -1019,6 +1019,156 @@ exposed-site frequency. Keep it experimental. Test calibration
 across exposure groups and network densities before considering
 any gridded probability product or changes to the mean wind.
 
+### Exposure, network composition and sensor height
+
+Chasseral (CHA) and Piz Corvatsch (COV) account for **69% and
+67%** of the net shortfall in strong-wind counts at 12 high-TPI
+sites in 2019 and 2023. This uses observed counts minus summed
+probabilities from the direct classifier above. These two sites
+were identified after examining the errors. At COV the expected
+count was 213 against 1,930 observed in 2019. The recorded mast
+and roof heights there are 6.5 and 18.17 m. Chasseral is the
+only high site in the 17-site non-rooftop 10 m subset.
+
+At a623b4f the 2020 transfer training draw contained 26,551
+reports from 24 high SwissMetNet sites and 97,416 from 94
+high partner sites. Speeds above 8 m/s occurred in 12.5% and
+4.6% respectively. The three high SwissMetNet evaluation sites
+had a 29.0% rate in 2019 and 30.4% in 2023. Stations in each
+network differ in terrain and instrumentation. These rates do
+not establish a network effect.
+
+[Repeat both the regression and the classifier](README.md#exposure-and-reporting-sensitivity)
+on the same 400,000 draws per fit. Retain the calendar and site
+exclusions. Each alternative changes one aspect of the original
+fit. Give each sampled station equal total weight, or give the two
+networks equal weight within each of the three TPI classes while
+preserving class totals. Alternatively add the minimum, maximum
+and mean of the 32 horizon angles and the fraction below horizontal,
+or add the recorded mast and roof heights. Evaluate the height fit
+twice, once with recorded metadata and once with a 10 m non-rooftop
+setting everywhere. The former is a station diagnostic only.
+
+At f27be6d, both original predictions matched exactly across all
+years and exclusion tests. Each cell below gives equal-site speed
+MAE / MAE of station means in m/s across 48 held-out sites on
+matched reports. These are point estimates before projection.
+
+| Change | 2020 blocked | 2019 transfer | 2023 transfer |
+|---|---:|---:|---:|
+| Original directional fit | 1.054 / 0.552 | 1.124 / 0.569 | 1.086 / 0.570 |
+| Equal station weights | 1.051 / 0.552 | 1.122 / 0.570 | 1.086 / 0.575 |
+| Equal network weights within class | 1.050 / 0.539 | 1.135 / 0.577 | 1.091 / 0.561 |
+| Absolute horizon features | 1.048 / 0.557 | 1.121 / 0.563 | 1.085 / 0.574 |
+| Observed installation | 1.038 / 0.521 | 1.114 / 0.539 | 1.079 / 0.547 |
+| Fixed 10 m | 1.080 / 0.567 | 1.158 / 0.587 | 1.119 / 0.574 |
+
+Balancing the networks raised high-site expected counts from
+9,943 to 10,908 and 9,426 to 10,311 against 14,752 and 14,143
+observed. Across all stations the Brier score rose from 0.03011
+to 0.03058 and 0.02685 to 0.02711. Thresholding the corresponding
+speed predictions added 251 and 156 hits but 1,013 and 606 false
+alarms. None of the alternatives improved both Brier score and
+station frequency MAE decisively against the original across
+the two years.
+
+**Standard 10 m masts.** At bd72c6c score only the 17 non-rooftop
+10 m sites, with 144,577 and 146,034 transfer reports. The two
+height predictions coincide here. The same metrics apply.
+
+| Prediction | 2020 blocked | 2019 transfer | 2023 transfer |
+|---|---:|---:|---:|
+| Point REA-L | 1.086 / 0.591 | 1.134 / 0.561 | 1.126 / 0.569 |
+| Point MLWind | 1.133 / 0.755 | 1.183 / 0.796 | 1.159 / 0.781 |
+| Dated blend | 1.057 / 0.680 | 1.126 / 0.746 | 1.099 / 0.715 |
+| HICAR 200 m | 1.111 / 0.890 | — | — |
+| Original directional fit | 0.898 / 0.515 | 0.946 / 0.556 | 0.917 / 0.503 |
+| Height fit at 10 m | 0.892 / 0.484 | 0.943 / 0.526 | 0.917 / 0.480 |
+
+For the height fit the reduction in hourly MAE against the
+dated blend was 0.182 m/s in each transfer year. Against
+MLWind it was 0.240 and 0.242 m/s. Paired 95% intervals exclude
+zero for these four comparisons. Changes in station mean MAE
+against the original directional fit were −0.030 [−0.077, +0.025]
+and −0.023 [−0.071, +0.037] m/s. Use the same 5,000 draws of
+50 km tiles and circular seven-day blocks. Excluding Chasseral
+reversed the small hourly advantage to losses of 0.009 and
+0.012 m/s. With the 10 km training and conditioning exclusion,
+hourly MAE at the 17 masts increased by 0.010 and 0.012 m/s.
+At the ten high sites other than CHA and COV the fixed setting
+also increased hourly error, by 0.062 and 0.027 m/s with the
+standard network. Keep the existing directional fit. The single
+high standard mast cannot validate a general height adjustment.
+
+
+### Twenty reporting networks under fixed weather
+
+At f27be6d, apply the 2005 reporting mask to 2020 inputs and
+repeat the four held-out quarters. Only the GP conditioning
+changes. The original directional fit reproduces the dense
+reference. Hourly MAE across 402,681 matched reports rises
+from 1.054 to 1.074 m/s with the early mask. Site mean MAE
+rises from 0.552 to 0.565 m/s. The high-site expected count
+falls from 7,783 to 7,746 for 12,023 observed strong winds.
+Network density alone explains little of this shortfall.
+
+Use all 8,758 modelled hours per site for the following
+comparisons, regardless of target reporting. The mean absolute
+change in annual speed at 48 sites is 0.0245 m/s. Ricken
+(MMRIC) is the only site above 0.1 m/s in absolute value.
+Its metadata record a 2 m mast and 13 m roof height.
+
+At 3346016, toggle Ebnat-Kappel (EBK), the nearest conditioning
+station at 4.73 km. Its first available archive interval ends
+at 00 UTC on 2 July 2010. Use its 8,729 available reports in
+the fixed weather year. Verify both reference predictions
+exactly, then compare with and without EBK. On the 29 hours
+without a report, each pair remains identical. Means cover
+all eligible hours. MAE uses Ricken's reporting hours only.
+
+| Conditioning | Ricken mean (m/s) | Hourly MAE (m/s) |
+|---|---:|---:|
+| 2020 | 1.9892 | 1.218 |
+| 2020 without EBK | 2.2585 | 1.434 |
+| 2005 mask | 2.2651 | 1.439 |
+| 2005 mask plus EBK | 1.9894 | 1.222 |
+
+At 66493c0 verify every hourly presence flag against the 240
+monthly station packages over 175,320 intervals. Repeat the
+experiment with each year's actual presence flags intersected
+with reporting stations in 2020. Match by UTC interval start,
+omitting 29 February and the last two hours in every year.
+No observations from another year enter the 2020 calculation.
+Use the same 2020 quarter fits throughout. The 2005 mask uses
+17–33 simultaneous reports against 109–120 in 2020.
+
+
+For each site, measure the range across the 20 annual means
+and the largest absolute change between adjacent masks. Fit a
+linear slope against reporting year, scaled to ten years. Columns
+are in m/s except the slope in m/s per decade. The first column
+averages the absolute difference between each site's last and
+first five-mask averages.
+
+| Target | Mean absolute difference | Median range | Maximum range | Maximum step | Median absolute slope | Maximum absolute slope |
+|---|---:|---:|---:|---:|---:|---:|
+| GP | 0.0137 | 0.0125 | 0.2032 | 0.1180 | 0.0031 | 0.1193 |
+| Dated blend | 0.0103 | 0.0094 | 0.1524 | 0.0885 | 0.0023 | 0.0895 |
+| Directional | 0.0195 | 0.0167 | 0.2803 | 0.1503 | 0.0053 | 0.1645 |
+
+Ricken has all three maxima for each method. Its directional
+mean falls from 2.267 to 1.994 m/s between the first and last
+five masks. EBK contributes in 4,178 hours in the 2010 replay
+and 8,566 in 2011. The Ricken mean drops by 0.150 m/s between
+those masks. Its fitted slope of −0.165 m/s per decade is the
+only one above 0.05 in absolute value for this target. GRVIT
+is the only other site with a range above 0.1 m/s (0.101).
+These estimates measure sensitivity to changing station availability
+under one year's weather. They cannot establish a historical wind
+trend. Before using the series for trends, compare a fixed network
+with the evolving network under multiple years of actual weather
+and test whether the shifts persist in projected national fields.
+
 ## Which stations account for the strong winds?
 
 At 0714140 the 13 valley sites split into five at station elevation
