@@ -7,7 +7,11 @@ import numpy as np
 import pandas as pd
 
 from .annual import paired_changes
-from .conditional import HOUR, blocks
+from .conditional import HOUR, blocks, correct
+from .conditional_buffer import read as buffer_sample
+from .corridor_buffer import BUFFER, PRIOR, buffered
+from .point_year import PLANS
+from .reference_scores import checked
 from .corridor import predictors
 from .corridor_score import CASES, setup, transfer
 from .daily import sealed
@@ -156,6 +160,10 @@ def score(h, gp, year, ids, when, z, probs):
                 if not np.isfinite(a[k][np.isfinite(obs)]).all():
                     raise ValueError("missing deterministic estimate")
                 probs["binary_" + k] = (a[k] > 8).astype(float)
+    summarize(year, ids, when, obs, tpi, e, n, probs)
+
+
+def summarize(year, ids, when, obs, tpi, e, n, probs):
     save(Path(f"events-{year}.npz"), ids=ids, ending=when, obs=obs, tpi=tpi, **probs)
     groups = dict(all=np.ones(len(ids), bool), high=tpi > 50, valley=tpi < -50)
     groups.update({name: ids == name for name in ids})
@@ -165,12 +173,67 @@ def score(h, gp, year, ids, when, z, probs):
             stats.append(dict(group=label, method=k, **metrics(obs[:, mask], p[:, mask])))
     pd.DataFrame(stats).to_csv(f"scores-{year}.csv", mode="x", index=False)
     pairs = []
-    for k in ("conditional", "scalar", "shift_blend", "shift_directional"):
+    controls = ["conditional", "scalar", "shift_blend", "shift_directional"]
+    if "standard" in probs:
+        controls.append("standard")
+    for k in controls:
         pairs.append(
             compare(obs, probs["directional"], probs[k], e, n, year, when).assign(control=k)
         )
     pd.concat(pairs).to_csv(f"paired-{year}.csv", mode="x", index=False)
     print(year, "evaluated", np.isfinite(obs).sum(), flush=True)
+
+
+def buffer_score(h, gp, year, ids, when, z, models, keep):
+    job, ref_sha, standard_sha = {
+        2019: (
+            6034856,
+            "7b6d801b109431ed7c75ee61dcd7460f67656f6c76e28efb968e10033c910338",
+            "5a808577fd49abbf1480c3d22d491e27fa648681bfda8918969f833602eb4f76",
+        ),
+        2023: (
+            6034857,
+            "56d8d55d997b564fa5a7eb3df49aadfc3f2f77b701bb86c895d80d6e2e230084",
+            "17586116a664f63e0dc99c0fe6fc23a8ab3aca6c3d345f449849fe1c527188c1",
+        ),
+    }[year]
+    inputs, source, sha, *_ = CASES[year]
+    d, plan, good = checked(h.parent, h / inputs / "inputs.npz", h / source, "year", year)
+    ref = h / f"corridor-buffer-ef42fb5/buffer-{year}.npz"
+    standard = h / f"event-transfer-c31ebb2/events-{year}.npz"
+    control = h / f"conditional-buffer-8230286/{year}/prediction.npz"
+    if (
+        digest(sealed(h / source, "sample")),
+        digest(plan),
+        digest(ref),
+        digest(standard),
+        digest(control),
+    ) != (sha, PLANS[year], ref_sha, standard_sha, PRIOR[year]):
+        raise ValueError("changed buffer controls")
+    folder = h / f"point_year-{job}"
+    full, _ = buffer_sample(folder, "year", year, d, gp)
+    obs = np.where(good, d["obs"], np.nan)
+    with np.load(plan) as p, np.load(ref) as a, np.load(control) as c, np.load(standard) as b:
+        np.testing.assert_array_equal(p["buffered"], keep)
+        for k in [full, a, c, b]:
+            np.testing.assert_array_equal(k["ids"], ids)
+            np.testing.assert_array_equal(k["ending"] if "ending" in k else k["ending_utc"], when)
+        for k in [a, b]:
+            np.testing.assert_array_equal(k["obs"], obs)
+        if c["training_sha"] != BUFFER or c["sample_sha"] != digest(sealed(folder, "sample")):
+            raise ValueError("different calibration")
+        mean, raw, tpi, mu, sd = [full[k] for k in ("buffered", "station_rea", "tpi", "mu", "sd")]
+        np.testing.assert_array_equal(a["gp"], mean)
+        np.testing.assert_array_equal(a["blend"], 0.75 * mean + 0.25 * raw)
+        z[..., 0] = mean
+        probs = predict(models, z)
+        probs["standard"] = b["directional"]
+        cm, cs = correct(c["table"], mean, raw, tpi, mu, sd)
+        np.testing.assert_array_equal(gp.moments(cm, cs)[0], c["speed"])
+        probs["conditional"] = probability(gp, cm, cs, 8.0)
+        for name in ("directional", "blend"):
+            probs["shift_" + name] = probability(gp, mu, sd, 8.0 + mean - a[name])
+    summarize(year, ids, when, obs, tpi, d["e"], d["n"], probs)
 
 
 def run(h, mode):
@@ -188,17 +251,22 @@ def run(h, mode):
         if not (covered == 1).all():
             raise ValueError("missing or repeated quarter")
         score(h, gp, 2020, ids, when, test, output)
-    elif mode == "transfer":
+    elif mode in ("transfer", "buffer"):
         start = when - HOUR
         train = (start >= np.datetime64("2020-01-08")) & (start < np.datetime64("2020-12-31T22"))
         if train.sum() != 8590:
             raise ValueError("wrong training dates")
+        if mode == "buffer":
+            keep = buffered(h, gp, ids, when, x, y, train)
         models = fit(x, y, train)
         for year in (2019, 2023):
             times, z, _ = transfer(h, year, ids, geo, gp)
-            score(h, gp, year, ids, times, z, predict(models, z))
+            if mode == "buffer":
+                buffer_score(h, gp, year, ids, times, z, models, keep)
+            else:
+                score(h, gp, year, ids, times, z, predict(models, z))
     else:
-        raise ValueError("expected development or transfer")
+        raise ValueError("expected development, transfer or buffer")
 
 
 if __name__ == "__main__":
