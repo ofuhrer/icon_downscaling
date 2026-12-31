@@ -378,3 +378,25 @@ def test_stream_scores_keep_missing_and_upper_misses_separate():
     s["limits"][1, 0, 0] = 4
     with pytest.raises(ValueError, match="interval"):
         scores(d, s, "synthetic")
+
+
+def test_trace_bounded_update_uses_endpoint_speeds():
+    from hybrid_wind.corridor_stages import trace
+    from hybrid_wind.stages import average
+
+    pair = np.array([[[3.0, 0.0], [4.0, 0.0]], [[-6.0, 0.0], [-8.0, 0.0]]])
+    targets = np.array([[1.0, 4.0], [3.0, 6.0]])
+    initial, target, updated = trace(
+        pair,
+        targets,
+        np.zeros(2),
+        np.array([[10.0, 10.0], [25.0, 25.0]]),
+        lambda uv: average(uv, np.zeros(2), np.ones(2)),
+    )
+    np.testing.assert_allclose(initial[:, 0], [7.5, 0])
+    np.testing.assert_allclose(target, [1.5, 6.0])
+    np.testing.assert_allclose(updated[1], 0)
+    s = np.array([5.0, 10.0])
+    expected = s * (1 - 0.75 * 0.8 * s / np.hypot(s, 0.5))
+    assert updated[0, 0] == pytest.approx(expected.mean())
+    assert np.hypot(*updated[0, 1:]) == pytest.approx(np.diff(expected)[0] / 2)
