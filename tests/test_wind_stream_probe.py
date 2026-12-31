@@ -166,3 +166,57 @@ def test_device_wind_tolerances():
     with pytest.raises(ArithmeticError):
         compare_field("max_flux_error", a, a)
     compare_field("max_flux_error", a * 1e-14, a * 1e-13)
+
+
+def test_directional_pair_stream_and_reconciliation(tmp_path):
+    from hybrid_wind.corridor_stream import MapPair
+    from hybrid_wind.checkpoint import store
+    from hybrid_wind.produce import calculate
+    from types import SimpleNamespace
+
+    shape = (2, 3)
+    times = np.arange("2019-01-08T00", "2019-01-08T03", dtype="datetime64[h]")
+    key = ["weather", "revision"]
+    reader = MapPair(tmp_path, times, None, shape, key)
+    grid = np.ones(shape, dtype="f4")
+    data = np.array([2 * grid, 3 * grid, grid, 4 * grid, 5 * grid])
+    for when in reader.ends:
+        store(tmp_path, when, key, data)
+    with pytest.raises(ValueError, match="order"):
+        reader[1]
+    dom = SimpleNamespace(
+        load=lambda i, t: SimpleNamespace(u=i, v=0),
+        mesh=SimpleNamespace(at10=lambda state: (grid, 0 * grid)),
+        hour=lambda left, right, v, w, increments: dict(speed=v, max_flux_error=0),
+    )
+    rows = list(
+        calculate(
+            dom, range(3), times.astype("datetime64[s]").tolist(), (reader, reader.centers), grid
+        )
+    )
+    for _, out in rows:
+        np.testing.assert_array_equal(out["speed"], 5 * grid)
+    path = tmp_path / "target.npz"
+
+    def bind(idx):
+        np.savez(
+            path,
+            ending_utc=reader.ends,
+            recipe=key,
+            speed_m_s=np.stack([data[0]] * 2),
+            conditional=np.stack([data[idx]] * 2),
+        )
+
+    bind(4)
+    reader.verify(path)
+    bind(1)
+    with pytest.raises(AssertionError):
+        reader.verify(path)
+    bind(4)
+    reader.folder = tmp_path / "changed"
+    data[3] += 1
+    store(reader.folder, reader.ends[0], key, data)
+    with pytest.raises(ValueError, match="changed"):
+        reader.verify(path)
+    with pytest.raises(ValueError, match="identity"):
+        MapPair(reader.folder, times, None, shape, ["wrong"])[0]

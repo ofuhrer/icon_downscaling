@@ -16,7 +16,7 @@ bash "${REPO_ROOT:?}/scripts/check_slurm_partition.sh" "${SLURM_JOB_PARTITION:?}
 gp_threads=$SLURM_CPUS_PER_TASK
 if [[ ${1:-} == --pipeline ]]; then
     shift
-    [[ $1 == --joint ]]
+    [[ $1 == --joint || $1 == --directional ]]
     case "$SLURM_JOB_PARTITION/$SLURM_CPUS_PER_TASK" in
         pp-long/6|pp-long/8|normal-shared/8) ;;
         *) exit 2 ;;
@@ -84,7 +84,19 @@ if [[ -n ${STATIONS_SHA:-} ]]; then
     test -f "$g.ready"
     echo "97ba3b2e9cb22a2cf6b2e18f4c00dd5ae34c312686adfe4cbb01d8102d137f07  $g" | sha256sum -c -
     inputs=("$REPO_ROOT/$STATIONS_SHA.npz" "$REPO_ROOT/$FROZEN_SHA.npz" "$g")
-    if [[ ${1:-} == --joint ]]; then
+    if [[ ${1:-} == --directional ]]; then
+        [[ $gp_threads == 4 && $INTERVALS == 24 && $SLURM_JOB_PARTITION == pp-long ]]
+        PYTHONPATH=${2:?} COORDINATOR_COMMIT=${STREAM_REV:?} "$py" -u -m hybrid_wind.corridor_stream predict
+        test ! -e posterior.npz
+        if [[ ${STOP_AFTER_GP:-0} == 0 ]]; then
+            test -f candidate.npz.ready
+            sha256sum candidate.npz > candidate.partial.sha256
+            mv candidate.partial.sha256 candidate.sha256
+        else
+            test ! -e candidate.npz
+        fi
+        exit 0
+    elif [[ ${1:-} == --joint ]]; then
         # Keep the weather/model sources pinned. Record the inference driver separately.
         PYTHONPATH=${2:?} "$py" -u -m hybrid_wind.joint_cycle predict "$work" "$BEGIN" "$2" \
             "${WINDOW_REV:?}" "${WINDOW_SHA:?}" "${inputs[@]}"

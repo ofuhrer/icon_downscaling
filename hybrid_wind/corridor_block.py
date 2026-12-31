@@ -46,11 +46,11 @@ CASES = {
 EXPOSURE = "b0fb733cfe3bbfe78f3c439aad187fc4b80e5875f92f32aab8511a0972ac20f9"
 
 
-def targets(inputs, table, block, date, ix, rev):
+def targets(inputs, table, block, date, ix, rev, *, folder=Path(".")):
     cycle = inputs[0].parent
     domain = block / "domain.nc"
     with (
-        np.load("candidate.npz") as p,
+        np.load(folder / "candidate.npz") as p,
         np.load(inputs[0]) as a,
         np.load(inputs[1]) as c,
         np.load(inputs[3]) as g,
@@ -77,7 +77,7 @@ def targets(inputs, table, block, date, ix, rev):
         support = field(f["support"]).astype("f4")
         result = {k: np.empty((len(ix), *support.shape), dtype="f4") for k in NAMES}
         for i, when in enumerate(p["ending_utc"]):
-            payload = restore(Path("maps"), when, key, (len(NAMES), *support.shape))
+            payload = restore(folder / "maps", when, key, (len(NAMES), *support.shape))
             if payload is None:
                 raise ValueError("missing candidate maps")
             for name, data in zip(NAMES, checked_maps(payload), strict=True):

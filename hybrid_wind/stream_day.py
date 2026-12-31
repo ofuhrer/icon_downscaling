@@ -126,8 +126,11 @@ def pilot_layout(original, mode, schedule, n):
         raise ValueError("serial control is for new days only")
 
 
-def replay(cycle, original, driver, inference, mode, schedule):
-    from stream_probe import configure, overlap
+def replay(cycle, original, driver, inference, mode, schedule, *, directional=None):
+    if __package__:
+        from .stream_probe import configure, overlap
+    else:
+        from stream_probe import configure, overlap
 
     start = datetime.fromisoformat(os.environ["BEGIN"])
     n = int(os.environ.get("STOP_AFTER_GP", 0)) or 24
@@ -146,7 +149,8 @@ def replay(cycle, original, driver, inference, mode, schedule):
     if len(counts) != 24 or not 1 <= min(counts) <= max(counts) <= 121:
         raise ValueError("invalid station calendar")
     flags = dict(context_count=counts[:n], lag_fill=(hours == 1).astype(int).tolist())
-    kind = "historical_mlwind"
+    kind = "bounded_trial" if directional is not None else "historical_mlwind"
+    operation = "--directional" if directional is not None else "--joint"
     folder = Path("result")
     folder.mkdir()
     final = folder / start.strftime(f"%Y%m%dT00-{n:02d}h.nc")
@@ -156,7 +160,7 @@ def replay(cycle, original, driver, inference, mode, schedule):
         weather = launch(
             stack,
             "weather.log",
-            ["bash", driver / "hybrid_wind/cycle.sbatch", "--pipeline", "--joint", inference],
+            ["bash", driver / "hybrid_wind/cycle.sbatch", "--pipeline", operation, inference],
         )
         if schedule == "serial":
             weather_success = weather.wait() == 0
@@ -167,6 +171,11 @@ def replay(cycle, original, driver, inference, mode, schedule):
             stack,
             "wind.log",
             [
+                *(
+                    ["env", "PYTHONPATH=" + os.environ["REPO_ROOT"]]
+                    if directional is not None
+                    else []
+                ),
                 "uenv",
                 "run",
                 "--view=rea-l-ch1",
@@ -195,7 +204,10 @@ def replay(cycle, original, driver, inference, mode, schedule):
 
             enable(stack, dom)
         support = dom.support.astype("f4")
-        targets = HourlyTargets(cycle, dates, weather, support.shape)
+        if directional is None:
+            targets = HourlyTargets(cycle, dates, weather, support.shape)
+        else:
+            targets = directional.pair(dates, weather, support.shape)
         hashes = []
         load = dom.load
 
@@ -218,13 +230,18 @@ def replay(cycle, original, driver, inference, mode, schedule):
             raise ValueError("unexpected partial publication")
         ref = compare(staging, original, n)
         check_prefix(ref, hashes, n)
+        if directional is not None:
+            directional.interrupted(staging)
         print("deliberate interruption after two hours, all 14 variables exact")
         return
     # Bind and reconcile before the first ready marker. The daily reader checks
     # the full GP identity and every interval map again before private publication.
-    bind(cycle / "posterior.npz", start, n)
     target = Path("target.npz")
-    targets.verify(target)
+    if directional is None:
+        bind(cycle / "posterior.npz", start, n)
+        targets.verify(target)
+    else:
+        directional.reconcile(target)
     with np.load(target) as t:
         np.testing.assert_array_equal(t["support"], support)
         if t["domain_sha256"] != dom.digest:
@@ -240,6 +257,8 @@ def replay(cycle, original, driver, inference, mode, schedule):
         Path("HHL.npy"),
     ]
     commit, hicar = os.environ["COORDINATOR_COMMIT"], os.environ["HICAR_COMMIT"]
+    if directional is not None:
+        commit = os.environ["STREAM_REV"]
     meta = dict(
         forcing="direct",
         coordinator=commit,
@@ -263,8 +282,12 @@ def replay(cycle, original, driver, inference, mode, schedule):
         f.stream_manifest = os.environ["STREAM_SHA"]
         f.stream_library = digest(Path("remap.so"))
     produce.validate(staging, signature, dom, hours, kind)
-    if original is not None and compare(staging, original, n, device=device) != meta:
-        raise ValueError("different archived inputs or metadata")
+    if original is not None:
+        reference = compare(staging, original, n, device=device)
+        if directional is not None:
+            directional.verify_reference(reference, meta)
+        elif reference != meta:
+            raise ValueError("different archived inputs or metadata")
     os.replace(staging, final)
     tmp = final.with_suffix(".pending")
     tmp.write_text(digest(final) + "\n")

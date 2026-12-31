@@ -28,7 +28,19 @@ sha256sum --quiet -c "$driver/window.sha256" "$inference/window.sha256"
 bash "$driver/scripts/check_slurm_partition.sh" "$SLURM_JOB_PARTITION" >/dev/null
 unset STOP_AFTER_GP RESTART_JOB PREPARATION_COMMIT CYCLE_RESTART_DIR
 schedule=pipeline
+directional=0
 case ${7:?} in
+    direction-*)
+        [[ $SLURM_JOB_PARTITION == pp-long && $SLURM_CPUS_PER_TASK == 8 ]]
+        [[ $BEGIN == 2019-01-08T00 || $BEGIN == 2019-01-09T00 ]]
+        directional=1
+        export DIRECTIONAL_WORKERS=4 DIRECTIONAL_COMPACT_RIM=1 TREE_FILE="$s/hybrid-bf5839f/trees.npz"
+        case "$7" in
+            direction-stop) export STOP_AFTER_GP=2 ;;
+            direction-resume) [[ ${8:?} =~ ^[0-9]+$ ]]; export RESTART_JOB=$8 ;;
+            direction-fresh) ;;
+            *) exit 2 ;;
+        esac ;;
     interrupt) export STOP_AFTER_GP=2 ;;
     fresh|pilot) ;;
     balance) [[ $SLURM_JOB_PARTITION == normal-shared ]] ;;
@@ -47,7 +59,9 @@ archive=/store_new/mch/msopr/olifu/icon_downscaling/hybrid_wind
 reference=$archive/pilot_27e992e
 stamp=$(date -u -d "$BEGIN:00Z" +%Y/%m/%Y%m%dT00)
 original=$reference/$stamp-24h.nc
-if [[ $7 == pilot || $7 == serial ]]; then
+if ((directional)); then
+    dest=$archive/directional_stream_v1/job-$id
+elif [[ $7 == pilot || $7 == serial ]]; then
     [[ $BEGIN == 2019-01-09T00 && ! -e $original && ! -e $original.ready ]]
     original=-
     dest=$archive/stream_pilot_v1/job-$id
@@ -94,6 +108,12 @@ case "$SLURM_JOB_PARTITION" in
     *) exit 2 ;;
 esac
 date -u
+if ((directional)); then
+    export NUMBA_NUM_THREADS=2
+    PYTHONPATH="$driver" "$py" -u -m hybrid_wind.corridor_stream run "$dest"
+    date -u
+    exit 0
+fi
 "$py" -u "$driver/hybrid_wind/stream_day.py" "$cycle" "$original" "$driver" "$inference" "$mode" "$schedule"
 date -u
 if [[ $7 == interrupt ]]; then
