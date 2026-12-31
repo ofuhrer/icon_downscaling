@@ -9,7 +9,6 @@ import pandas as pd
 
 from .corridor_events import PREDICTIONS
 from .corridor_stream_score import observations
-from .corridor_stages import CASES
 from .daily import sealed
 from .dense_score import speed_metrics
 from .interval_transfer import evaluate
@@ -17,7 +16,7 @@ from .produce import bounded_target, digest
 from .replay import save
 from .score_directions import angle_error
 from .score_pair import spatial_difference
-from .season_read import CONTROL, producer
+from .season_read import CONTROL, source, ARCHIVED
 from .season_sample import (
     CONTINUOUS,
     OPENING,
@@ -56,7 +55,7 @@ def reference(h, day, point):
 
 
 def read(h, folder, day, point):
-    pin = CASES[day][1] if day == CONTROL else producer(day)
+    pin = source(day)
     d, sha, ix = reference(h, day, point)
     src = sealed(folder, day)
     with np.load(src) as f, np.load(sealed(folder / "trace", day)) as t:
@@ -194,6 +193,7 @@ def point_series(h, year):
 def run(h, folder, mode):
     days = {
         **CONTINUOUS,
+        "ten": CONTINUOUS["week"] + tuple(sorted(ARCHIVED)),
         "pilot": (CONTROL,),
         "first": WAVES[0],
         "second": WAVES[1],
@@ -207,7 +207,7 @@ def run(h, folder, mode):
         "replica_sixteen": REPLICA_INTERIM,
         "replica": REPLICATION,
     }[mode]
-    if mode in CONTINUOUS:
+    if mode in CONTINUOUS or mode == "ten":
         from .season_chain import verify
 
         verify(folder, days)

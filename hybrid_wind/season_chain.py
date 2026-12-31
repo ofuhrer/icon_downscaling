@@ -10,11 +10,11 @@ from .corridor_stream_sites import join
 from .daily import sealed
 from .produce import digest, HOUR, START
 from .retain_holdout import HICAR
-from .season_read import producer
+from .season_read import source
 
 
 def validate(day, record, forecast, trace):
-    revision, manifest = producer(day)
+    revision, manifest = source(day, record["job"])
     (meta, ident), edges = record["checked"]
     start = datetime.fromisoformat(day)
     if (

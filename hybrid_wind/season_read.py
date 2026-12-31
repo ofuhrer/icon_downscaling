@@ -10,7 +10,7 @@ import numpy as np
 from .audit import inspect
 from .corridor_stages import CASES, reconstruct
 from .corridor_stream_audit import receipt
-from .corridor_stream_sites import extract
+from .corridor_stream_sites import extract, PAIR
 from .daily import sealed
 from .produce import digest
 from .publish import write_text
@@ -56,6 +56,21 @@ def producer(day):
 
 
 CONTROL = "2019-01-10"
+# Prior producer paths, including the interrupted and resumed 8 January.
+ARCHIVED = {"2019-01-08": (6036229, PAIR, None), **CASES}
+PRIOR_TRACES = {
+    "2019-01-09": "413fdd527904a9dd267fd2b9eb8af83eafff8b93ffaae9c8e435c7debb7fbced",
+    CONTROL: "85aa1b86349d529c088d5c262776c36e8f0555941f843abcd3db4bfaa09d191b",
+}
+
+
+def source(day, job=None):
+    if day in ARCHIVED:
+        prior, pin, _ = ARCHIVED[day]
+        if job is not None and job != prior:
+            raise ValueError("wrong January pilot")
+        return pin
+    return producer(day)
 
 
 def publish_extract(folder, day):
@@ -67,7 +82,7 @@ def publish_extract(folder, day):
 
 def boundary(archive, day, job, checked=None):
     """Bind midnight evidence to the wind and limits used for station validation."""
-    record, wind, limits = receipt(archive / f"job-{job}", day, *producer(day))
+    record, wind, limits = receipt(archive / f"job-{job}", day, *source(day, job))
     if checked is None:
         # A previously audited draw. Recheck both publications before reusing it.
         if digest(limits) != record["limits"]:
@@ -82,18 +97,13 @@ def boundary(archive, day, job, checked=None):
 
 
 def read(root, archive, day, job):
-    if day == CONTROL:
-        prior, pin, expected = CASES[day]
-        if prior != job:
-            raise ValueError("wrong January pilot")
-    elif job > 0:
-        pin = producer(day)
-    else:
+    if job <= 0:
         raise ValueError("unplanned seasonal case")
+    pin = source(day, job)
     work = Path.cwd()
     checked = extract(root, archive, job, day, pin=pin)
     src, sha = publish_extract(work, day)
-    if day == CONTROL and sha != expected:
+    if day in CASES and sha != CASES[day][2]:
         raise ValueError("January pilot differs from previous extract")
     with np.load(src) as f:
         if f["recipe"][-1] != pin[0] or f["recipe"][1] != os.environ["STATIONS_SHA"]:
@@ -109,12 +119,9 @@ def read(root, archive, day, job):
         _, trace = publish_extract(folder, day)
     finally:
         os.chdir(work)
-    if (
-        day == CONTROL
-        and trace != "85aa1b86349d529c088d5c262776c36e8f0555941f843abcd3db4bfaa09d191b"
-    ):
+    if day in PRIOR_TRACES and trace != PRIOR_TRACES[day]:
         raise ValueError("January trace changed")
-    if day in OPENING:
+    if day in OPENING or day in ARCHIVED:
         boundary(archive, day, job, checked)
         if day == "2019-01-03":
             boundary(archive, "2019-01-04", 6036602)

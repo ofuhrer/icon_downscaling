@@ -495,6 +495,21 @@ def test_continuous_draw_requires_every_day_of_the_interval():
             match(ends, days[::-1], continuous=True)
 
 
+def test_archived_streams_use_only_the_verified_producers():
+    from hybrid_wind.season_read import ARCHIVED, source
+    from hybrid_wind.season_sample import CONTINUOUS
+    from hybrid_wind.corridor_stream_sites import PAIR, NEW
+
+    assert CONTINUOUS["week"] + tuple(sorted(ARCHIVED)) == tuple(
+        f"2019-01-{i:02}" for i in range(1, 11)
+    )
+    for day, job, pin in [(8, 6036229, PAIR), (9, 6036230, PAIR), (10, 6036239, NEW)]:
+        name = f"2019-01-{day:02}"
+        assert source(name, job) == source(name) == pin
+        with pytest.raises(ValueError):
+            source(name, job + 1)
+
+
 def test_midnight_checks_both_shifted_fields_and_remapped_vectors():
     import numpy as np
     from copy import deepcopy
