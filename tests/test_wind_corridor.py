@@ -464,12 +464,25 @@ def test_parent_rim_preserves_predictor_batch_size():
     sizes = []
 
     class GP:
-        def predict(self, context, x):
+        def predict(self, context, x, *, rows):
             sizes.append(len(x))
-            return (x[:, 0],)
+            np.testing.assert_array_equal(x[rows, 0] % 4096, rows)
+            return (x[rows, 0],)
 
     x = (j * shape[1] + i)[:, None]
-    np.testing.assert_array_equal(rim_prediction(GP(), None, x, j, shape), x[:, 0])
+    np.testing.assert_array_equal(rim_prediction(GP(), None, x, j, i, shape), x[:, 0])
     assert sizes[-1] == 128 and set(sizes[:-1]) == {4096}
     with pytest.raises(ValueError, match="incomplete"):
-        rim_prediction(GP(), None, x[:-1], j[:-1], shape)
+        rim_prediction(GP(), None, x[:-1], j[:-1], i[:-1], shape)
+
+
+def test_directional_window_is_aligned_and_bounded():
+    from hybrid_wind.history import directional_hours, predict
+
+    assert list(directional_hours((23, 1), 24)) == [23]
+    assert list(directional_hours(None, 24)) == list(range(24))
+    for window in [(24, 1), (-1, 1), (23, 2), (1, 0)]:
+        with pytest.raises(ValueError):
+            directional_hours(window, 24)
+    with pytest.raises(ValueError, match="matching predictors"):
+        predict(None, None, None, None, directional_window=(0, 1))

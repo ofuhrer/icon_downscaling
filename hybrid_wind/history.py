@@ -100,6 +100,15 @@ def sample(cycle):
         )
 
 
+def directional_hours(window, n):
+    if window is None:
+        return range(n)
+    start, count = window
+    if not 0 <= start < start + count <= n:
+        raise ValueError("directional hours outside the weather cycle")
+    return range(start, start + count)
+
+
 def predict(
     file,
     stations,
@@ -111,6 +120,7 @@ def predict(
     joint_table=None,
     weather_grid=None,
     directional_trees=None,
+    directional_window=None,
 ):
     """Optionally replay selected hours with GP uncertainty and no changes to the cycle."""
     if weather_grid is not None and width_hours is None:
@@ -119,6 +129,8 @@ def predict(
         raise ValueError("joint inference is separate from interval replays")
     if correction is not None and width_hours is None:
         raise ValueError("a trial correction requires isolated replay hours")
+    if directional_window is not None and directional_trees is None:
+        raise ValueError("a directional window requires the matching predictors")
     if directional_trees is not None:
         if joint_table is None or weather_grid is not None:
             raise ValueError("directional checkpoints require joint inference")
@@ -180,7 +192,9 @@ def predict(
         out = np.empty((len(t), len(y), len(x)), dtype="f4")
         if not 0 <= stop_after < len(t):
             raise ValueError("invalid checkpoint test limit")
-        hours = range(len(t))
+        hours = directional_hours(directional_window, len(t))
+        if directional_window is not None and stop_after:
+            raise ValueError("use a full day for checkpoint interruption tests")
         save_key = identity
         map_shape = out.shape[1:]
         correction_time = 0.0
@@ -305,10 +319,10 @@ def predict(
         if directional_trees is not None:
             save(
                 Path("candidate.npz"),
-                ending_utc=t,
+                ending_utc=t[hours],
                 context=c["ids"],
-                context_count=np.isfinite(obs).sum(1),
-                lag_fill=a["lag_fill"],
+                context_count=np.isfinite(obs[hours]).sum(1),
+                lag_fill=a["lag_fill"][hours],
                 identity=save_key,
             )
             return

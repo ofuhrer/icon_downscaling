@@ -160,9 +160,13 @@ class Frozen:
             raise ValueError("negative LOO variance")
         return self.moments(mu, np.sqrt(np.maximum(0, latent) + self.noise(mu)))
 
-    def predict(self, context, features):
+    def predict(self, context, features, *, rows=None):
         z, lmat, alpha = context
         m, x = self.encode(features)
+        if rows is not None:
+            # Preserve the single-precision encoder layout, then restrict the
+            # double-precision covariance solve to the requested cells.
+            m, x = m[rows], x[rows]
         cross = self.covariance(z, x)
         mu = m + alpha @ cross
         v = solve_triangular(lmat, cross, lower=True, check_finite=False)
