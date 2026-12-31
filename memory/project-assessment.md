@@ -358,8 +358,19 @@ years but missed over 1,400 more strong winds each year. Keep
 the additional sites out of the central estimate. At ed05abe
 the envelope of expanded statistical and translated intervals
 covered 91.6% on three added days and 90.5% on all 19 days.
-High-site coverage was 84.3% overall. Evaluate high terrain,
-storm reliability and interval storage before release.
+High-site coverage was 84.3% overall. Only 24 of 58 observed
+speeds above 8 m/s on 1 January 2019 were in the packed bounds.
+
+The ce20bb2 replay and 8979f58 shared inference gave identical
+packed speed limits for 1 January 2005, 1 January 2019 and
+11 February 2020. On each day the shared pass recovered 23
+checkpoints and recomputed hour 24. It reproduced the original
+GP file byte for byte.
+At 86e0fe4 job 6035015 verified all three retained days without
+scratch inputs. Separate inference adds about 2,619 shared
+CPU-hours and 565 GB over 20 years, based on just three days.
+Measure fresh shared inference in the driver and check high
+terrain and strong winds before release.
 See hybrid_wind/terrain_calibration.md for the comparisons.
 
 At 336a3db HICAR reads 6034534 and 6034535 verified both spin-up

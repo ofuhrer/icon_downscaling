@@ -1356,3 +1356,66 @@ folder, it checks strict containment of the old selection with
 identical hashes and scores the extra days separately. It reads
 the three retained daily controls for every run. Interval
 diagnostics do not alter the archived 10 m fields.
+
+### National uncertainty files
+
+Use [the national tests](terrain_calibration.md#national-uncertainty-files)
+to distinguish a separate replay from a shared GP pass. Use
+ce20bb2 for the replay and 8979f58 for the shared pass. Both use
+HICAR pin 0294a983 and a separate private job directory. Neither
+overwrites wind fields or changes the verification stream.
+
+1. Prepare the two expanded calibration files from the procedure
+   above. Stage extra-check-958211d/tables.npz and
+   mast-transfer-93be8a6/tables.npz in the snapshot as SHA256.npz.
+   Check their digests against EXPANDED and ANNUAL in envelope.py,
+   install by atomic rename, then create the .npz.ready markers.
+   The first file supplies the held-out 2020 quarters. The second
+   supplies the transfer fit for all other years.
+2. For envelope.sbatch set REPO_ROOT and the two full commit IDs
+   as for the earlier national trials. Export TEST_SITES in the
+   original 48-site plan order. Set DAY to the UTC interval start
+   date as YYYY-MM-DD. Use ARCHIVE=calendar_pilot_27e992e for
+   the opening 2005 day and ARCHIVE=pilot_27e992e for 1 January
+   2019 and 11 February 2020. These jobs require the closed daily
+   product, receipt, original sealed cycle, GP inputs and posterior.
+3. Live-check pp-short before **each** submission. For separate
+   inference use COUNT=1 and FIRST=1 for the storm or FIRST=0
+   for the two January cases. After the one-hour checks use
+   FIRST=0 COUNT=24. For INFERENCE_MODE=joint use FIRST=0 and
+   COUNT=2 on the storm day to exercise a forced stop after two
+   complete checkpoints. For the 24-hour restart pass MAP_JOB
+   equal to the two-hour job ID. Omit MAP_JOB on fresh days.
+   A shared pass writes four maps per checkpoint and leaves the
+   speed-only posterior format unchanged. For the three original
+   f58bd66 attempts, RECOVER_MAP_JOB instead of MAP_JOB allows
+   recovery of hours 1–23 and fresh inference of hour 24. This
+   migration checks the original run ID, source pins, day, archive,
+   checkpoint hashes, input identity and calibration. This engineering test
+   starts from archived predictors and compares with archived
+   winds. The original window driver still uses the frozen GP.
+4. After successful Slurm completion copy sources, sample.npz,
+   sample.npz.ready and sample.sha256 from hybrid/envelope-JOB.
+   In a fresh local directory at 86e0fe4 run
+   `python3 -m hybrid_wind.envelope_score "$H" JOB_FOLDER [CONTROL_FOLDER]`.
+   Omit the control for single hours. Supply the one-hour folder
+   for the separate day and the two-hour interruption. Supply the
+   separately replayed full day for each joint full day.
+5. For a verified joint day use the solver environment on a
+   live-checked pp-short CPU allocation at 86e0fe4. ROOT below
+   means the private durable hybrid_wind directory. JOINT and
+   SEPARATE denote the two complete scratch output folders.
+   The second command requires only the retained archive.
+
+```sh
+python -m hybrid_wind.envelope_archive ROOT ARCHIVE YYYY-MM-DD --retain JOINT SEPARATE
+python -m hybrid_wind.envelope_archive ROOT ARCHIVE YYYY-MM-DD
+```
+
+Use the ready-marked envelope.nc under
+`ROOT/envelope_8979f58/ARCHIVE/YYYY/MM/YYYYMMDDT00/` with the
+corresponding product under `ROOT/ARCHIVE/YYYY/MM/`. Read
+speed_lower and speed_upper with NetCDF masking and scaling
+enabled. Values are absolute limits in m/s. The time coordinate
+marks the end of each hourly interval. The masked rim has no
+station interval. The limits concern station wind speed only.

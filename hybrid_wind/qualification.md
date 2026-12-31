@@ -8,8 +8,9 @@ daily decoding and validation. Production remains unqualified.
 The [two-day restart](#two-day-restart-and-updated-production-estimate)
 passed. [Twelve shared solves](terrain_calibration.md#updated-production-estimate)
 and two historical finishes imply about 20,400 shared CPU-hours,
-zero GPU node-hours and 3.03 TB for
-the three 10 m fields over 7,305 days.
+zero GPU node-hours and 3.03 TB for the three 10 m fields
+over 7,305 days. The [separate interval replay](terrain_calibration.md#national-uncertainty-files)
+adds an estimated 565 GB and 2,619 shared CPU-hours.
 
 The new [conditional correction](#conditional-speed-correction)
 reduced hourly and annual-mean speed error at withheld stations

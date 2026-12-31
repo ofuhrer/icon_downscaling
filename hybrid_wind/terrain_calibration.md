@@ -204,8 +204,8 @@ covered 84.3% at high sites and 92.7% in valleys. Of 1,079 observed
 strong winds, 397 exceeded its upper bound. This last subset conditions
 on the observed outcome, so its 63.2% inclusion is a tail diagnostic.
 The improvement in aggregate score warrants testing the envelope on
-more weather regimes. No national uncertainty fields have been added
-to the product. This comparison concerns speed only.
+more weather regimes. The [national replay](#national-uncertainty-files)
+stores these limits separately. This comparison concerns speed only.
 
 ## Twelve days across four quarters
 
@@ -279,3 +279,91 @@ input recovery and sustained I/O. The 346 outstanding 2019 days alone
 would need about 968 CPU-hours at the historical rate plus validation
 and about 144 GB of NetCDF. These figures describe the frozen model.
 Neither the remaining year nor full production has been submitted.
+
+## National uncertainty files
+
+The [reproduction procedure](README.md#national-uncertainty-files)
+keeps the original speed and components fixed. At ce20bb2, replay
+the original GP on the resolved predictor grid and apply the expanded
+table. For 2020 exclude the evaluation quarter with its time margin.
+Use the fixed transfer table otherwise. At each of 1,372,000 cells
+with full station support, take the envelope of statistical and
+translated bounds as above. The support mask describes the taper
+at the domain boundary. It conveys no guarantee of nearby instruments.
+
+Pack the lower bound down and the upper bound up to 0.005 m/s steps
+using two unsigned 16-bit variables. Mask the rim with code 65535.
+Each stored bound moves outward by at most one step relative to the
+grid calculation. Independent site calculations use higher precision,
+with a 0.00004 m/s allowance in the endpoint comparison. Restart
+checks compare decoded values, axes, lag flags, station counts,
+source identity, mask and digest. Test a renamed file with the ready
+marker missing, mismatched inputs and corrupt markers locally.
+
+| Day | One-hour job | Separate day job | Elapsed s, 4 CPUs | Eligible reports per hour | Paired observations | Coverage before → after packing | Packed mean width, m/s |
+|---|---|---|---:|---|---:|---|---:|
+| 2005-01-01 | 6034992 | 6034995 | 246 | 20–21 | 96 | 87.50 → 87.50% | 3.795 |
+| 2019-01-01 | 6034993 | 6034996 | 374 | 117–119 | 1,046 | 91.01 → 91.11% | 5.194 |
+| 2020-02-11 | 6034991 | 6034994 | 348 | 118–119 | 1,145 | 86.11 → 86.20% | 9.177 |
+
+The full days reproduced all 37,651,200 original GP speeds each and
+the packed pilot hour exactly, including the mask. Site reconstructions
+at 2e33851 through 86e0fe4 use the earlier independent GP samples, with
+four early masts and 48 later candidates. The first interval in 2005
+had the expected replacement lag. That day tests operation under
+sparse reporting. Its four sites give little evidence about the rest
+of Switzerland. On 1 January 2019, 34 of 58 observed winds above 8 m/s
+exceeded the upper bound even after packing. On 11 February 2020 the
+corresponding count was 55 of 286. Interpret aggregate coverage
+alongside the reliability limitations above.
+
+The separate replays produced 72.87, 72.64 and 86.73 MB. Their
+mean multiplied by 7,305 gives 565 GB for both limits or about
+**3.60 TB** with the three 10 m wind variables. A separate pass
+at the measured rate would add about 2,619 shared CPU-hours to
+20,443 for the winds, approximately **23,100 shared CPU-hours,
+zero GPU node-hours**. This includes rechecking input identities
+and repeat publication to scratch. Archive readback, validation,
+exceptional retries and long-run contention remain separate.
+The estimate rests on three dates, including two January days.
+
+### Sharing inference and recovering checkpoints
+
+At f58bd66, compute the wind estimate and the calibration maps
+in the same GP pass. Four float32 maps per hour need about 602 MB
+of scratch per day, 452 MB more than the speed checkpoints alone.
+The storm pilot 6035001 stopped after two hours by design. It
+matched the overlapping hour of 6034991. Job 6035006 recovered
+both hours and computed the remaining 22.
+
+All three first attempts sealed 24 checkpoints and then failed
+before publication. A local variable for the calibrated location
+had overwritten the weather input used to save the lag flag.
+At 8979f58, validate and reuse the first 23 checkpoints and
+recompute the final hour to test the fix with fresh inference.
+The daily GP files matched the original SHA-256 digests. At
+86e0fe4 the packed lower and upper maps matched the independent
+replay for every hour and grid cell, including the masked rim.
+HICAR stayed at 0294a983 and the wind analysis at 27e992e.
+
+| Day | Initial job | Recovery job | Recovery elapsed s, 4 CPUs | Archive job |
+|---|---:|---:|---:|---:|
+| 2005-01-01 | 6035008 | 6035010 | 52 | 6035013 |
+| 2019-01-01 | 6035007 | 6035011 | 43 | 6035014 |
+| 2020-02-11 | 6035006 | 6035012 | 53 | 6035014 |
+
+Correction alone took 32–38 seconds on the two fresh January
+days. The recovery times omit the first 23 hours of inference.
+Measure a fresh uninterrupted day with the production driver
+before crediting the shared pass with any cost saving.
+
+At 86e0fe4 the archive jobs checked the full-day controls,
+published the three files under the private envelope_8979f58
+directory and verified an immediate retry skipped each copy.
+Job 6035015 then read only the durable products, metadata and
+receipts. All file and hourly map hashes matched. Across the
+72 hours all 98,784,000 supported cell-hours contained the
+projected speed within the recorded limits. This checks file
+integrity and construction. Only comparisons with observations
+measure predictive coverage. The three NetCDF files total
+232,235,708 bytes, excluding metadata files.
