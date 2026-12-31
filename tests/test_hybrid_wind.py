@@ -2592,3 +2592,22 @@ def test_conditional_network_effects_separate_cancellation_from_hourly_errors():
     late["gp"][0][0, 0] = np.nan
     with pytest.raises(ValueError):
         effects(early, late)
+
+
+def test_calibration_mask_is_applied_during_fitting_and_prediction(tmp_path, monkeypatch):
+    from hybrid_wind import conditional_buffer as cb
+
+    monkeypatch.chdir(tmp_path)
+    plan = dict(context=["A", "B"], ids=["C"], buffered=[True, False])
+    np.savez("plan.npz", **plan)
+    monkeypatch.setattr(cb, "train", lambda d: d["residual"])
+    for x in (np.nan, 0.0):
+        np.savez("training.npz", **plan, model="m", plan=cb.PLAN, residual=[[1.0, x]])
+        if np.isfinite(x):
+            with pytest.raises(ValueError, match="local station"):
+                cb.verify_fit("m", "plan.npz")
+        else:
+            assert cb.verify_fit("m", "plan.npz")[0, 0] == 1
+    np.savez("plan.npz", **dict(plan, buffered=[False, True]))
+    with pytest.raises(AssertionError):
+        cb.verify_fit("m", "plan.npz")

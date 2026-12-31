@@ -89,7 +89,7 @@ def blocks(ending):
             yield train, test
 
 
-def prepare(root, pilot):
+def prepare(root, pilot, *, buffered=False):
     from .exceedance import latent
     from .network_spread import PLAN, REFERENCE
 
@@ -130,6 +130,11 @@ def prepare(root, pilot):
         assert sample.sum() == 48
         ix = np.where(sample if pilot else keep)[0]
         target = ref["dated"][ix]
+        if buffered:
+            subset = design["buffered"]
+            if not 10 < subset.sum() < len(context):
+                raise ValueError("invalid exclusion area")
+            y = np.where(subset, y, np.nan)
     n = len(context)
     tpi = x[0, :n, gp.names.index("TOPO_TPI_2000M")]
     raw = x[ix, :n, gp.names.index("NWP_WSPEED_10M_AV")]
@@ -145,8 +150,9 @@ def prepare(root, pilot):
         mean[k, ok] = speed
         residual[k, ok] = (latent(gp, obs[ok].astype(float)) - mu) / sd
         if sample[i] or k % 720 == 0:
-            expected = gp.predict(gp.condition(features, obs, "observed"), x[i, n:])
-            np.testing.assert_array_equal(expected, target[k])
+            if not buffered:
+                expected = gp.predict(gp.condition(features, obs, "observed"), x[i, n:])
+                np.testing.assert_array_equal(expected, target[k])
             col = np.flatnonzero(ok)[k % ok.sum()]
             other = obs.copy()
             other[col] = np.nan
@@ -168,6 +174,10 @@ def prepare(root, pilot):
         model=MODEL,
         plan=PLAN,
     )
+    if buffered:
+        if valid[:, ~subset].any():
+            raise ValueError("neighbour leakage")
+        out["buffered"] = subset
     print("hours, leave-one-out residuals, sites", len(ix), valid.sum(), n)
     if not pilot:
         with np.load("pilot.npz") as test:
