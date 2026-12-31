@@ -37,7 +37,7 @@ def history(when, fields):
     return np.stack(result, axis=-1).astype("f4")
 
 
-def fit(features, y, train):
+def fit(features, y, train, name="persistence"):
     from sklearn.ensemble import HistGradientBoostingRegressor
 
     z, r = sample_residuals(features, y, train)
@@ -50,7 +50,7 @@ def fit(features, y, train):
             early_stopping=False,
             random_state=2020,
         ).fit(z[:, :n], r)
-        for k, n in (("original", 11), ("persistence", 15))
+        for k, n in (("original", 11), (name, 15))
     }
 
 
@@ -66,13 +66,13 @@ def predict(models, features, ref):
     return out
 
 
-def run(h, mode):
+def run(h, mode, *, transform=history, name="persistence"):
     import sklearn
 
     print(sklearn.__version__, mode, flush=True)
     gp, ids, when, x, y, z, geo, weather = setup(h, with_weather=True)
     _, meta = descriptors(h, ids, x, geo)
-    extra = history(when, weather)
+    extra = transform(when, weather)
     learn = np.concatenate([x, extra[:, : x.shape[1]]], axis=2)
     if mode == "transfer":
         train = (when - HOUR >= np.datetime64("2020-01-08")) & (
@@ -80,35 +80,35 @@ def run(h, mode):
         )
         if train.sum() != 8590:
             raise ValueError("changed training period")
-        models = fit(learn, y, train)
+        models = fit(learn, y, train, name)
         for year in (2019, 2023):
             times, test, _, fields = transfer(h, year, ids, geo, gp, with_weather=True)
             mean, obs, ref = controls(h, year, ids, times, meta, False)
             np.testing.assert_array_equal(test[..., 0], mean.astype("f4"))
-            features = np.concatenate([test, history(times, fields)], axis=2)
+            features = np.concatenate([test, transform(times, fields)], axis=2)
             out = predict(models, features, ref[..., 0])
-            score(year, ids, times, meta, obs, out, False, stem="persistence")
+            score(year, ids, times, meta, obs, out, False, stem=name)
         return
     if mode not in ("pilot", "development"):
         raise ValueError("unknown split")
     mean, obs, ref = controls(h, 2020, ids, when, meta, False)
     np.testing.assert_array_equal(z[..., 0], mean.astype("f4"))
     features = np.concatenate([z, extra[:, x.shape[1] :]], axis=2)
-    out = {k: np.full(obs.shape, np.nan) for k in ("original", "persistence")}
+    out = {k: np.full(obs.shape, np.nan) for k in ("original", name)}
     for q, (train, hold) in enumerate(blocks(when)):
-        trial = predict(fit(learn, y, train), features[hold], ref[hold, :, 0])
+        trial = predict(fit(learn, y, train, name), features[hold], ref[hold, :, 0])
         if mode == "pilot":
-            score(2020, ids, when[hold], meta, obs[hold], trial, True, stem="persistence")
+            score(2020, ids, when[hold], meta, obs[hold], trial, True, stem=name)
             return
         if q == 0:
-            with np.load("../pilot/persistence-2020.npz") as p:
+            with np.load(f"../pilot/{name}-2020.npz") as p:
                 for k, v in dict(ids=ids, ending=when[hold], obs=obs[hold], **trial).items():
                     np.testing.assert_array_equal(p[k], v)
         for k, a in trial.items():
             out[k][hold] = a
     if any(not np.isfinite(a).all() for a in out.values()):
         raise ValueError("incomplete development predictions")
-    score(2020, ids, when, meta, obs, out, False, stem="persistence")
+    score(2020, ids, when, meta, obs, out, False, stem=name)
 
 
 if __name__ == "__main__":
