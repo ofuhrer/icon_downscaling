@@ -13,7 +13,7 @@ import numpy as np
 
 from .holdout import SOURCE
 from .point_year import CALENDAR, PLANS
-from .season_sample import MINIMUM, REPLICATION, planned
+from .season_sample import MINIMUM, OPENING, REPLICATION, planned
 from .produce import HOUR, START, STOP, digest
 from .reconcile import calendar
 from .retain_holdout import HICAR
@@ -51,13 +51,19 @@ def build(dest):
     print(head, digest(manifest), len(checks))
 
 
-def request(root, start, n, *, historical=False, replication=False):
+def request(root, start, n, *, historical=False, replication=False, opening=False):
+    if opening:
+        if historical or replication or n != 1 or start.date().isoformat() not in OPENING:
+            raise ValueError("expected one missing day of the first verification week")
+        planned(start.isoformat(timespec="hours"))
     if replication:
         if historical or n != 1 or start.date().isoformat() not in REPLICATION:
             raise ValueError("expected one matched 2023 day")
         planned(start.isoformat(timespec="hours"))
     lo, hi = (
-        (START, STOP) if historical or replication else (datetime(2019, 1, 2), datetime(2020, 1, 1))
+        (START, STOP)
+        if historical or replication or opening
+        else (datetime(2019, 1, 2), datetime(2020, 1, 1))
     )
     if not 1 <= n <= 7 or not lo <= start <= hi - 24 * n * HOUR or (start - lo) % (24 * HOUR):
         raise ValueError("expected one to seven whole days inside the selected calendar")
@@ -71,12 +77,13 @@ def request(root, start, n, *, historical=False, replication=False):
         with np.load(plan) as p:
             ids = p["ids"]
             context = p["context"]
-            if replication:
+            if replication or opening:
                 ends = np.datetime64(start, "h") + np.arange(1, 25)
                 ix = np.searchsorted(p["ending_utc"], ends)
                 np.testing.assert_array_equal(p["ending_utc"][ix], ends)
                 if not p["margin"][ix].all() or len(set(ids)) != 48:
                     raise ValueError("invalid transfer window")
+            if replication:
                 original = plan.with_name("plan-2019.npz")
                 if digest(original) != PLANS[2019]:
                     raise ValueError("unexpected reference plan")

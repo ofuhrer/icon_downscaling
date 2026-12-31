@@ -30,7 +30,9 @@ REPLICA_BATCHES = tuple(
 REPLICATION = frozenset(day for batch in REPLICA_BATCHES for day in batch)
 REPLICA_INTERIM = frozenset(day for batch in REPLICA_BATCHES[:4] for day in batch)
 MINIMUM = "2005-07-24"  # Historical stress test outside the random samples.
-PILOTS = MONTHLY | REPLICATION | {"2019-01-10", MINIMUM}
+# Fill the first week around the existing 4 January draw without resampling.
+OPENING = frozenset(date(2019, 1, i).isoformat() for i in range(1, 8)) - MONTHLY
+PILOTS = MONTHLY | REPLICATION | OPENING | {"2019-01-10", MINIMUM}
 
 
 def planned(start):

@@ -20,7 +20,11 @@ def test_frozen_draws_and_cpu_control():
     for batch in REPLICA_BATCHES:
         assert [(int(d[5:7]) - 1) // 3 for d in batch] == list(range(4))
     assert REPLICATION == {"2023" + day[4:] for day in MONTHLY}
-    assert len(PILOTS) == 50 and PILOTS - MONTHLY - REPLICATION == {"2019-01-10", "2005-07-24"}
+    from hybrid_wind.season_sample import OPENING
+
+    assert OPENING == {f"2019-01-0{i}" for i in (1, 2, 3, 5, 6, 7)}
+    assert len(PILOTS) == 56
+    assert PILOTS - MONTHLY - REPLICATION - OPENING == {"2019-01-10", "2005-07-24"}
     assert Counter(day[5:7] for day in MONTHLY) == {f"{i:02d}": 2 for i in range(1, 13)}
     assert EXTENSION == (
         ("2019-01-04", "2019-04-19", "2019-07-22", "2019-10-27"),
@@ -41,6 +45,21 @@ def test_frozen_draws_and_cpu_control():
     ):
         with pytest.raises(ValueError):
             planned(invalid)
+
+
+def test_opening_preserves_historical_and_original_window_guards(tmp_path):
+    from datetime import datetime
+    from hybrid_wind.window_plan import request
+
+    start = datetime(2019, 1, 1)
+    with pytest.raises(ValueError):
+        request(tmp_path, start, 1)
+    for params in ({"historical": True}, {"replication": True}):
+        with pytest.raises(ValueError):
+            request(tmp_path, start, 1, opening=True, **params)
+    for day, n in ((start, 2), (start.replace(day=4), 1), (start.replace(hour=1), 1)):
+        with pytest.raises(ValueError):
+            request(tmp_path, day, n, opening=True)
 
 
 def test_sealed_extract_requires_marker_and_matching_bytes(tmp_path):
