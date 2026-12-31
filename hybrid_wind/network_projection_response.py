@@ -67,6 +67,32 @@ def responses(h, day, p):
     return pd.concat(rows, ignore_index=True)
 
 
+def block_context(shifts, ix):
+    """Compare the window to disjoint blocks aligned at the same UTC hour."""
+    ix = np.asarray(ix)
+    if (
+        ix.ndim != 1
+        or not len(ix)
+        or ix[0] < 0
+        or ix[-1] >= len(shifts)
+        or not np.all(np.diff(ix) == 1)
+        or len(ix) > 24
+        or not np.isfinite(shifts).all()
+    ):
+        raise ValueError("expected one complete within-year window")
+    starts = np.arange(ix[0] % 24, len(shifts) - len(ix) + 1, 24)
+    times = starts[:, None] + np.arange(len(ix))
+    avg = abs(shifts[times]).mean(axis=(1, 2))
+    value = abs(shifts[ix]).mean()
+    return dict(
+        days=len(avg),
+        selected=value,
+        percentile=100 * np.mean(avg <= value),
+        median=np.median(avg),
+        annual=abs(shifts).mean(),
+    )
+
+
 def run(h, pilot, windows):
     date, short = check(h, pilot)
     cases = [check(h, w) for w in windows]
@@ -76,6 +102,16 @@ def run(h, pilot, windows):
     print("all overlapping fields and statistics identical")
     values = pd.concat([responses(h, *case) for case in cases], ignore_index=True)
     values.to_csv("effects.csv", mode="x", index=False)
+    context = []
+    for day, p in cases:
+        _, _, point = read(h, int(day[:4]))
+        ix = np.searchsorted(point["ending"], p["ending"])
+        for method in NAMES[1:]:
+            diff = point[method] - point["dated"]
+            for label, sites in (("all", slice(None)), ("Ricken", p["ids"] == "MMRIC")):
+                stats = block_context(diff[:, sites], ix)
+                context.append(dict(day=day, method=method, group=label, **stats))
+    pd.DataFrame(context).to_csv("context.csv", mode="x", index=False)
     reports = []
     for label, selection in (("all", values), ("Ricken", values[values.site == "MMRIC"])):
         for method, d in selection.groupby("method"):

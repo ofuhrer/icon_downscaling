@@ -81,3 +81,17 @@ def test_repeat_checks_count_axis_and_cell_sums():
         repeat(dict(short, early_totals=short["early_totals"] + 1), full)
     with pytest.raises(AssertionError):
         repeat(dict(short, counts=short["counts"] + 1), full)
+
+
+def test_context_keeps_hour_and_excludes_incomplete_blocks():
+    from hybrid_wind.network_projection_response import block_context
+    import pytest
+
+    data = np.full((70, 2), -10.0)
+    data[20:24] = 3
+    data[44:48] = 1
+    result = block_context(data, np.arange(44, 48))
+    assert result["days"] == 2 and result["percentile"] == 50
+    assert result["selected"] == 1 and result["median"] == 2
+    with pytest.raises(ValueError):
+        block_context(data, np.array([21, 23]))
