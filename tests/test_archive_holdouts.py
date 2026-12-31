@@ -57,3 +57,27 @@ def test_two_network_effects_share_interaction_equally():
 
     assert decompose(1, 2, 3, 6) == dict(verification=3, conditioning=2, total=5)
     assert decompose(1, 1, 3, 3) == dict(verification=2, conditioning=0, total=2)
+
+
+def test_context_matching_and_changes_within_repeated_installation_id():
+    from hybrid_wind.archive_masts import nearby, site_record
+
+    m = pd.DataFrame(
+        dict(
+            nat_abbr=["A", "A", "A", "B"],
+            smn=[True] * 4,
+            e_coord=[0, 30, 50, 0],
+            n_coord=[0, 40 - 1, 0, 0],
+            height_ag=[10, 9, 10, 10],
+            height_on_roof=[0, 7, 0, 0],
+            installation_id=[3, 3, 4, 5],
+        )
+    )
+    sel = nearby(m, np.array(["A"]), np.zeros(1), np.zeros(1))
+    assert len(sel) == 2
+    a = site_record(np.array([0, 0, 1]), sel)
+    assert a["episodes"] == 2 and a["ids"] == 1 and 49 < a["move"] < 50
+    assert a["height"] == 1 and a["roof"] == 7 and not a["standard"]
+    assert site_record([0], sel)["standard"]
+    with pytest.raises(ValueError):
+        site_record([-1, 0], sel)
