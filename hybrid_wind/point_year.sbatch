@@ -33,7 +33,13 @@ umask 077
 file=$s/hybrid-db4cad5/$INPUT_SHA.npz
 test -f "$file.ready"
 printf '%s\n' "$INPUT_SHA" "$SAMPLE_MODE" >> sources
-"$py" -u -m hybrid_wind.point_year run "$s" "$file" "$SAMPLE_MODE"
+op=${POINT_MODE:-run}
+if [[ "$op" == buffered ]]; then
+    echo buffered >> sources
+elif [[ "$op" != run ]]; then
+    exit 2
+fi
+"$py" -u -m hybrid_wind.point_year "$op" "$s" "$file" "$SAMPLE_MODE"
 test -f sample.npz.ready
 sha256sum sample.npz > sample.partial.sha256
 mv sample.partial.sha256 sample.sha256

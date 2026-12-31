@@ -83,7 +83,7 @@ def selection(ends, mode, year=2019):
     return [np.flatnonzero(months == m) for m in np.unique(months)]
 
 
-def run(root, path, mode):
+def run(root, path, mode, *, buffered_only=False):
     geo = root / "sek2020_v1/grid.npz"
     model = root / "hybrid-27e992e" / (MODEL + ".npz")
     sha = digest(path)
@@ -103,7 +103,13 @@ def run(root, path, mode):
         chunks = []
         for ix in parts:
             tick = monotonic()
-            d = station_control(gp, coords, ends[ix], dated=(p["context"], y[ix], p["buffered"]))
+            d = station_control(
+                gp,
+                coords,
+                ends[ix],
+                dated=(p["context"], y[ix], p["buffered"]),
+                buffered_only=buffered_only,
+            )
             if chunks:
                 np.testing.assert_array_equal(d["tpi"], chunks[0]["tpi"])
             chunks.append(d)
@@ -166,8 +172,8 @@ if __name__ == "__main__":
     op, *args = sys.argv[1:]
     if op == "prepare":
         prepare(Path(args[0]), int(args[1]) if len(args) > 1 else 2019)
-    elif op == "run":
-        run(Path(args[0]), Path(args[1]), args[2])
+    elif op in ("run", "buffered"):
+        run(Path(args[0]), Path(args[1]), args[2], buffered_only=op == "buffered")
     elif op == "pilot":
         pilot(Path(args[0]), list(map(Path, args[1:])))
     else:

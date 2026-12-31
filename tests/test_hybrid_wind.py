@@ -1272,6 +1272,14 @@ def test_station_replay_uses_dated_context_and_excludes_targets(monkeypatch):
     assert res["mlwind"].item() == 20 and res["obs"].item() == 99
     assert res["dated"].item() == 14 and res["buffered"].item() == 2
     assert res["different"].item() == 0
+    small = holdout.station_control(GP(), {}, [0], dated=dated, buffered_only=True)
+    assert small["mu"].item() == 0 and small["sd"].item() == 1
+    assert set(small) - set(res) == {"mu", "sd"}
+    assert set(res) - set(small) == {"mlwind", "observed", "dated", "upper", "lower"}
+    for key in set(res) & set(small):
+        np.testing.assert_array_equal(res[key], small[key])
+    with pytest.raises(ValueError):
+        holdout.station_control(GP(), {}, [0], buffered_only=True)
     with pytest.raises(ValueError):
         holdout.station_control(GP(), {}, [0], dated=(["C", "C"], *dated[1:]))
 

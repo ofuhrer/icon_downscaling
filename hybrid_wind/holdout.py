@@ -92,21 +92,26 @@ def station_inputs(model, coords, ends):
     return f, obs, context
 
 
-def station_control(model, coords, ends, *, dated=None):
+def station_control(model, coords, ends, *, dated=None, buffered_only=False):
     f, obs, context = station_inputs(model, coords, ends)
     n = len(context)
+    if buffered_only and dated is None:
+        raise ValueError("missing exclusion mask")
     # Match the published MLWind point comparison including its noise convention.
-    point = np.stack(
-        [model.predict(model.condition(a[:n], b[:n], "replay"), a[n:])[0] for a, b in zip(f, obs)]
-    )
     result = dict(
-        mlwind=point,
         obs=obs[:, n:],
         station_rea=f[:, n:, model.names.index("NWP_WSPEED_10M_AV")],
         tpi=f[0, n:, model.names.index("TOPO_TPI_2000M")],
         point_count=np.isfinite(obs[:, :n]).sum(1),
     )
 
+    if not buffered_only:
+        result["mlwind"] = np.stack(
+            [
+                model.predict(model.condition(a[:n], b[:n], "replay"), a[n:])[0]
+                for a, b in zip(f, obs)
+            ]
+        )
     if dated is not None:
         ids, measurements, keep = dated
         cols = np.array([list(context).index(k) for k in ids])
@@ -117,13 +122,16 @@ def station_control(model, coords, ends, *, dated=None):
             or keep.dtype != bool
         ):
             raise ValueError("invalid dated point inputs")
-        result["observed"] = np.stack(
-            [
-                model.predict(model.condition(a[:n], b[:n], "observed"), a[n:])[0]
-                for a, b in zip(f, obs)
-            ]
-        )
-        for name, mask in (("dated", np.ones_like(keep)), ("buffered", keep)):
+        masks = [("buffered", keep)]
+        if not buffered_only:
+            masks.insert(0, ("dated", np.ones_like(keep)))
+            result["observed"] = np.stack(
+                [
+                    model.predict(model.condition(a[:n], b[:n], "observed"), a[n:])[0]
+                    for a, b in zip(f, obs)
+                ]
+            )
+        for name, mask in masks:
             forecast = np.stack(
                 [
                     model.predict(
@@ -135,6 +143,8 @@ def station_control(model, coords, ends, *, dated=None):
             result[name] = forecast[:, 0]
             if name == "dated":
                 result["lower"], result["upper"] = intervals(model, forecast[:, 1], forecast[:, 2])
+            elif buffered_only:
+                result["mu"], result["sd"] = forecast[:, 1], forecast[:, 2]
         result["dated_count"] = np.isfinite(measurements).sum(1)
         result["buffered_count"] = np.isfinite(measurements[:, keep]).sum(1)
         result["different"] = (np.isfinite(measurements) & (measurements != obs[:, cols])).sum(1)
