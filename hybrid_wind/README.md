@@ -15,6 +15,8 @@ of 2024 passed verification of winds and limits. The [joint workflow](#joint-wea
 computes speed and interval maps together and passed a two-hour
 interruption and restart. See the [two-CPU estimate](terrain_calibration.md#revised-resource-estimate)
 and [independent comparison](terrain_calibration.md#independent-verification-over-32-days).
+The [CPU and CUDA replays](#replay-with-concurrent-reads-or-a-single-gpu)
+measure streaming on the same archived cases.
 Keep the analysis experimental. Strong valley winds, high-site
 uncertainty and full-year performance remain unresolved.
 
@@ -1677,3 +1679,123 @@ Use separate directories for separate months. A missing date
 can be a gap without an adjacent anchor, so check the window
 start before resuming. Use unscoped checks for global layout,
 consistency across gaps and the final release decision.
+
+### Verify published uncertainty at held-out stations
+
+At cdd5dfa or later, add `--station-bounds` to a joint 2019
+inventory. This reads the packed codes while the grid is open
+for validation. It uses exactly the station indices verified
+against speed, u and v. Run in a fresh private work directory
+with publishers idle in the selected scope. The same monthly
+option is available. For a full readback use a time allocation
+appropriate to the number of published days.
+
+```sh
+python -m hybrid_wind.year_samples inventory ROOT DAYS.jsonl --joint --station-bounds
+```
+
+Require successful completion. Transfer selection.json, its
+ready marker and the bounds directory without changing the
+paths. Copy the sealed station samples and sources from the
+holdout archive into the same SAMPLES tree as for the
+[verification inventory](#recover-verification-from-the-durable-archive).
+The independent single-day extraction remains available for
+checking agreement on identical dates.
+
+At 68c11e0 or later use one command per empty private folder.
+Supply absolute paths. PRIOR is a previously verified selection.json.
+
+```sh
+python3 -m hybrid_wind.joint_check series TMP SAMPLES
+python3 -m hybrid_wind.joint_check series TMP SAMPLES --prior PRIOR
+```
+
+The second command scores only additions and requires unchanged
+wind and station hashes on every previous day. The speed and
+vector scores use all selected days. For a full year follow
+the annual.csv protocol. The original and packed rows in
+bounds.csv use only days with published limits. Only the
+specified early pilot days can be absent. The analysis groups
+use projected speed in m/s. The strong group uses observations
+above 8 m/s. Report the distinction because they can produce
+very different coverage estimates. Use the separate
+projected_tails procedure to include unrounded reconstructions
+from the earlier wind-only days.
+
+### Replay with concurrent reads or a single GPU
+
+These are private performance experiments. Keep the release
+solver at 27e992e and HICAR at 0294a983. Build the usual
+window snapshot at 9bc40f8 for fresh inputs or 4fd9bd3 for the
+original retained-input timings. Each manifest includes the
+C++/CUDA source. The replay requires a retained 24-hour
+historical-MLWind block with a verified NetCDF reference. There
+is no publication step. Check the live partition and request
+one task on a shared node, 36 GiB, with no requeue. For CPU use
+`pp-long`. For CUDA use `normal-shared --gres=gpu:1`. Always
+start with one hour. Use two CPUs for the retained-input timings
+and four for the fresh pairs. Use separate empty scratch folders
+for each invocation.
+
+Run the following in a batch allocation with the Balfrin module
+path initialized. Supply REV (seven characters), SHA (the printed
+window.sha256 digest), BLOCK (6035336 for July or 6035327 for
+January), HOURS, MODE (original, cpu or gpu), ORDER (serial or
+stream) and INPUT (retained or fresh). Omit INPUT at 4fd9bd3.
+To repeat a pair use the same library and cache, with separate
+folders. Use the original mode only on CPU.
+
+```bash
+set -eo pipefail
+umask 077
+module load python/3.11.7 gcc/12.3.0
+s=$SCRATCH/icon_hicar
+driver=$s/hybrid-$REV
+cd "$s"
+bash "$driver/scripts/check_slurm_partition.sh" "$SLURM_JOB_PARTITION" >/dev/null
+echo "$SHA  $driver/window.sha256" | sha256sum -c -
+sha256sum --quiet -c "$driver/window.sha256"
+work=$s/hybrid/check-$SLURM_JOB_ID
+mkdir "$work"
+cd "$work"
+src=$driver/hybrid_wind/remap_probe.cu
+if [[ $MODE == gpu ]]; then
+    test "$SLURM_JOB_PARTITION" = normal-shared
+    module load cuda/12.3.0-gcc
+    nvcc -O3 -std=c++17 -arch=sm_80 --fmad=false -shared -Xcompiler=-fPIC -o remap.so "$src"
+else
+    test "$SLURM_JOB_PARTITION" = pp-long
+    g++ -std=c++17 -O3 -ffp-contract=off -x c++ -shared -fPIC -o remap.so "$src"
+fi
+export HICARPREP_RBF_THREADS=2 NUMBA_CACHE_DIR=$work/cache
+export PYTHONPATH=$s/hybrid-27e992e PYTHONDONTWRITEBYTECODE=1
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+export ICON_EXTPAR=/oprusers/osm/opr.inn/data/ICON_INPUT/ICON-CH1-EPS/external_parameter_icon_grid_0001_R19B08_mch_tuned.nc
+py=$s/seasonal_8day_alpha1_sxoff_rrtmgp_v1/venv/bin/python
+mkdir "$ORDER"
+cd "$ORDER"
+ln -s ../remap.so .
+"$py" -u "$driver/hybrid_wind/profile_solver.py" "$s/hybrid/block-$BLOCK" \
+    "$HOURS" "$MODE" "$ORDER" ${INPUT:+"$INPUT"}
+```
+
+The original path uses Numba horizontal remapping and NumPy
+vertical interpolation. The CPU variant replaces the vertical
+part with a column loop. CUDA computes both interpolations in
+float64 with the original donor order. Transfers, allocations
+and synchronization count inside the interpolation timer.
+The CPU still handles terrain adjustment and projection.
+All paths use one NetCDF writer. The stream reads the next
+endpoint in a single background thread. A fresh stream also
+runs the strict FDB extraction subprocess during domain setup
+and analysis. It waits for ready markers, checks all endpoint
+digests and requires successful extraction and identical static
+inputs. On failure inspect fresh/extract.log and discard the
+timing. Require all 14 variables to match, including closure.
+
+Use `write_including_compute` for retained replays and
+`domain_to_close` for fresh runs. Both include the first
+endpoint and file close. Only the latter includes domain setup
+and FDB preparation. Neither includes reference checks after
+close, station inference or publication. The logged hourly
+timers overlap in stream mode. Do not add them.

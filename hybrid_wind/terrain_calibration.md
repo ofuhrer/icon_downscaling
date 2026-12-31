@@ -1000,3 +1000,271 @@ interval days passed the monthly checks. The six checks took
 264 s together versus 170 s for the unscoped inventory, both
 on two CPUs. A monthly restart bounds the volume reread for
 one affected month. Keep the unscoped audit for global release.
+
+## Reverse verification windows
+
+At 14b78f4 job 6035460 measured the physical scratch allocation
+left by the seven two-CPU runs ending on 8 January, April, July
+and October. The weather, solver, holdout and packing directories
+used 114,768,257,024 bytes in total, 16.08–16.59 GB per day.
+Weather averaged 2.41 GB and the solver 13.91 GB. Holding every
+attempt until 2024 would use about 120 TB in scratch in addition
+to permanent output. Budget for active windows and retries.
+Keep the drivers, non-reproducible evidence and files needed
+for recovery. Audit exact paths and dependent jobs before
+reclaiming validated scratch through a CPU allocation.
+
+For the next twelve dates, 6035464 staged the June and September
+station packages. It verified the locked inference and solver
+snapshots, hashes of the four adjacent wind files and absence of
+the intended products. Select the three dates immediately before
+31 March, 1 July, 1 October and 30 December 2019. The existing
+verification days provide the next-day anchors. This tests the
+reverse direction across two more month boundaries and adds
+weather from June and September.
+
+### Combined readback
+
+At cdd5dfa job 6035513 reran the January inventory in 50 s on
+two CPUs. The eight-day selection matched 6035356 exactly.
+It sampled uncertainty at the same verified grid cells as speed
+and components during the packed-grid validation. Both January
+interval days passed, with 2,304 pairs of limits. The 8 January
+extract matched independent readback 6035347 byte for byte.
+At 68c11e0, the single-day station file and all four CSVs also
+matched the earlier calculation at 14b78f4. The batch calculation
+for 1 and 8 January covered 89.79% of 2,145 valid reports.
+The six other days lacked published limits and were excluded
+from this coverage estimate.
+
+### 30 June vertical input check
+
+Strict solver 6035482 stopped on 30 June 2019 at 21 UTC.
+The workflow cancelled the dependent finish, the next two
+June days and the waiting inventory. Joint weather 6035481
+was complete and retained. At cdd5dfa, jobs 6035558 and
+6035559 checked the native W records and matching HHL on the
+96,941 donors. The 19 and 20 UTC maxima in absolute value
+were 43.34 and 38.54 m/s. At 21 UTC, five values on half
+levels 17–21 exceeded 100 m/s, from 9,300 to 10,682 m above
+sea level. The peak was +104.81 m/s. The lowest 28 levels
+remained within 16.43 m/s. The original 21 UTC GRIB digest
+was `39ef5ffee98457a6f0dec4cd0c06f038ff415297955397d56c252a07e69dceda`.
+
+Use cdd5dfa for preparation with the same direct reader and
+support test as 4677fc2. Keep the 27e992e solver and HICAR
+0294a983. The 20–21 UTC test 6035560 took 154 s on eight
+CPUs. The level below the flagged values cleared the highest
+target by at least 3,567.9 m across the entire grid. Every
+one of 43,926,400 interface values was identical when zeroing
+these values in a test copy. The accepted W stayed unaltered.
+
+The eight-CPU daily recovery 6035561 took 1,030 s. All 21
+strict endpoint hashes, both one-hour pilot endpoint hashes,
+the pilot exception and all three overlapping surface fields
+agreed exactly. No further exception arose. Maximum mass
+residual was 1.15 × 10⁻¹³ kg m⁻² s⁻¹. Preparation receipt
+`1f5d371a28a24ab3a6e0d956b9693369dd9e51237019e1a597ea82445efb6219`
+belongs to the published wind file
+`2dd92489056d669010a648026b0d8fba90ce3a1e5b27d6d2c3bd5a1db00ea2b8`.
+At f65469e job 6035637 verified the July join and published
+the wind, station sample and limits. Keep strict checks by
+default. This evidence only establishes that the five samples
+cannot affect this target grid.
+
+### Hourly storage and the MLWind comparison
+
+The 250 m grid has 1,568,800 cells. Saving 175,320 hours gives
+275,042,016,000 values per field, or 1.100 TB per raw float32
+field. The published 3.56 TB estimate includes scalar speed and
+both horizontal components at 10 m, plus packed uncertainty limits.
+The hourly average of the speed differs from the length of the
+averaged vector. There are no 3D archives or gusts in this budget.
+One multi-year mean map would take only 6.28 MB uncompressed.
+
+In the SEK [inventory](https://meteoswiss.atlassian.net/wiki/spaces/AK/pages/2449604745)
+the reported 2.9 TB corresponds to 2.900 TiB in the
+[250 m dataset](https://meteoswiss.atlassian.net/wiki/spaces/AK/pages/2404941997).
+Jobs 6035635 and 6035639 checked sizes and headers in
+`/store_new/mch/msclim/mlwind/1_deliverables/output-dataset`.
+Each series has 188 monthly NetCDF files, January 2010 through
+August 2025, with identical 137,327 hourly times and float32
+payloads at gzip level 3. Use decimal TB below.
+
+| SEK field | On disk, GB | At 175,320 hours, TB |
+|---|---:|---:|
+| WmeanH | 821.62 | 1.05 |
+| WmeanstdH | 755.46 | 0.96 |
+| WgustH | 905.07 | 1.16 |
+| WguststdH | 706.27 | 0.90 |
+| Total | 3,188.41 | 4.07 |
+
+These are output-only estimates at unchanged compression.
+The [handover](https://meteoswiss.atlassian.net/wiki/spaces/AK/pages/2405302339)
+counts operational inputs and legacy experiments separately.
+Job 6035652 measured 7,375,335,514,112 allocated bytes in
+`/scratch/mch/illornsj/mlwind/2_operational_input`, of which
+7.276 TB was full_grid. Combined outputs and inputs occupied
+10.56 TB. The legacy archive scan was incomplete and is excluded.
+Hybrid scratch averaged 16.4 GB per day across seven days
+(114,768,257,024 bytes). Retaining every daily intermediate would
+consume about 120 TB. Size transient storage by the maximum number
+of unretired days, including recovery and validation. Verify joins
+and retain the required evidence before any cleanup.
+
+At 4fd9bd3 jobs 6035658 and 6035659 ran the c99418f packing
+probe on 8 January and 7 July 2019. No products changed. With
+hourly chunks and gzip level 3 the three fields alone scaled
+to 2.60 TB losslessly or 1.00 TB using 0.005 m/s int16 steps.
+Allow another 0.53 TB for existing limits and 0.18 TB for daily
+latitude and longitude alone, plus other metadata. These are
+two-day estimates. Independent 0.01 m/s rounding made the vector
+longer than the speed in 15.35% of cells across the two days.
+The constrained packing retained the inequality and bracketed
+all supported speeds within the existing limits. Maximum errors
+were 0.0025 m/s for speed and below 0.0075 m/s per component.
+The maximum direction shift for vectors at least 1 m/s was
+0.286 degrees or less. The 8 m/s exceedance classification
+changed for 3,221 of 75,302,400 values. Shrinking the few
+components outside the limit can bias vector means toward zero.
+Keep the original float32 fields pending a scientific decision.
+
+### Where the time goes
+
+Across 6035326–6035346 the mean time per day was 1,597 s.
+Weather took 415 s, including 293 s in GP prediction. The solve
+took 1,104 s, including 158 s retrieving and preparing the winds
+and 817 s in the timed hourly loop. The loop excludes the first
+endpoint and the NetCDF writes. The remaining 129 s includes
+setup, writes, validation and other overhead. Finishing and
+publication took 78 s. These stage times are sequential per day
+even where separate days run in parallel.
+
+At 906ee5d replays 6035636 and 6035640 on two allocated CPUs
+matched all 14 archived variables for the first hour of 8 January
+and first three hours of 7 July 2019. In July, loading and
+remapping took 23.2 s of 36.9 s per hour. Horizontal interpolation
+took 5.2 s and vertical interpolation 13.1 s inside that load.
+The two projections together took 5.5 s inside 13.6 s of analysis.
+In January, the analogous timings were 28.8 s of 47.5 s,
+5.5 s, 17.1 s and 7.2 s inside 18.5 s. Timers are nested.
+
+### Streaming and GPU remapping
+
+The [replay procedure](README.md#replay-with-concurrent-reads-or-a-single-gpu)
+kept the 27e992e solver, HICAR 0294a983, 24-layer physics, station
+targets, terrain adjustment, projection and NetCDF writer fixed.
+Replay used national blocks 6035336 and 6035327. New kernels ran
+with GCC 12.3 or CUDA 12.3 on a single PG506-232 in normal-shared.
+The CPU tests used pp-long. Each timed pair ran sequentially in one
+allocation. Allocation, transfers and synchronization count against
+CUDA. The writer stays on the main thread with projection. The reader
+prepares one extra 3D state, using the next pair of endpoints in
+strict order. GPU execution here means **only horizontal and vertical
+interpolation**. Changes are confined to private experiments.
+
+At 4fd9bd3, the first-hour checks 6035656 and 6035657 reproduced
+all 14 archived variables of 7 July 2019. The serial GPU remap took
+0.65 s. On CPU, retaining the original horizontal interpolation
+and compiling the vertical column loop took 4.68 + 2.40 s.
+The timings below use the first six hours. They include reading
+the initial endpoint and writing and closing NetCDF. Inputs were
+already on scratch. Exclude setup and reference checks.
+
+| 7 July, 2 allocated CPUs | Job | Serial s | Stream s | Elapsed reduction |
+|---|---:|---:|---:|---:|
+| Original CPU | 6035662 | 349.4 | 278.2 | 20% |
+| Compiled CPU vertical | 6035661 | 280.1 | 248.2 | 11% |
+| One GPU for both interpolations | 6035660 | 94.6 | 100.8 | −7% |
+
+Only 6035662 ran the stream first. For 6035660 the analysis
+time per hour rose from 10.70 to 14.90 s as the next endpoint
+was remapped. This outweighed the saved wait. Shared-node load
+and host speed also varied substantially. For example, the
+original serial hourly loop averaged about 53 s here versus
+37 s in the earlier three-hour replay. Avoid interpreting
+the difference across nodes as an isolated kernel speedup.
+
+At 9bc40f8, live archive pilots 6035663 and 6035664 passed
+on the first July hour. The January comparison below used
+four Slurm CPUs and the first six hours of 8 January 2019.
+Time starts before launching the strict FDB reader and includes
+domain setup, readiness and checksum checks, remapping, projection,
+NetCDF close and completion of the reader. The order was stream
+first on CPU and serial first on GPU. Each process starts fresh,
+but a second process can reuse the compiled Numba cache.
+
+| 8 January, 4 allocated CPUs | Job | Serial s | Stream s | Elapsed reduction |
+|---|---:|---:|---:|---:|
+| Compiled CPU vertical | 6035665 | 187.3 | 132.0 | 30% |
+| One GPU for both interpolations | 6035666 | 156.2 | 93.1 | 40% |
+
+All six-hour trials matched every archived variable exactly.
+The streamed CPU reader spent 56.5 s in the extraction loop
+but the consumer spent 1.08 s waiting and hashing. The analogous
+GPU times were 49.5 and 7.55 s. On GPU, 3.74 s of that wait
+occurred at the first endpoint. In the serial runs, analysis
+took 9.95 s per hour on CPU and 9.93 s with GPU remapping.
+Interpolation fell from 4.87 to 0.62 s, while total elapsed
+fell by 17%. Much of the benefit of streaming came from starting
+archive preparation early. The preloaded-input GPU result
+shows why prefetch alone is an unreliable optimization.
+
+### Full-day performance comparison
+
+At 9bc40f8, both streamed jobs read all 25 wind endpoints for
+8 January 2019 from REA-L, verified their digests and reproduced
+all 14 variables of 6035327 exactly for all 24 hours. Both had
+four Slurm CPUs on two physical cores. The GPU job added one
+device. Both used a retained station target and static geometry.
+They ran on different shared hosts and at different times.
+
+| Measurement | CPU 6035668 | GPU 6035672 |
+|---|---:|---:|
+| FDB launch through NetCDF close, s | 466.83 | 326.35 |
+| Entire Slurm allocation, s | 500 | 383 |
+| Extraction loop inside the pipeline, s | 262.9 | 181.9 |
+| Consumer waits plus hashes across 25 inputs, s | 14.24 | 4.99 |
+| Mean endpoint load after initialization, s | 14.96 | 5.33 |
+| Both interpolations inside that load, s | 9.09 | 0.89 |
+| Mean analysis per hour, s | 17.25 | 12.04 |
+| Projection inside analysis, s | 7.19 | 4.91 |
+| Peak host GiB from Slurm | 16.6 | 15.4 |
+
+The hourly reader and analysis times overlap. Checksum verification
+of the archived reference, compilation and output comparison fall
+outside the first row but within the allocation. The GPU reduced
+the first time by 30% and allocation time by 23%. Differences
+in CPU-only extraction and projection indicate that host speed
+and contention matter. The comparison cannot isolate the hardware
+effect. CUDA remapping averaged under one second per hour, while
+the CPU analysis took twelve. Prefetch hid most of the reader
+time. There is little evidence for a separate NetCDF writer:
+the serial six-hour GPU replay 6035660 spent under two seconds
+outside initial load, six loads and six analyses, including
+output and all other loop overhead.
+
+For scale, the original 6035326–6035328 chain took 430 s for
+weather and station inference, 1,113 s for the solve with its
+checks, and 54 s for verification and publication. Within the
+solve, 157 s of retrieval and 823 s of hourly computation
+alone exceeded the streamed timings. Replacing those two parts
+and retaining the other 133 s as a conservative allowance gives
+about 1,084 s per day on CPU or 944 s with one GPU, versus
+1,597 s originally. This illustration double-counts some setup
+and writing. Neither variant ran the whole production chain.
+If independent days can overlap, the 430 s weather stage could
+limit throughput once the solve is accelerated. Separate day
+preparation from the neighbour checks at release, retain checks
+on both sides of a join, and bound the number of staged days.
+
+At the measured allocation time, 7,305 repetitions of the CPU
+probe would use 4,058 allocated CPU-hours. Repeating the GPU
+probe would use 777 single-GPU hours and 3,109 host CPU-hours.
+Those are probe costs only, excluding weather, publication and
+retries. At four equally utilized GPUs per node the device
+time corresponds to 194 node-hours of capacity. No four-way
+scaling or billing equivalence was tested. Retain the existing
+production budget until repeated whole-chain trials include
+station inference, restart, validation, publication, queueing
+and measurements under comparable host contention.

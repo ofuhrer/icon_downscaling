@@ -91,6 +91,22 @@ reproduced the historical coverage by month, including 29 missing
 days in February 2008. Monthly job 6035356 reproduced all 35
 2019 wind and sample hashes and the March–April join.
 
+At 9bc40f8 full-day replays 6035668 and 6035672 reproduced
+all 14 variables for 8 January 2019 from fresh wind retrievals.
+Overlapping preparation and one-endpoint prefetch with analysis
+and writing took 467 s on four allocated CPUs with compiled vertical
+interpolation and 326 s with one normal-shared GPU for both remaps.
+Different shared hosts also differed on CPU-only work. Six-hour
+pairs 6035665 and 6035666 saved 30% and 40% from overlap. With
+two CPUs and staged inputs, GPU prefetch slowed 6035660 by 7%.
+Weather and station inference took 430 s separately in 6035326.
+Compare whole daily chains, including restart and publication,
+before changing the budget. Retain the original release code.
+SEK outputs measured 3.19 TB for 137,327 hours, with 7.38 TB
+of operational inputs separately (6035635, 6035639, 6035652).
+See the full-day performance and storage sections of
+`hybrid_wind/terrain_calibration.md`.
+
 At e777d37 a six-worker replay on one CPU node matched all 14
 February variables exactly. At a795396 job 6033706 repeated July
 including fresh input retrieval, restart, full audit and comparison

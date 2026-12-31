@@ -17,6 +17,15 @@ is **9,300 allocated shared CPU-hours, zero GPU node-hours and
 Allow separately for staging, validation and retries. The short
 parallel trial does not establish sustained throughput.
 
+A [streamed national replay](terrain_calibration.md#full-day-performance-comparison)
+reproduced the complete 8 January 2019 wind output with fresh
+archive reads in 467 s on four allocated CPUs or 326 s with
+one GPU added for remapping. The 430 s weather and station
+stage ran separately. Measure both together with publication
+and restart before changing the budget. See the [storage
+comparison with MLWind](terrain_calibration.md#hourly-storage-and-the-mlwind-comparison)
+for what each product includes.
+
 The new [conditional correction](#conditional-speed-correction)
 reduced hourly and annual-mean speed error at withheld stations
 against the dated blend in 2019 and 2023. The gain persisted
