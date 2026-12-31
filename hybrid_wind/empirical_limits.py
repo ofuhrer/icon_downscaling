@@ -163,6 +163,9 @@ def compare(h, year, pilot=False):
         with np.load(path) as first:
             np.testing.assert_array_equal(first["q1"], tables["q1"])
     save(Path("tables.npz"), **tables)
+    # The 2020 development comparison reduced lower misses but increased upper misses.
+    # Preserve the moment upper endpoint in a third, separately scored experiment.
+    candidates = {"empirical": trial, "lower_only": (trial[0], control[1])}
     records = []
     for label, mask in (
         ("all", True),
@@ -171,7 +174,7 @@ def compare(h, year, pilot=False):
         ("strong", obs > 8),
     ):
         ok = np.isfinite(obs) & mask
-        for method, (lo, hi) in (("moment", control), ("empirical", trial)):
+        for method, (lo, hi) in dict(moment=control, **candidates).items():
             records.append(
                 dict(year=year, group=label, method=method, **evaluate(obs[ok], lo[ok], hi[ok]))
             )
@@ -187,10 +190,13 @@ def compare(h, year, pilot=False):
             result[rows] = score
             return result
 
-        a, b = series(trial), series(control)
-        delta = (
-            paired_changes(a * 0, a, b, e, n, seed=year).iloc[[0]].assign(metric="interval_score")
-        )
+        b = series(control)
+        deltas = []
+        for name, band in candidates.items():
+            a = series(band)
+            change = paired_changes(a * 0, a, b, e, n, seed=year).iloc[[0]]
+            deltas.append(change.assign(metric="interval_score", method=name))
+        delta = pd.concat(deltas)
         delta.to_csv("changes.csv", index=False, mode="x")
         print(delta.round(5).to_string(index=False))
 
