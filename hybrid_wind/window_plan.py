@@ -96,7 +96,19 @@ def request(root, start, n, *, historical=False):
     return ("NONE" if historical else ",".join(ids)), result
 
 
-def commands(rev, sha, sites, rows, mode, jobs, *, anchor="previous", shared=False, joint=False):
+def commands(
+    rev,
+    sha,
+    sites,
+    rows,
+    mode,
+    jobs,
+    *,
+    anchor="previous",
+    shared=False,
+    joint=False,
+    solver_cpus=None,
+):
     historical = sites == "NONE"
     stream = "historical" if historical else "verification"
     dest = "calendar_pilot_27e992e" if historical else "pilot_27e992e"
@@ -132,6 +144,19 @@ def commands(rev, sha, sites, rows, mode, jobs, *, anchor="previous", shared=Fal
         or not re.fullmatch("[A-Z0-9,]+", sites)
     ):
         raise ValueError("invalid runtime selection")
+    launcher = []
+    if solver_cpus is not None:
+        if not (shared and joint and solver_cpus in (2, 8)):
+            raise ValueError("explicit CPU selection requires a shared joint window")
+        # Preserve the previously qualified inference and packing driver. Only the
+        # two-CPU solver submission uses the new wrapper, with the same solver tree.
+        from .joint_inventory import DRIVER, MANIFEST
+
+        if solver_cpus == 2:
+            launcher = [f"export SOLVE_REV={rev} SOLVE_SHA={sha}"]
+            allocation = "--mem=24G --time=00:55:00"
+        rev, sha = DRIVER, MANIFEST
+    cpus = solver_cpus or 8
     lines = [
         "set -eo pipefail",
         "[ ! -f /etc/profile.d/modules.sh ] || . /etc/profile.d/modules.sh",
@@ -140,11 +165,16 @@ def commands(rev, sha, sites, rows, mode, jobs, *, anchor="previous", shared=Fal
         f"export WINDOW_REV={rev} JOINT_INFERENCE={int(joint)}",
         f"export TEST_SITES={sites} ANCHOR={anchor} WIND_STREAM={stream}",
         'cd "$REPO_ROOT"',
-        "unset CYCLE_JOB BLOCK_JOB HOLDOUT_JOB",
+        "unset CYCLE_JOB BLOCK_JOB HOLDOUT_JOB SOLVE_REV SOLVE_SHA",
+        *launcher,
         "submit_wind_stage() {",
+        '    local script="$REPO_ROOT/hybrid_wind/window.sbatch"',
+        "    if [[ $1 == solve && -n ${SOLVE_REV:-} ]]; then",
+        '        script="$SCRATCH/icon_hicar/hybrid-${SOLVE_REV:0:7}/hybrid_wind/window.sbatch"',
+        "    fi",
         "    export STAGE=$1; shift",
         "    bash scripts/check_slurm_partition.sh pp-short >/dev/null",
-        '    id=$(sbatch -p pp-short --parsable --kill-on-invalid-dep=yes --job-name="w-$STAGE" -o "$REPO_ROOT/window-%j.log" "$@" hybrid_wind/window.sbatch)',
+        '    id=$(sbatch -p pp-short --parsable --kill-on-invalid-dep=yes --job-name="w-$STAGE" -o "$REPO_ROOT/window-%j.log" "$@" "$script")',
         "    [[ $id =~ ^[0-9]+$ ]]",
         '    echo "$BEGIN $STAGE $id"',
         "}",
@@ -180,7 +210,7 @@ def commands(rev, sha, sites, rows, mode, jobs, *, anchor="previous", shared=Fal
             lines.append("export CYCLE_JOB=$id")
         if mode in ("run", "solve"):
             lines.append(
-                f"submit_wind_stage solve {allocation} --cpus-per-task=8"
+                f"submit_wind_stage solve {allocation} --cpus-per-task={cpus}"
                 + (" --dependency=afterok:$CYCLE_JOB" if mode == "run" else "")
             )
             lines.append("export BLOCK_JOB=$id")
@@ -208,6 +238,12 @@ if __name__ == "__main__":
     emit.add_argument("--anchor", choices=["previous", "next"], default="previous")
     emit.add_argument("--joint", action="store_true")
     emit.add_argument("--shared", action="store_true")
+    emit.add_argument(
+        "--solver-cpus",
+        choices=(2, 8),
+        type=int,
+        help="use frozen joint inference at f65469e with a shared solver allocation",
+    )
     emit.add_argument("--historical", action="store_true")
     a = p.parse_args()
     if a.op == "build":
@@ -232,5 +268,6 @@ if __name__ == "__main__":
                 anchor=a.anchor,
                 shared=a.shared,
                 joint=a.joint,
+                solver_cpus=a.solver_cpus,
             )
         )

@@ -99,10 +99,20 @@ case "${STAGE:?}" in
         export CYCLE_JOB=$SLURM_JOB_ID
         check_wind_cycle ;;
     solve)
-        [[ $SLURM_CPUS_PER_TASK == 8 ]]
         check_wind_cycle
         export HISTORY_JOB=$CYCLE_JOB
-        bash "$REPO_ROOT/hybrid_wind/block.sbatch" ;;
+        if [[ $SLURM_CPUS_PER_TASK == 2 ]]; then
+            [[ ${SOLVE_REV:?} =~ ^[a-f0-9]{40}$ && ${SOLVE_SHA:?} =~ ^[a-f0-9]{64}$ ]]
+            [[ $JOINT_INFERENCE == 1 && $WINDOW_REV == f65469e637ff37d6060df680b86202393123ecb6 ]]
+            launcher="$s/hybrid-${SOLVE_REV:0:7}"
+            echo "$SOLVE_SHA  $launcher/window.sha256" | sha256sum -c -
+            sha256sum --quiet -c "$launcher/window.sha256"
+            echo "shared solver launcher $SOLVE_REV $SOLVE_SHA"
+            bash "$launcher/hybrid_wind/block.sbatch" --joint-two
+        else
+            [[ $SLURM_CPUS_PER_TASK == 8 && -z ${SOLVE_REV:-} ]]
+            bash "$REPO_ROOT/hybrid_wind/block.sbatch"
+        fi ;;
     check|finish)
         [[ ${BLOCK_JOB:?} =~ ^[0-9]+$ ]]
         check_wind_cycle "$s/hybrid/block-$BLOCK_JOB"

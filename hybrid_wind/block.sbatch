@@ -16,7 +16,14 @@ bash "${REPO_ROOT:?}/scripts/check_slurm_partition.sh" "${SLURM_JOB_PARTITION:?}
 [[ "$SLURM_JOB_PARTITION" == pp-short ]]
 s=$SCRATCH/icon_hicar
 cpu_reference=
-if (( $# )); then
+shared_joint=0
+if [[ $# == 1 && $1 == --joint-two ]]; then
+    [[ $SLURM_CPUS_PER_TASK == 2 && $AREA == swiss && $INTERVALS == 24 ]]
+    [[ ${HISTORY_JOB:?} == "${CYCLE_JOB:?}" && $HISTORY_JOB =~ ^[0-9]+$ && $STATIC_JOB == 6033247 ]]
+    [[ $COORDINATOR_COMMIT == 27e992e375b83fc085d659046c4973e984ca584c && $REPO_ROOT == "$s/hybrid-27e992e" ]]
+    [[ ${JOINT_INFERENCE:?} == 1 && ${SCOPED_FROZEN:-0} == 0 && ${WIND_WORKERS:-1} == 1 ]]
+    shared_joint=1
+elif (( $# )); then
     # Isolated allocation experiment. Only the launcher and reader use the new tree.
     [[ $# == 2 && $1 == --cpu-check && $2 =~ ^[0-9]+$ ]]
     [[ $AREA == swiss && $STATIC_JOB == 6033247 && ${HISTORY_JOB:?} =~ ^[0-9]+$ ]]
@@ -51,7 +58,7 @@ export PYTHONPATH=$REPO_ROOT OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 export ICON_EXTPAR=/oprusers/osm/opr.inn/data/ICON_INPUT/ICON-CH1-EPS/external_parameter_icon_grid_0001_R19B08_mch_tuned.nc
 export NUMBA_CACHE_DIR=$work/cache HICARPREP_RBF_THREADS=$SLURM_CPUS_PER_TASK
 if [[ $AREA == swiss ]]; then
-    [[ -n $cpu_reference ]] || (( SLURM_CPUS_PER_TASK >= 8 ))
+    [[ -n $cpu_reference ]] || (( shared_joint || SLURM_CPUS_PER_TASK >= 8 ))
 else
     [[ $AREA == cha ]]
 fi

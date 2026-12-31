@@ -3463,3 +3463,49 @@ def test_reporting_trial_requires_unchanged_pilot():
     day["totals"][1, 0, 0] += 1
     with pytest.raises(AssertionError):
         check_pilot(day, pilot)
+
+
+def test_shared_window_keeps_frozen_inference_and_changes_only_solve(tmp_path):
+    import subprocess
+    from hybrid_wind.joint_inventory import DRIVER, MANIFEST
+    from hybrid_wind.window_plan import commands
+
+    rows = [("2005-01-04T00", "a" * 64, "21"), ("2005-01-05T00", "a" * 64, "21")]
+    args = ("c" * 40, "f" * 64, "NONE", rows, "run", [])
+    for kwargs in [
+        dict(shared=True),
+        dict(joint=True),
+        dict(joint=True, shared=True, solver_cpus=1),
+    ]:
+        with pytest.raises(ValueError):
+            commands(*args, **dict({"solver_cpus": 2}, **kwargs))
+
+    driver = tmp_path / "icon_hicar" / ("hybrid-" + DRIVER[:7])
+    driver.mkdir(parents=True)
+    for n in (2, 8):
+        script = commands(*args, shared=True, joint=True, solver_cpus=n)
+        assert f"WINDOW_REV={DRIVER}" in script and f"WINDOW_SHA={MANIFEST}" in script
+        assert script.count("--dependency=afterok:") == 5
+        assert script.count(f"--cpus-per-task={n}") == 2
+        assert ("SOLVE_REV=" in script) == (n == 2)
+        # Exercise actual stage and launcher selection with a local replacement for sbatch.
+        script = "\n".join(
+            x
+            for x in script.splitlines()
+            if not x.startswith(("test ", "module ", "[ ! -f", "    bash scripts/"))
+        )
+        stub = """
+sbatch() { echo "$STAGE ${!#}" >&2; echo 123; }
+"""
+        run = subprocess.run(
+            ["bash", "-c", stub + script],
+            env={"SCRATCH": str(tmp_path)},
+            text=True,
+            check=True,
+            capture_output=True,
+        )
+        base = str(driver / "hybrid_wind/window.sbatch")
+        solve = base.replace(DRIVER[:7], "c" * 7) if n == 2 else base
+        assert (
+            run.stderr.splitlines() == [f"weather {base}", f"solve {solve}", f"finish {base}"] * 2
+        )
