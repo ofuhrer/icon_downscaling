@@ -30,12 +30,22 @@ With the same compiled vertical code on one shared CPU host,
 streaming cut elapsed time from 1,127 to 642 s. One GPU for
 remapping on a different host took 526 s. Keep four station
 inference threads for exact replay. A two-thread test changed
-the target slightly and failed the exact comparison. Prefer CPU
-streaming for lower latency. Repeat historical cases and test
+the target slightly and failed the exact comparison. Repeat historical cases and test
 recovery from input exceptions before changing the cost estimate
 or replacing the staged workflow. The private trial remains
 separate from the 47-day selection. It missed all 33 strong
 valley hours on this date.
+
+With [four station threads on six allocated CPUs](terrain_calibration.md#smaller-cpu-allocation-with-four-inference-threads),
+8 January and 7 July replays averaged 583 s with exact results.
+Eight CPUs averaged 546.5 s. Six saved 20% in allocated CPU time.
+[Moving the terrain adjustment and pressure solve to one GPU](terrain_calibration.md#coupled-gpu-balance-with-live-station-inference)
+in addition to both remaps averaged 428.5 s with eight host
+CPUs. Seventeen wind values differed by at most 2.39e-7 m/s.
+Waiting for and reading station maps took 60% of elapsed time
+through wind file close. Prefer six CPUs for economical exact
+replays. Test GPU balance for lower latency. Both estimates
+come from two days with private scratch publication.
 
 The [directional correction](terrain_calibration.md#wind-direction-relative-to-the-terrain)
 reduced point speed error against MLWind and the dated blend in

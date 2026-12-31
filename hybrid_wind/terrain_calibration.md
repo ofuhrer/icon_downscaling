@@ -1452,6 +1452,21 @@ the serial six-hour GPU replay 6035660 spent under two seconds
 outside initial load, six loads and six analyses, including
 output and all other loop overhead.
 
+The daily profiles constrain the possible gain from overlapping
+hourly writes. In the pinned 27e992e writer each step timer
+includes field assignment. Subtract the nested `DirectDomain.hour`
+time from each step and omit the first step, which must wait for
+the second wind state. The remaining 23 steps left 11.45 of
+408.0 s on CPU and 4.86 of 281.3 s with GPU remapping for **all**
+other work including writes, input waits and target adjustment.
+Even hiding this whole remainder would save only 2.8% and 1.7%
+of the respective loops at these rates. This excludes file
+creation, close and publication. The full-day `Terrain.balance`
+calls took 392 and 274 s, about 84% of retrieval through close
+in both profiles. Pressure projection alone accounted for 173 and
+118 s within those calls. This motivates testing the entire
+terrain and balance calculation on the device.
+
 For scale, the original 6035326–6035328 chain took 430 s for
 weather and station inference, 1,113 s for the solve with its
 checks, and 54 s for verification and publication. Within the
@@ -1542,7 +1557,7 @@ Against nid001229, one GPU saved 10 s in January and 21 s in July,
 about 2–4% of the allocation time. All GPU trials used nid001064.
 Hosts and simultaneous activity were uncontrolled.
 
-Prioritize the CPU pipeline for further testing. At 536–547 s
+With only remapping on CUDA, prefer CPU streaming. At 536–547 s
 per day, the two nid001229 runs scale to 8,701–8,880 allocated
 CPU-hours. The slower CPU timing gives 12,808. At 526 s per day
 the GPU runs scale to 1,067 single-GPU hours plus 8,539 allocated
@@ -1605,8 +1620,8 @@ allocated CPU-hour estimate for the staged historical workflow.
 The verification timings include station checks that would be
 separate for historical processing. Retain the staged cost estimate
 until repeated historical trials measure comparable work. Prioritize
-CPU streaming for lower latency. Reserve the GPU option for testing
-throughput under simultaneous jobs.
+CPU streaming over the serial chain. For GPU processing see the
+[subsequent balance trials](#terrain-adjustment-and-mass-projection-on-one-gpu).
 
 The two pipelines spent 23.84 and 34.83 s respectively waiting
 and reading the first station result. The other 23 together cost
@@ -1618,6 +1633,14 @@ times overlap. The 116 s difference between the two jobs includes
 host speed and contention. Only the two interpolations ran on
 the GPU. The 8 January and 7 July replays above saved just 10
 and 21 s on the same pair of hosts.
+
+Slurm TotalCPU divided by elapsed time gives 1.89, 4.17 and 3.99
+CPUs busy on average for the serial, CPU pipeline and GPU pipeline
+jobs. The CPU pipeline used 2,676 CPU-seconds versus 2,132 in the
+serial job, while requiring 43% fewer allocated CPU-seconds.
+The CPU speedup came from concurrency. The original eight-CPU
+allocation still had spare capacity on average. The three batch
+steps peaked at 13.4, 18.5 and 16.1 GiB respectively.
 
 Job 6035784 at f6d2780 independently reread the three durable
 trials in 58 s. All input digests, all 14 wind variables, all 24
@@ -1664,7 +1687,120 @@ the archived speed, u and v were 0.00000763, 0.00000477 and
 0.00000573 m/s. The changes are consistent with floating-point
 reordering, but the experiment changed allocation and station
 thread count together. Retain four station threads for exact
-replay. Reducing the allocation alone remains untested.
+replay.
+
+### Smaller CPU allocation with four inference threads
+
+At 319af67 we kept the f65469e station analysis on four threads
+in both arms, with solver 27e992e and HICAR 0294a983. Each pair
+started within three seconds. The two pp-long hosts exchanged
+allocations in July. All cases read fresh inputs and checked
+all 14 wind file variables and all 24 packed interval pairs
+exactly against the reference, including the restart and
+private publication checks.
+
+| 2019 | Job | Host | CPUs | Through close (s) | Job (s) | Allocated CPU-h |
+|---|---:|---|---:|---:|---:|---:|
+| 8 January | 6035871 | nid001229 | 6 | 494.0 | 582 | 0.970 |
+| 8 January | 6035872 | nid001230 | 8 | 458.3 | 547 | 1.216 |
+| 7 July | 6035895 | nid001230 | 6 | 497.0 | 584 | 0.973 |
+| 7 July | 6035896 | nid001229 | 8 | 462.4 | 546 | 1.213 |
+
+The six-CPU jobs averaged 583 s versus 546.5 s on eight CPUs.
+That costs 6.7% in elapsed time and saves 20.0% of allocated
+CPU-hours. At fixed CPU capacity this suggests 25% more days
+per hour if independent tasks scale without contention. Station
+inference took 313–318 s on six CPUs and 269–271 s on eight.
+After the first map, total waits and reads for the remaining
+23 maps were under 1.4 s per job. Extrapolating 7,305 days
+gives 7,098 vs 8,872 allocated CPU-hours. These timings use
+scratch publication, two reference days and no retries. Test
+six CPUs first for historical throughput, including durable
+storage and concurrent jobs, before changing the 9,408 CPU-hour
+planning estimate.
+
+### Terrain adjustment and mass projection on one GPU
+
+The [private CUDA replay](README.md#cpu-allocation-and-gpu-mass-balance)
+at c979f94 retains solver 27e992e and HICAR 0294a983. CuPy 13.6.0
+runs the frozen terrain and pressure routines in double precision
+including both cosine transforms, vertical solve and flux checks.
+Both interpolations also run on CUDA. Station analysis, endpoint
+storage, scalar target construction, rotation, hourly averaging
+and NetCDF remain on the host. The driver transfers both wind
+states for every hour and samples corrected 10 m velocities on
+the GPU. Setup, kernel compilation on first use inside the solve,
+transfers and synchronization enter the elapsed comparison. The
+probe permits at most 1e-5 m/s absolute difference per wind
+value and absolute closure error at most 1e-9 kg m⁻² s⁻¹.
+Strict equality remains in force for the other ten variables.
+
+On normal-shared, 6035938 matched the first retained hour of
+8 January 2019 in all three wind fields. Two fresh six-hour
+pairs then used one PG506-232 and four Slurm CPUs on nid001041.
+Each pair reversed which version ran first relative to the other
+pair. Both had identical archived station targets and freshly
+retrieved REA-L winds. Timings run from archive launch through
+NetCDF close, excluding the comparison itself and module setup.
+
+| 2019 | Job | First | Remap only (s) | Remap and balance (s) | Saving |
+|---|---:|---|---:|---:|---:|
+| 8 January | 6035940 | Remap only | 101.56 | 57.00 | 44% |
+| 7 July | 6035942 | Remap and balance | 146.88 | 77.72 | 47% |
+
+The second process could reuse the host Numba cache. The July
+pair shared the node with the January full replay below. Both
+factors affect timing. All six-hour speeds matched. Three
+component values differed in January and one in July, by at
+most 3.73e-9 m/s. The largest flux residual was 1.12e-13
+kg m⁻² s⁻¹. The first hourly analysis took 16.6 and 19.5 s
+on CUDA, including kernel compilation. The remaining five
+averaged about 1.1 s on each run. The next wind load averaged
+several seconds, so the analysis could finish before the
+prefetched state was ready.
+
+### Coupled GPU balance with live station inference
+
+At 2d8e30e the same GPU calculation ran on full reference days
+with the four-thread f65469e inference path. Both jobs used
+eight Slurm CPUs and one GPU on nid001041. The job includes
+fresh retrieval, compilation, comparison with the original,
+restart and seam checks, scratch publication and packed limit
+readback. Queue waits of 27 and 11 s are excluded. Both jobs
+matched all input digests and all 24 pairs of packed limits.
+
+| 2019 | Job | Through close (s) | Job (s) | Station wait and read (s) | Changed speed / u / v values |
+|---|---:|---:|---:|---:|---|
+| 8 January | 6035941 | 345.2 | 460 | 205.5 | 0 / 4 / 4 |
+| 7 July | 6035943 | 304.9 | 397 | 182.3 | 1 / 3 / 5 |
+
+Across the two days, 17 stored wind values differed from the
+frozen CPU outputs. The largest change was 2.39e-7 m/s or less.
+All 48 residual diagnostics changed. The largest absolute
+residual was 1.51e-13 kg m⁻² s⁻¹. Use CPU streaming or GPU
+remapping alone when exact archived values are required.
+
+Waiting for and reading station maps occupied about 60% of
+launch through close in both cases. Even excluding the first
+map, the solver spent 153 and 141 s obtaining the remaining 23
+maps. Corresponding waits on eight CPUs were about one second
+per day. The inference loops on the GPU host took 251 and
+215 s. These overlap the solver and must not be added to its
+timing. Measure faster station inference and concurrent days
+before further optimizing the pressure solve.
+
+Relative to the eight-CPU jobs on the same dates, the full
+GPU replays took 16% and 27% less wall time. Different hosts,
+queue delays and varying contention preclude attribution of
+the entire gain to the GPU. At the two-day average of 428.5 s
+per day, 7,305 days would use about 870 single-GPU hours plus
+6,956 host CPU-hours. That is 217 GPU node-hours at hypothetical
+four-way occupancy. Neither four-way throughput nor billing
+equivalence was measured. Six CPUs alone project to only about
+142 more host CPU-hours. Choose six CPUs for economical exact
+replays, and consider GPU balance when time to solution matters
+and the measured roundoff is acceptable. Test both with durable
+historical publication before selecting an archive workflow.
 
 ## Twelve days preceding the existing windows
 

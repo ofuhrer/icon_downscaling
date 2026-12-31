@@ -108,9 +108,20 @@ limits covered just 40/109 strong observations on that day.
 At d87bc69 the two-thread station inference replay 6035786
 changed the posterior slightly and failed before publication.
 Retain four inference threads (6035787, drift check 6035808).
-Prefer CPU streaming for latency. Repeat comparable historical
-trials with exceptions and simultaneous jobs before revising
-the budget. See hybrid_wind/terrain_calibration.md.
+
+At 319af67, six allocated CPUs with four inference threads
+matched all archived variables and packed limits, averaging
+583 s versus 546.5 s on eight CPUs for 8 January and 7 July
+2019 (6035871/72, 6035895/96). This saved 20% in allocated
+CPU time. At c979f94, 6035938/40/42 tested CUDA terrain
+adjustment and mass projection. Full replays 6035941/43 at
+2d8e30e averaged 428.5 s on eight CPUs and one normal-shared
+GPU. Seventeen wind values differed by at most 2.39e-7 m/s.
+Peak mass residual was 1.51e-13 kg m⁻² s⁻¹. Station waits and
+reads took 60% through close. Try six CPUs for economical
+exact replays or GPU balance for lower latency. Test durable
+historical publication and contention before revising the budget.
+See hybrid_wind/terrain_calibration.md.
 
 At e777d37 a six-worker replay on one CPU node matched all 14
 February variables exactly. At a795396 job 6033706 repeated July

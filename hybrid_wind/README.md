@@ -1860,6 +1860,38 @@ and the 24 pairs of packed limit grids. The NetCDF attributes
 record the accelerated driver, mode and compiled library digest.
 Those attributes and new receipts make file hashes different.
 
+### CPU allocation and GPU mass balance
+
+Use the same command with a new window revision and its manifest
+digest. For 319af67 or 2d8e30e use `fresh` with six or eight CPUs
+on pp-long. Both keep four BLAS threads for station inference.
+For 2d8e30e use eight CPUs and one GPU on normal-shared, with
+`fresh` for GPU remapping or `balance` to also run the 24-layer
+terrain adjustment and pressure solve on the GPU. Both use live
+wind and weather inputs, an existing reference and private scratch
+publication. See the [measurement and limits](terrain_calibration.md#smaller-cpu-allocation-with-four-inference-threads).
+
+For the balance path stage the CPython 3.11 Linux x86-64 wheels
+of `cupy-cuda12x==13.6.0` and `fastrlock==0.8.3` in
+`$SCRATCH/icon_hicar/gpu-balance-wheels-136`. The batch script
+checks both SHA-256 values and extracts them into the job's
+private dependency directory. Keep the project NumPy and SciPy.
+The smaller c979f94 probe uses the same two wheels and setup,
+four CPUs and one GPU. Follow the interpolation replay above
+with the CUDA build for both `gpu` and `gpu-balance`, adding
+`$work/deps` to PYTHONPATH and setting CUPY_CACHE_DIR to
+`$work/cupy` as in the 2d8e30e script. Start on one retained
+hour, then compare live six-hour runs with reversed order in
+separate allocations. Each invocation needs an empty directory.
+
+Only the private GPU balance probe allows roundoff against a
+reference. Check every 10 m component and speed to 1e-5 m/s
+absolute, require peak absolute flux residual at most 1e-9
+kg m⁻² s⁻¹ and exact equality for the other ten variables.
+Record the number and maximum magnitude of changes. Keep the
+strict comparisons for CPU and remap-only replays. No balance
+probe may supply a new historical or verification day.
+
 ### Sensitivity to selection of weather periods
 
 At 2a0646e or later, use `year_samples available --episodes` on a
