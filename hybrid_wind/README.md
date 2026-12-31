@@ -7,6 +7,20 @@ analysis, I/O and retries. Account for CPU preparation and storage separately.
 Keep 2020 for development. Reserve 2019 and 2023 spatial holdouts for independent
 evaluation after checking actual training and observation availability.
 
+## Current status
+
+The national pilot runs on shared CPUs. The tested archive unit
+is a complete UTC day. Two consecutive opening days passed
+publication, repeat publication, restart and comparison with
+the earlier national runs. See the [resource estimate](qualification.md#shared-cpu-planning-sample)
+and [independent comparison](qualification.md#eight-days-across-four-quarters).
+Keep the analysis experimental. Strong valley winds, high-site
+uncertainty and full-year performance remain unresolved.
+
+Use the [calendar pilot procedure](#consecutive-verification-pilots)
+for historical windows. The older single-hour and research cases
+below document development and separate controls.
+
 ## First hypothesis
 
 Does a terrain-following diagnostic calculation retain useful wind structure

@@ -67,11 +67,13 @@ day. Exclude verification, uncertainty, setup and exceptional retries.
 At e3dfd87, shared 3 January 2019 replay 6034223 matched all 14
 variables and the file digest of exclusive run 6034086. Comparison
 6034298 verified a drop from 63.15 to 2.65 allocated CPU-hours.
-Shared solve times ranged from 1,082 to 1,259 s over
-three days. The integrated historical finish took 64 s on four CPUs
-on 1 January 2005. Using this finish and the stage averages gives
-about 23,200 shared CPU-hours, zero GPU or exclusive node time.
-Validate sustained throughput and repeat the finish timing.
+Nine shared solves ranged from 871 to 1,259 s on eight CPUs.
+Across those days weather and GP averaged 431 s on four CPUs.
+The historical finish including retry averaged 53.5 s on four
+CPUs over 1–2 January 2005. These rates imply about 20,800
+allocated shared CPU-hours, zero GPU or exclusive node time.
+Budget 3.03 TB for the three fields and 16 GB scratch per active
+day. Test sustained throughput before a production decision.
 
 At e777d37 a six-worker replay on one CPU node matched all 14
 February variables exactly. At a795396 job 6033706 repeated July
@@ -337,13 +339,15 @@ At 297e0a6 a dry run across all 7,305 days reproduced 175,320
 hourly counts from 240 monthly station files. Jobs 6034304 and
 6034309 reproduced all 24 opening GP maps exactly with the
 monthly package. The missing lag was filled once at archive start.
-At 297e0a6 the shared 1 January 2005 solve 6034339 and publication
-6034340 passed. Comparison 6034348 matched all 14 variables of
-6033457. Restart check 6034443 at c077c22 verified the separate
-calendar_pilot_27e992e and identified 2 January as the next gap.
-After the seasonal pilots check 6034517–6034519, then 6034520 for
-the first join. Compare against 6033458 before extending further.
-Keep the pilot destinations separate.
+At 297e0a6 jobs 6034339–6034340 and 6034517–6034519 solved
+and published 1–2 January 2005 including repeat publication.
+At 43e9a55 checks 6034648 and 6034656 matched common predictors
+at 77 original stations and all grid columns, and all 14 output
+variables of 6033457 and 6033458. Restart check 6034520 at
+c077c22 verified 48 hours, one join and 7,303 days remaining in
+calendar_pilot_27e992e. The first gap is 3 January at 00 UTC.
+Keep the overlapping pilot archives separate. Before extending
+beyond pilots, review strong winds and interval reliability.
 See the [methods and evidence](../hybrid_wind/qualification.md).
 
 ## 2020 Swiss wind campaign

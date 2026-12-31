@@ -5,6 +5,10 @@
 for the inputs to 175,320 hourly analyses. The [station calendar](#historical-pilot)
 also passed the 20-year scheduling check. The archive still needs
 daily decoding and validation. Production remains unqualified.
+The [two-day restart](#two-day-restart-and-updated-production-estimate)
+passed. Nine shared solves and two measured finishes imply about
+20,800 shared CPU-hours, zero GPU node-hours and 3.03 TB for
+the three 10 m fields over 7,305 days.
 
 On [eight days across four quarters](#eight-days-across-four-quarters)
 of 2019, the hybrid reduced speed MAE from 1.391 to 1.342 m/s
@@ -25,11 +29,10 @@ For [1–7 January](#seven-consecutive-days-in-january) the hybrid
 scored 1.597 m/s for speed against 1.618 for the gridded blend
 and 1.541 for point MLWind. Nominal 90% coverage fell to 53.5%
 at high sites. The week shares two days with the eight-day sample.
-The [annual station
-controls](#independent-2019-point-benchmarks) show that short samples
+The [annual station controls](#independent-2019-point-benchmarks) show that short samples
 can reverse the ranking of site means. Complete the full 2019
 comparison before interpreting annual skill. The [resource
-estimates](#national-compute-and-storage) use CPU allocations only.
+estimates](#shared-cpu-planning-sample) use CPU allocations only.
 
 The [2023 annual controls](#independent-replication-in-2023)
 show persistent bias in annual means across the two reserved
@@ -3235,3 +3238,75 @@ with all three events still missed. The strong-wind improvement
 came with higher overall errors and 32 additional storm false
 alarms. Retain the frozen method. No additional national solve
 is warranted by this comparison alone.
+
+## Two-day restart and updated production estimate
+
+The separate calendar pilot uses 297e0a6 for scheduling, frozen
+27e992e numerics and HICAR pin 0294a983. For 2 January 2005
+6034517–6034519 completed the hourly analyses, shared solve,
+publication and repeat publication. The common wind field and
+shifted predictors agreed across midnight. Mean absolute speed
+change was 0.290 m/s. Batch solver peak RSS was 12.95 GiB within
+a 24 GiB request. The second file was 410,360,365 bytes. Its
+maximum absolute residual was below 1.07 × 10⁻¹³ kg m⁻² s⁻¹.
+
+At c077c22 restart audit 6034520 found 48 consecutive hours, two
+eligible products, one verified join, no incompatible files and
+7,303 days remaining. The next start is 3 January 2005 at 00 UTC.
+The pair used 827,773,735 bytes of NetCDF and 5.56 allocated
+CPU-hours for the three production stages. The audit itself took
+20 s on two CPUs. The two pilot archives overlap in time. Do not
+add their durations.
+
+The old opening files predate the predictor receipts. Requiring
+both receipts failed in 6034627. Comparing raw predictor hashes
+in 6034628 also failed because the hashes incorporate the ordered
+station list. At 43e9a55 jobs 6034648 and 6034656 used the sealed
+original weather files and verified their digests against the old
+publications. All 77 original stations occurred in the 121-site
+calendar. After selecting the same station order and all grid
+columns, the three shifted 10 m wind-speed predictors matched
+exactly at every hour. The new predictor receipts matched the
+complete 121-site inputs. All 14 NetCDF variables matched the
+original 6033457 and 6033458 products exactly. The station
+packages and target-file digests differ as expected.
+
+### Shared CPU planning sample
+
+Use the nine national days with shared eight-CPU solves. The
+table gives Slurm elapsed seconds. Use the shared replay for
+3 January, with the original four-CPU weather preparation.
+Only the opening pair used the historical finish, which includes
+repeat publication, readback and predictor receipts.
+
+| UTC date | Weather job | Seconds on 4 CPUs | Solve job | Seconds on 8 CPUs | Historical finish job | Seconds on 4 CPUs |
+|---|---:|---:|---:|---:|---:|---:|
+| 2005-01-01 | 6034304 | 342 | 6034339 | 1,259 | 6034340 | 64 |
+| 2005-01-02 | 6034517 | 298 | 6034518 | 871 | 6034519 | 43 |
+| 2019-01-03 | 6034085 | 442 | 6034223 | 1,194 | — | — |
+| 2019-03-31 | 6034232 | 517 | 6034317 | 1,082 | — | — |
+| 2019-04-02 | 6034416 | 419 | 6034417 | 1,030 | — | — |
+| 2019-07-02 | 6034419 | 494 | 6034420 | 900 | — | — |
+| 2019-10-02 | 6034422 | 410 | 6034423 | 957 | — | — |
+| 2019-12-30 | 6034538 | 440 | 6034539 | 902 | — | — |
+| 2023-01-01 | 6034589 | 514 | 6034626 | 1,154 | — | — |
+
+Scaling each stage's mean elapsed time by CPUs and 7,305 days
+gives 3,496 CPU-hours for inputs and inference, 16,863 for the
+solver and 434 for the finish. The updated total is **20,793
+allocated shared CPU-hours, zero GPU node-hours**. This replaces
+the provisional three-solve extrapolation above. With publication
+fixed at 53.5 s, scaling individual days gives 16,992–23,648
+CPU-hours. This range illustrates timing sensitivity and carries
+no statistical coverage guarantee. Shared CPU-hours are not
+exclusive CPU node-hours. Serial wall time before queueing is
+about 129 days. Parallel throughput at archive scale is untested.
+
+The 20 full days in the original pilot contain 8,303,655,046
+NetCDF bytes, projecting to 3.03 TB for speed and both vector
+components. Allow about 16 GB scratch per active day. The estimate
+excludes permanent uncertainty fields, independent validation,
+network preparation, exceptional input recovery and sustained
+I/O contention. Completing 349 more reserved days at the same
+rate would take about 993 allocated CPU-hours before verification.
+No such campaign or 20-year production allocation has been launched.
