@@ -90,3 +90,20 @@ def test_convex_speed_ceiling_bound_with_calm_endpoint_and_turn():
     assert ref["any_target"][0, 1] == ref["background"][0, 1]
     with pytest.raises(ValueError):
         limits(*args, hi + 1, hi, lo, lo)
+
+
+def test_wind_level_interpolation_skips_prefix_and_preserves_components():
+    from hybrid_wind.valley_levels import sample, LEVELS
+
+    a = np.tile([999.0, 986.0, 0.0, 4.0, 8.0, 12.0], (24, 1))
+    fields = {
+        "NWP_" + k + level: a * (i + 1) * sign
+        for i, level in enumerate(LEVELS)
+        for k, sign in [("U_", 1), ("V_", -1)]
+    }
+    values = sample(fields, np.array([2, 4]), np.array([3, 5]), 2, (2, 2))
+    assert values.shape == (24, 2, 3, 2)
+    np.testing.assert_allclose(values[0, :, 0, 0], [2.5, 8.5])
+    np.testing.assert_allclose(values[1, :, 2, 1], [-7.5, -25.5])
+    with pytest.raises(ValueError):
+        sample(fields, np.array([0]), np.array([4]), 2, (2, 2))
