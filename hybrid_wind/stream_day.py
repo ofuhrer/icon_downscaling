@@ -244,6 +244,7 @@ def replay(cycle, original, driver, inference, mode, schedule):
         f.stream_driver = os.environ["STREAM_REV"]
         f.stream_mode = mode
         f.stream_schedule = schedule
+        f.stream_cpus = int(os.environ["SLURM_CPUS_PER_TASK"])
         f.stream_manifest = os.environ["STREAM_SHA"]
         f.stream_library = digest(Path("remap.so"))
     produce.validate(staging, signature, dom, hours, kind)
