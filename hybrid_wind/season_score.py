@@ -18,20 +18,40 @@ from .replay import save
 from .score_directions import angle_error
 from .score_pair import spatial_difference
 from .season_read import CONTROL, producer
-from .season_sample import WAVES, EXTENSION, EIGHT_MONTHS, MONTHLY
+from .season_sample import WAVES, EXTENSION, EIGHT_MONTHS, MONTHLY, REPLICATION
 from .vector_control import controls
 from .window_plan import request
 
 
+def reference(h, day, point):
+    d = observations(h, day)
+    names, [(start, sha, counts)] = request(
+        h, datetime.fromisoformat(day), 1, replication=day in REPLICATION
+    )
+    if start != day + "T00":
+        raise ValueError("wrong date")
+    np.testing.assert_array_equal(d["ids"], names.split(","))
+    np.testing.assert_array_equal(d["counts"], np.array(counts.split(","), int))
+    if np.any(np.diff(point["ending"]) != np.timedelta64(1, "h")):
+        raise ValueError("unordered or incomplete point calendar")
+    ix = np.searchsorted(point["ending"], d["ending_utc"])
+    if ix[-1] >= len(point["ending"]):
+        raise ValueError("point calendar truncated")
+    np.testing.assert_array_equal(point["ending"][ix], d["ending_utc"])
+    for k in ("ids", "tpi"):
+        np.testing.assert_array_equal(point[k], d[k])
+    for k in ("obs", "mlwind"):
+        np.testing.assert_array_equal(point[k][ix], d[k])
+    return d, sha, ix
+
+
 def read(h, folder, day, point):
     pin = CASES[day][1] if day == CONTROL else producer(day)
-    d = observations(h, day)
+    d, sha, ix = reference(h, day, point)
     src = sealed(folder, day)
-    names, [(start, sha, counts)] = request(h, datetime.fromisoformat(day), 1)
     with np.load(src) as f, np.load(sealed(folder / "trace", day)) as t:
         if (
-            start != day + "T00"
-            or t["site_sha"] != digest(src)
+            t["site_sha"] != digest(src)
             or f["recipe"][1] != sha
             or (f["revision"], f["manifest"]) != pin
             or f["recipe"][-1] != pin[0]
@@ -39,15 +59,8 @@ def read(h, folder, day, point):
             raise ValueError("wrong forecast or trace")
         for k in ("ids", "ending_utc", "counts", "e", "n", "excluded"):
             np.testing.assert_array_equal(f[k], d[k])
-        np.testing.assert_array_equal(t["ids"], names.split(","))
+        np.testing.assert_array_equal(t["ids"], d["ids"])
         np.testing.assert_array_equal(t["ending_utc"], d["ending_utc"])
-        np.testing.assert_array_equal(f["counts"], np.array(counts.split(","), int))
-        ix = np.searchsorted(point["ending"], d["ending_utc"])
-        np.testing.assert_array_equal(point["ending"][ix], d["ending_utc"])
-        np.testing.assert_array_equal(point["ids"], d["ids"])
-        np.testing.assert_array_equal(point["obs"][ix], d["obs"])
-        np.testing.assert_array_equal(point["mlwind"][ix], d["mlwind"])
-        np.testing.assert_array_equal(point["tpi"], d["tpi"])
         raw = f["raw"]
         gp, center = np.moveaxis(f["targets"], 1, 0)
         np.testing.assert_allclose(t["scale"], 1, atol=1e-6, rtol=0)
@@ -160,12 +173,15 @@ def stack(items, index):
     return {k: np.concatenate([item[index][k] for item in items]) for k in items[0][index]}
 
 
-def run(h, folder, mode):
-    path = h / "corridor-transfer-8893511/predictions-2019.npz"
-    if digest(path) != PREDICTIONS[2019]:
+def point_series(h, year):
+    path = h / f"corridor-transfer-8893511/predictions-{year}.npz"
+    if digest(path) != PREDICTIONS[year]:
         raise ValueError("changed annual point series")
     with np.load(path) as file:
-        point = {k: file[k] for k in ("ending", "obs", "ids", "mlwind", "directional", "tpi")}
+        return {k: file[k] for k in ("ending", "obs", "ids", "mlwind", "directional", "tpi")}
+
+
+def run(h, folder, mode):
     days = {
         "pilot": (CONTROL,),
         "first": WAVES[0],
@@ -174,7 +190,11 @@ def run(h, folder, mode):
         **{f"batch{i}": dates for i, dates in enumerate(EXTENSION, 1)},
         "eight_months": EIGHT_MONTHS,
         "monthly": MONTHLY,
+        "replica_pilot": (min(REPLICATION),),
+        "replica": REPLICATION,
     }[mode]
+    (year,) = {int(day[:4]) for day in days}
+    point = point_series(h, year)
     cases = {day: read(h, folder, day, point) for day in sorted(days)}
     meta = next(iter(cases.values()))[0]
     for d, *_ in cases.values():

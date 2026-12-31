@@ -13,23 +13,27 @@ from .corridor_stream_sites import NEW, PAIR
 from .corridor_window_score import STORM_PAIRS, read
 from .daily import sealed
 from .dense_score import speed_metrics
-from .holdout import MODEL, PLAN
+from .holdout import MODEL
+from .point_year import PLANS
 from .interval_transfer import evaluate
 from .produce import digest
 from .vector_control import controls
-from .vector_reference import POINT
-from .year_samples import VECTORS
+from .conditional_transfer import CASES
 
 
 def observations(root, day):
-    plan = root / "quality-reserved-747e56d/plan-2019.npz"
-    point = sealed(root / "point_year-6033949", "sample")
-    vectors = root / "year-vector-d626002/vector_year.npz"
-    if tuple(map(digest, (plan, point, vectors))) != (PLAN, POINT, VECTORS):
+    year = int(day[:4])
+    _, source, point_sha, archive, vector_sha = CASES[year]
+    plan = root / f"quality-reserved-747e56d/plan-{year}.npz"
+    point = sealed(root / source, "sample")
+    vectors = root / archive / "vector_year.npz"
+    if tuple(map(digest, (plan, point, vectors))) != (PLANS[year], point_sha, vector_sha):
         raise ValueError("unverified independent station inputs")
     ends = np.datetime64(day, "h") + np.arange(1, 25)
     with np.load(plan) as p, np.load(point) as g, np.load(vectors) as v:
         ix = np.searchsorted(p["ending_utc"], ends)
+        if ix[-1] >= len(p["ending_utc"]) or not p["margin"][ix].all():
+            raise ValueError("outside the reserved hours")
         for a in (p, g, v):
             np.testing.assert_array_equal(a["ending_utc"][ix], ends)
         smn = p["smn"]
@@ -38,7 +42,8 @@ def observations(root, day):
         np.testing.assert_array_equal(p["ids"][smn], v["ids"])
         np.testing.assert_array_equal(good[:, smn], v["good"][ix])
         if (
-            not p["margin"][ix].all()
+            g["plan_sha"] != PLANS[year]
+            or v["plan_sha"] != PLANS[year]
             or g["model_sha"] != MODEL
             or set(p["context"]) & set(g["excluded"])
         ):

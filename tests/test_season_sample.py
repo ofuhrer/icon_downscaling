@@ -405,3 +405,41 @@ def test_replication_rejects_unplanned_window(tmp_path, date, n, historical):
 
     with pytest.raises(ValueError):
         request(tmp_path, datetime.fromisoformat(date), n, replication=True, historical=historical)
+
+
+def test_reference_checks_2023_date_station_order_and_support(monkeypatch):
+    from hybrid_wind import season_score
+    import numpy as np
+
+    day = "2023-01-04"
+    t = np.datetime64(day, "h") + np.arange(1, 25)
+    d = dict(
+        ending_utc=t,
+        ids=np.array(["A", "B"]),
+        counts=np.ones(24, int),
+        obs=np.ones((24, 2)),
+        mlwind=np.zeros((24, 2)),
+        tpi=np.array([-51.0, 10.0]),
+    )
+    d["obs"][5, 0] = np.nan
+    point = dict(ending=t, **{k: d[k].copy() for k in ("ids", "obs", "mlwind", "tpi")})
+
+    def request(h, start, n, *, replication):
+        assert replication and n == 1 and start.isoformat(timespec="hours") == day + "T00"
+        return "A,B", [(day + "T00", "sha", ",".join(["1"] * 24))]
+
+    monkeypatch.setattr(season_score, "observations", lambda h, day: d)
+    monkeypatch.setattr(season_score, "request", request)
+    _, sha, ix = season_score.reference(None, day, point)
+    assert sha == "sha"
+    np.testing.assert_array_equal(ix, np.arange(24))
+    with pytest.raises(AssertionError):
+        season_score.reference(None, day, dict(point, ids=point["ids"][::-1]))
+    for bad in (t[::-1], t[:-1]):
+        with pytest.raises(ValueError, match="point calendar"):
+            season_score.reference(None, day, dict(point, ending=bad))
+    with pytest.raises(AssertionError):
+        season_score.reference(None, day, dict(point, obs=np.nan_to_num(point["obs"])))
+    d["counts"][0] = 2
+    with pytest.raises(AssertionError):
+        season_score.reference(None, day, point)
