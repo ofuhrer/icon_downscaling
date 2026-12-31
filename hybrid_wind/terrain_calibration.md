@@ -1267,6 +1267,113 @@ grid winds before applying any adjustment or interpreting trends.
 A point multiplier alone cannot establish a physically consistent
 vector adjustment or homogeneous climate series.
 
+### Station availability after mass projection
+
+[Replay the bounded directional candidate](README.md#network-changes-through-mass-projection)
+at 3a23a4d with HICAR 0294a983. Keep each hour's weather,
+terrain, 24 levels, wind endpoints, calibration, 75% update
+and pressure solver fixed. Limit the conditioning observations
+to those available at matching 2005 UTC intervals, or use
+the fixed 19 stations from the annual comparison. Keep actual
+gaps in both cases. Compare with the retained full network on
+the same grid. No site-specific multiplier is applied.
+
+The pilot on 9 January 2019, 01–02 UTC, reproduced both original
+statistical targets across the whole grid, all three projected
+wind fields and the maximum mass residual exactly. Job 6036360
+took 216 s on eight pp-long CPUs. For the 2005 pattern Ricken
+changed by +0.321 m/s immediately before projection and +0.323
+afterwards. The corresponding changes for fixed membership
+were +0.308 and +0.310. In this hour there were 119, 21 and 19
+reports in the actual, 2005 and fixed cases.
+
+In each four-hour replay, verify input hashes against the original
+day. Recalculate both restricted networks, reuse the verified
+actual-network targets and winds, and repeat the pilot hour as
+part of the first window. At e26aaba check the station cells,
+envelopes and counts against the independent national readbacks
+and annual point masks. At 1570492 compare each station-hour
+with its point counterpart. The 48 test stations remain excluded.
+
+These retrospective windows are unusually sensitive. For each
+window, rank the average absolute point speed change under the
+2005 reporting pattern across the 48 sites against all 365
+windows with the same UTC start time in that year. The ranks
+are at the 94.5th, 75.9th and 83.3rd percentiles respectively.
+The test measures a physical response under selected conditions.
+It cannot establish annual bias or trend homogeneity.
+
+The repeated pilot matched all extracted fields and national
+diagnostics exactly. Count it once. The three windows used eight
+pp-long CPUs each. Including the pilot, these experiments took
+2.89 allocated CPU-hours with prepared inputs. They compare
+networks and do not measure production throughput. The largest
+absolute flux residual was 1.24e−13 kg m⁻² s⁻¹ or less.
+
+| UTC start | Job | Job s | Reports actual / 2005 / fixed | Ricken before → after (m/s) |
+|---|---:|---:|---|---:|
+| 2019-01-09 00 | 6036364 | 384 | 119 / 21 / 19 | +0.333 → +0.335 |
+| 2019-07-07 10 | 6036365 | 381 | 119 / 20 / 19 | +0.258 → +0.256 |
+| 2023-01-01 00 | 6036366 | 318 | 119–120 / 20–21 / 19 | +0.163 → +0.154 |
+
+Ricken values are signed changes for the 2005 pattern relative
+to actual availability. The following grid values are mean
+**absolute** changes in m/s over 16,464,000 cell-hours. Use
+the 1,372,000 cells with full support, including cells outside
+the Swiss border. The pre-projection operator applies the
+bounded update with endpoint scaling, calm damping, depth
+decay, interpolation and rotation. Both projected winds use
+the original mass solver.
+
+| Stage | 2005 pattern | Fixed 19 |
+|---|---:|---:|
+| Interpolated GP | 0.08240 | 0.08258 |
+| Directional target | 0.09217 | 0.09237 |
+| Bounded target | 0.09486 | 0.09505 |
+| Adjusted before projection | 0.06956 | 0.06970 |
+| After projection | 0.06839 | 0.06854 |
+
+Projection reduced the mean absolute sensitivity by only 1.7%
+for the 2005 pattern. It fell from 0.05362 to 0.05017 in valleys
+and rose from 0.03910 to 0.03954 at high-TPI cells. The final
+signed change across the full interior was −0.00849 m/s and the
+mean vector difference was 0.06692 m/s. Of the 275,055 cell-hours
+above 8 m/s in the actual simulation, 18,780 moved below or onto
+the threshold and 2,426 other cell-hours moved above. These are
+model differences. Verification requires observations.
+
+At all 48 station cells over all 12 hours, the 2005 pattern
+changed speed by 0.08276 m/s before and 0.08162 m/s after
+projection in mean absolute terms. The mean absolute difference
+between the signed changes was 0.00440 m/s. All 145 changes
+at least 0.1 m/s in magnitude retained their sign. The mean
+absolute wind direction difference between runs was 0.088°
+over 531 pairs with both vector magnitudes at least 1 m/s.
+
+**Verification.** Use 538 matched speed reports with equal
+weight per reporting site. Vector errors are pooled. Direction
+errors use 201 observations of speed at least 1 m/s with valid
+vectors. At 82f6c27 the blend uses 1 km REA-L directions, as in
+the original controls. These windows have no HICAR overlap.
+
+| Method | Speed MAE (m/s) | Vector error (m/s) | Direction MAE (°) | Hits above 8 m/s out of 44 | False alarms |
+|---|---:|---:|---:|---:|---:|
+| Actual network | 1.610 | 2.369 | 35.979 | 9 | 11 |
+| 2005 pattern | 1.628 | 2.375 | 35.982 | 10 | 11 |
+| Fixed 19 | 1.627 | 2.373 | 35.982 | 10 | 11 |
+| Grid blend | 1.699 | 2.634 | 37.664 | 8 | 8 |
+| Point MLWind | 1.526 | — | — | 11 | 7 |
+| Grid REA-L | 2.471 | 2.816 | 37.664 | 25 | 67 |
+
+Actual availability gave the lowest hourly MAE of the three
+network options in each window. All three missed all 13 strong
+valley observations. Their experimental 90% limits covered 489,
+492 and 492 of 538 observations respectively. Each covered
+only 26 of 44 strong observations, with all 18 misses above
+the upper limit. Keep the actual network. Test adjustments
+upstream of projection against same-weather dense controls
+before applying them to historical winds.
+
 ## Which stations account for the strong winds?
 
 At 0714140 the 13 valley sites split into five at station elevation

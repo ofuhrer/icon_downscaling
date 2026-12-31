@@ -138,8 +138,16 @@ reduced Ricken's range to 0.001 m/s but raised overall hourly
 MAE by about 0.02 m/s in both transfer years. A 2020 adjustment
 reduced mean shifts against the actual network by 76% and 70%
 under the 2005 reporting pattern. Its benefit for observed
-changes was uncertain without Ricken. Keep actual reports and
-check network stability in projected fields before trend use.
+changes was uncertain without Ricken. Keep actual reports.
+
+In [12 national hours](terrain_calibration.md#station-availability-after-mass-projection)
+the mean absolute difference between the 2005 reporting pattern
+and actual availability was 0.06956 m/s before projection and
+0.06839 m/s afterwards. At Ricken all 12 projected changes were positive, averaging
++0.248 m/s. These windows had above-median network sensitivity.
+Do not infer an annual shift. Neither sparse network remedied
+the 13 missed strong valley hours. Test network adjustments before
+projection and check their effects on strong winds and vectors.
 
 The earlier [conditional correction](#conditional-speed-correction)
 reduced hourly and annual-mean speed error at withheld stations

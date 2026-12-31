@@ -548,8 +548,15 @@ sites reduced Ricken's range to 0.001 m/s. Jobs 6036341 and
 hourly MAE by about 0.02 m/s in 2019 and 2023. At d958877 a
 2020 multiplier reduced annual shifts from the 2005 network
 by 76% and 70%. At 626e65f the improvement in observed change
-was uncertain without Ricken. Retain actual reports and test
-network sensitivity on projected fields before trend use.
+was uncertain without Ricken. At 3a23a4d, 6036360 and 6036364–66
+replayed three four-hour windows against the original directional
+wind. Across fully supported cells the 2005 network changed speed
+by 0.06956 m/s before projection and 0.06839 after in mean absolute
+terms. At 82f6c27 all 145 station shifts ≥0.1 m/s kept their
+sign. Ricken averaged +0.248 m/s. All windows had above-median
+network sensitivity. Retain actual reports and test adjustments
+before projection. All three networks missed 13/13 strong valley
+reports. Trend use remains unqualified.
 See hybrid_wind/terrain_calibration.md.
 
 At 0714140 two Alpine sites accounted for 77–89% of the strong

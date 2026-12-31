@@ -2566,3 +2566,57 @@ and stations.csv for the 2023 minus 2019 differences. In the last
 changes.csv, dated and expansion prefixes indicate which reference
 was subtracted. The 2020 multipliers are diagnostics for the point
 predictions only. No published winds or interval estimates change.
+
+### Network changes through mass projection
+
+Use 3a23a4d and HICAR 0294a983 for the national sensitivity
+test on eight Balfrin pp-long CPUs. Use the same driver setup
+and manifest procedure as for [network transfer](#testing-network-adjustments-in-other-years),
+including the scripts/check_slurm_partition.sh live check. Use
+the retained three directional references 6036131, 6036133 and
+6036047, their parent weather and forcing blocks, and the original
+private 9 January holdout directory. The launcher enables the
+compact rim and four inference threads. It uses the existing
+station archive mask in hybrid-0ca3ede, tree table in hybrid-bf5839f
+and annual interval calibration in hybrid-f65469e.
+
+Pass the date, zero-based first UTC interval and length to
+network_projection.sbatch. Start with 2019-01-09 1 1. Require
+exact reproduction of both national target grids, all three
+wind fields and the mass residual. For each completed job,
+copy only sources, sample.npz, sample.npz.ready and sample.sha256
+from hybrid/net-project-JOB to its own net-project-JOB under H.
+Retain the local driver.sha256 as net-driver-3a23a4d/driver.sha256.
+Use e26aaba in a fresh local working directory with the original
+national score inputs, the annual net-transfer-6036343 samples
+and single-thread numerical libraries.
+
+```bash
+python3 -m hybrid_wind.network_projection_score "$H" "$H/net-project-6036360"
+```
+
+After the pilot passes, run the three windows below as separate
+jobs. Supply their three result directories together to the
+same scorer in a fresh directory. The pilot is included in the
+first window. Keep it out of the pooled sample.
+
+| Date | Start | Length | Job |
+|---|---:|---:|---:|
+| 2019-01-09 | 0 | 4 | 6036364 |
+| 2019-07-07 | 10 | 4 | 6036365 |
+| 2023-01-01 | 0 | 4 | 6036366 |
+
+At 82f6c27 run both checks as follows. Use the annual point
+controls described above for the response comparison.
+
+```bash
+windows=("$H/net-project-6036364" "$H/net-project-6036365" "$H/net-project-6036366")
+python3 -m hybrid_wind.network_projection_score "$H" "${windows[@]}"
+python3 -m hybrid_wind.network_projection_response "$H" "$H/net-project-6036360" "${windows[@]}"
+```
+
+The second command checks the repeat and writes signed changes
+to effects.csv. In grid.csv, adjusted and projected are mean
+absolute speed changes before and after mass projection. The
+signed column gives the mean signed change after projection.
+See [results and limitations](terrain_calibration.md#station-availability-after-mass-projection).
