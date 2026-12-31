@@ -2788,3 +2788,14 @@ def test_exposure_groups_preserve_the_entire_original_valley_sample():
     assert not np.any(masks["upper"] & masks["lower"])
     with pytest.raises(ValueError):
         groups(a, elev * np.nan, masks["ground"])
+
+
+def test_extra_calibration_never_includes_test_or_conditioning_stations():
+    from hybrid_wind.additional_reports import extra_indices
+
+    context = np.array(["A", "B", "C", "D"])
+    mask = np.array([True, True, False, True])
+    np.testing.assert_array_equal(extra_indices(context, ["Z"], ["B"], mask), [0, 3])
+    for targets, network in [(["Z", "C"], ["B"]), (["Z"], ["Q"]), (["Z"], ["B", "B"])]:
+        with pytest.raises(ValueError):
+            extra_indices(context, targets, network, mask)
