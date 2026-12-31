@@ -13,10 +13,12 @@ The national pilot runs on shared CPUs. The tested archive unit
 is a complete UTC day. The first four days of 2005 and last day
 of 2024 passed verification of winds and limits. The [joint workflow](#joint-weather-and-uncertainty-workflow)
 computes speed and interval maps together and passed a two-hour
-interruption and restart. See the [two-CPU estimate](terrain_calibration.md#revised-resource-estimate)
-and [independent comparison](terrain_calibration.md#independent-verification-over-32-days).
+interruption and restart. See the [two-CPU estimate](terrain_calibration.md#cost-after-twelve-additional-days)
+and [independent comparison](terrain_calibration.md#independent-comparison-over-47-days).
 The [CPU and CUDA replays](#replay-with-concurrent-reads-or-a-single-gpu)
-measure streaming on the same archived cases.
+measure streaming on the same archived cases. The [coupled
+replay](#replay-with-live-station-analysis) includes concurrent
+weather preparation, station inference and private publication.
 Keep the analysis experimental. Strong valley winds, high-site
 uncertainty and full-year performance remain unresolved.
 
@@ -1799,3 +1801,76 @@ endpoint and file close. Only the latter includes domain setup
 and FDB preparation. Neither includes reference checks after
 close, station inference or publication. The logged hourly
 timers overlap in stream mode. Do not add them.
+
+### Replay with live station analysis
+
+Use 4fca3cc for the first coupled replay. Stage a window snapshot
+as for the two-CPU pilot. Keep the 27e992e inputs and code, HICAR
+0294a983 and the f65469e driver with the annual calibration table.
+The solver opens each GP checkpoint only after the ready marker
+and digest agree. It checks the timestamp and joint map values
+and later compares each speed field with the final bound target.
+The weather process uses four BLAS threads. Another process streams
+the native winds to disk. One background thread remaps ahead of the
+main thread, which computes the correction and writes NetCDF.
+The launcher writes all candidate files in private scratch
+directories under the Slurm job ID.
+This command requires an existing reference for comparison.
+
+Generate the date-specific parameters locally from the frozen plan.
+Use the result line as four positional arguments after the revision
+and manifest digest. The last field is the withheld station list.
+
+```sh
+python3 - <<'PY'
+from hybrid_wind.window_plan import request, Path, datetime
+sites, (row,) = request(Path("tmp/hybrid"), datetime(2019, 1, 8), 1)
+print(*row, sites)
+PY
+```
+
+On Balfrin after setting up the module path, select one of
+`pp-long` or `normal-shared` and explicitly request one device on
+the latter. Use the same arguments for the other runs on the
+same day. Start with `interrupt` on each host type. Require a
+clean stop after two verified outputs with no daily publication.
+For `resume`, append the stopped job ID. Recovery reuses weather
+predictors and sealed station maps. It recomputes the wind from
+the start of the day. Use `fresh` to measure an unassisted replay.
+
+```bash
+rev=4fca3cc9d2ff856069f874a71cc077e6b4b49f94
+manifest=cbc1a625ee63bc71c49f1536bb9ed31fd74b325c302124ab772e6468f6d0426a
+cd "$SCRATCH/icon_hicar/hybrid-${rev:0:7}"
+part=pp-long
+gpu=()
+if [[ $part == normal-shared ]]; then gpu=(--gres=gpu:1); fi
+bash scripts/check_slurm_partition.sh "$part" >/dev/null &&
+sbatch -p "$part" --nodes=1 --ntasks=1 --cpus-per-task=8 "${gpu[@]}" \
+  --mem=42G --time=00:35:00 --no-requeue --parsable -o "$PWD/day-%j.log" \
+  "$PWD/hybrid_wind/stream_day.sh" "$rev" "$manifest" \
+  "$BEGIN" "$STATIONS_SHA" "$EXPECTED_COUNTS" "$TEST_SITES" interrupt
+```
+
+Use `day-JOB.log` for total timing, `hybrid/block-JOB/weather.log`
+and `wind.log` for the individual producers. Inspect closed wind
+and limit files only after successful completion. Require agreement
+with all reference input hashes, 14 wind variables, adjacent seams
+and the 24 pairs of packed limit grids. The NetCDF attributes
+record the accelerated driver, mode and compiled library digest.
+Those attributes and new receipts make file hashes different.
+
+### Sensitivity to selection of weather periods
+
+At 2a0646e or later, use `year_samples available --episodes` on a
+verified 2019 selection with at least three distinct runs of UTC
+days. Pass the same TMP, selection.json and SAMPLES arguments as
+for `available`. This groups contiguous days across month boundaries,
+reports paired site comparisons separately on each group and repeats
+the comparison while dropping each whole group. The reader rejects partial days. They never join December to January or
+bridge gaps. The spatial intervals resample occupied 50 km tiles
+conditional on each set of dates. The range across omissions is a
+sensitivity check. It cannot establish annual confidence limits. The site table
+uses full-year observations and point controls to quantify differences
+between sampled and annual station means. It never fills missing days
+of the projected analysis.

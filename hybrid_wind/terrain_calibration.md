@@ -1014,10 +1014,10 @@ Keep the drivers, non-reproducible evidence and files needed
 for recovery. Audit exact paths and dependent jobs before
 reclaiming validated scratch through a CPU allocation.
 
-For the next twelve dates, 6035464 staged the June and September
+For the twelve dates below, 6035464 staged the June and September
 station packages. It verified the locked inference and solver
 snapshots, hashes of the four adjacent wind files and absence of
-the intended products. Select the three dates immediately before
+the intended products. The run selected the three dates immediately before
 31 March, 1 July, 1 October and 30 December 2019. The existing
 verification days provide the next-day anchors. This tests the
 reverse direction across two more month boundaries and adds
@@ -1268,3 +1268,238 @@ scaling or billing equivalence was tested. Retain the existing
 production budget until repeated whole-chain trials include
 station inference, restart, validation, publication, queueing
 and measurements under comparable host contention.
+
+### Concurrent station and wind replay
+
+The [coupled experiment](README.md#replay-with-live-station-analysis)
+used 4fca3cc, the 27e992e wind solver, HICAR 0294a983 and
+f65469e joint station inference. The 2019 dates already had
+independent reference products. Outputs and repeat publications
+stayed on scratch. Two concurrent readers prepared the strict
+REA-L columns and the surface and weather predictors. The solver
+used each newly sealed station speed map as soon as the bracketing
+wind fields were ready. It subsequently checked every speed used
+against the closed daily target and verified the full set of
+uncertainty maps. One reader could run ahead by one remapped
+endpoint. The producer processes could stage the entire day.
+
+Pilot 6035684 at ffa6b9c rejected its two-hour prefix because
+it compared three wind hashes with only two reference entries.
+Independent readback 6035702 found all three endpoints identical
+to 6035327, as were grid, weights, donors and heights. The
+correction tests both endpoints of every interval including
+the last one. At 4fca3cc pilots 6035704 on pp-long and 6035705
+on normal-shared stopped cleanly after two hours. All 14 output
+variables matched and neither produced a sealed day.
+
+Job 6035708 resumed on CPU from the GPU checkpoint 6035705.
+It recovered the weather predictors and exactly two GP maps,
+then computed the other 22. It read all 25 winds again and
+recomputed the projected day from midnight. The full job took
+603 s in addition to the stopped job's 152 s. All wind fields,
+input hashes and 24 pairs of packed limits matched the original
+day. This demonstrates restart of inference and replay of the
+daily wind block. An interrupted projection still loses its
+within-day progress.
+
+Each fresh job used eight Slurm CPUs, including four BLAS
+threads for GP prediction. GPU jobs used one additional device
+for horizontal and vertical remapping. The allocation includes
+compilation, fresh retrieval, inference, wind generation, checks
+against the archived day, the neighbour check, repeat publication
+on scratch, grid packing and independent limit readback. The
+time to NetCDF close excludes startup and subsequent checks.
+The archive remained unchanged. The new NetCDF stream attributes
+and receipts identify the candidate separately.
+
+| Day in 2019 | Mode | Job | Host suffix | Through close, s | Entire job, s |
+|---|---|---:|---:|---:|---:|
+| 8 January | CPU | 6035761 | 1225 | 627.5 | 789 |
+| 8 January | GPU | 6035710 | 1064 | 433.4 | 526 |
+| 7 July | CPU | 6035768 | 1229 | 460.3 | 547 |
+| 7 July | GPU | 6035762 | 1064 | 436.0 | 526 |
+| 8 January repeat | CPU | 6035779 | 1229 | 454.9 | 536 |
+
+All five fresh trials matched all 14 archived variables and every
+pair of packed grids. On the GPU host the first map required
+40.55 and 41.66 s of waiting and reading, followed by only 1.03
+and 0.88 s total for the remaining maps. The solver could process
+the first hour well before completion of the GP pass. The first
+January CPU replay on nid001225 shared its host with another
+national solve. A second January replay excluded nid001225 and
+ran on nid001229, the July CPU host. It repeated the 24-hour
+case in 536 s. The large apparent GPU advantage in the first
+January comparison was sensitive to host and concurrent load.
+Against nid001229, one GPU saved 10 s in January and 21 s in July,
+about 2–4% of the allocation time. All GPU trials used nid001064.
+Hosts and simultaneous activity were uncontrolled.
+
+Prioritize the CPU pipeline for further testing. At 536–547 s
+per day, the two nid001229 runs scale to 8,701–8,880 allocated
+CPU-hours. The slower CPU timing gives 12,808. At 526 s per day
+the GPU runs scale to 1,067 single-GPU hours plus 8,539 allocated
+host CPU-hours. These include inference and private publication,
+unlike the earlier wind-only estimate. Dividing device hours by
+four gives 267 full-node hours at ideal occupancy, without any
+measurement of four-way scaling. These are illustrative rates.
+This experiment used known reference days and scratch publication.
+It omitted durable transfer and the separate
+retention of holdout extracts. Keep the original workflow for
+verification until a candidate can process new days, handle
+input exceptions and publish under its own provenance.
+
+## Twelve days preceding the existing windows
+
+Jobs ran backwards from the adjacent verified days. Each used
+f65469e for joint inference and publication, d6f271c for the
+two-CPU launch, 27e992e for the numerical solver and HICAR
+0294a983. The exception is the [30 June recovery](#30-june-vertical-input-check)
+with cdd5dfa preparation and eight CPUs. These were fresh days
+in the original verification stream. No private accelerated
+replays count as additional weather.
+
+| UTC day | Weather job / s | Solve job / s | Finish job / s |
+|---|---:|---:|---:|
+| 2019-03-28 | 6035478 / 392 | 6035479 / 1,192 | 6035480 / 107 |
+| 2019-03-29 | 6035475 / 380 | 6035476 / 1,085 | 6035477 / 120 |
+| 2019-03-30 | 6035471 / 469 | 6035472 / 1,416 | 6035474 / 88 |
+| 2019-06-28 | 6035647 / 485 | 6035648 / 1,280 | 6035649 / 93 |
+| 2019-06-29 | 6035644 / 464 | 6035645 / 1,500 | 6035646 / 215 |
+| 2019-06-30 | 6035481 / 467 | 6035561 / 1,030 | 6035637 / 191 |
+| 2019-09-28 | 6035498 / 507 | 6035499 / 1,350 | 6035500 / 160 |
+| 2019-09-29 | 6035495 / 370 | 6035496 / 1,091 | 6035497 / 120 |
+| 2019-09-30 | 6035492 / 465 | 6035493 / 1,417 | 6035494 / 87 |
+| 2019-12-27 | 6035507 / 558 | 6035508 / 1,001 | 6035509 / 114 |
+| 2019-12-28 | 6035504 / 431 | 6035505 / 1,160 | 6035506 / 77 |
+| 2019-12-29 | 6035501 / 465 | 6035502 / 1,417 | 6035503 / 89 |
+
+### Cost after twelve additional days
+
+Elapsed time from first start to final publication was 1 h
+59 min 7 s with four parallel chains and recovery. Successful
+stages consumed 17.70 allocated CPU-hours. Add 0.49 for the failed
+strict solve and three W investigations, plus independent readback.
+The 12 days added 4,986,840,946 wind bytes and 883,803,124 limit
+bytes. Scaling 54 wind days and 31 limit days separately gives
+3.034 and 0.533 TB. Scratch and the installation of training
+inputs are separate.
+
+Retain the existing CPU allocation model for planning. Thirty
+weather stages on four CPUs averaged 450.1 s. Twenty-one solves
+on two CPUs averaged 1,248.5 s. The three historical finishes
+on four CPUs still average 84.7 s. Scaling these unrounded means
+gives 9,408 allocated CPU-hours for 7,305 days plus validation,
+staging and retries. Using the separate mean of 108.4 s over
+27 verification finishes, the remaining 318 verification days
+would cost about 418 allocated CPU-hours and 155 GB for the wind
+and interval grids. Do not treat the short shared-node timings
+as a sustained rate.
+
+### Independent comparison over 47 days
+
+At cdd5dfa, job 6035650 spent 228 s on two CPUs auditing the
+published selection. The 47 days matched 162,432 wind values
+and 42 adjacent joins. The earlier 35 daily hash pairs, seven
+independent interval checks and the June vertical support
+receipt all matched. The selection digest was
+`1f3aa9e206eab25cdb629b53f191ca646293e517ecce530390998894f296b6c0`.
+At 4fca3cc the station and interval passes reproduced the same
+paired.npz with SHA-256
+`730de0d38592935844b219de6f7ee5ff79d84e2dd4cfc946cbc9d1366714c8a2`.
+All 28 arrays agreed with the separate scores for the previous 35
+and the 12 additions. The combined sample comprises 1–8 January,
+28 March–8 April, 28 June–8 July, 28 September–8 October and
+27–31 December 2019. Observations and site eligibility came
+from the fixed 747e56d plan. Dates do not uniformly sample the year.
+
+| Metric | New 12 days | All 47 days |
+|---|---:|---:|
+| Valid hourly speeds at 48 sites | 13,250 | 51,383 |
+| Point MLWind speed MAE, m/s | 1.242 | 1.259 |
+| Point blend speed MAE, m/s | 1.216 | 1.250 |
+| Grid blend speed MAE, m/s | 1.305 | 1.324 |
+| Hybrid speed MAE, m/s | 1.245 | 1.264 |
+| Valid vector observations at 19 sites | 5,466 | 21,392 |
+| Pooled mean vector error, grid blend → hybrid, m/s | 1.981 → 1.822 | 2.045 → 1.864 |
+| Pooled angular MAE above or at 1 m/s | 35.52° → 35.77° | 38.31° → 38.27° |
+| Pooled angular MAE above or at 2.5 m/s | 21.50° → 21.50° | 25.60° → 24.83° |
+
+Speed MAE weights stations equally. Pooled vector and angle scores
+weight individual reports equally. The point controls have access
+to a larger reporting network than the dated grid. Use the grid
+blend to isolate the value of the diagnostic step. Decomposing
+the 0.181 m/s pooled vector improvement over the six orders of
+factor replacement assigns 0.111 to speed, 0.052 to within-hour
+cancellation and 0.018 to direction.
+
+The following comparisons give each station equal weight for
+**every** metric. Changes are hybrid minus control. The middle
+interval uses 5,000 spatial resamples of 50 km tiles conditional
+on these dates. The last range drops each of the five contiguous
+periods in turn. It measures sensitivity to the periods included.
+
+| Metric and control | Sites better | Change | Spatial interval | Omitting one period |
+|---|---:|---:|---:|---:|
+| Speed vs grid blend, m/s | 36/48 | −0.060 | −0.091 to −0.030 | −0.067 to −0.053 |
+| Speed vs point blend, m/s | 27/48 | +0.014 | −0.046 to +0.083 | +0.007 to +0.020 |
+| Speed vs MLWind, m/s | 28/48 | +0.005 | −0.060 to +0.078 | −0.008 to +0.019 |
+| Vector vs grid blend, m/s | 19/19 | −0.181 | −0.243 to −0.131 | −0.190 to −0.169 |
+| Direction ≥1 m/s vs grid blend | 8/19 | +0.02° | −0.82° to +0.83° | −0.30° to +0.33° |
+| Direction ≥2.5 m/s vs grid blend | 12/19 | −0.72° | −1.49° to +0.02° | −0.93° to −0.42° |
+
+Sample means remain unsuitable for annual verification. Across 48
+sites the mean absolute difference between the observed sample
+mean and the observed 2019 mean was 0.202 m/s, reaching 0.634 m/s.
+Five sites exceeded 0.5 m/s. Restricting to the 31 sites with
+at least 90% reporting in every month gave 0.207 m/s. Errors
+of station means **on the selected hours** were 0.725 m/s for
+MLWind, 0.757 for the point blend, 0.838 for the gridded blend
+and 0.747 for the hybrid. No new independent HICAR overlap arose.
+
+### Strong winds and uncertainty over 47 days
+
+Count hourly speeds strictly above 8 m/s. The hybrid gained
+205 hits over the gridded blend (518 vs 313 of 2,285) at a
+cost of 96 additional false alarms (395 vs 299). At the 12
+high-TPI sites it detected 487 of 1,860, versus 271 for the
+blend. High-site speed MAE remained worse than point MLWind
+(2.075 vs 1.913 m/s). TPI describes surrounding terrain and
+does not certify instrument exposure.
+
+| Valley predictor, 13 sites | MAE, m/s | Hits out of 302 | False alarms | Hits given the observed count per site |
+|---|---:|---:|---:|---:|
+| Gridded REA-L | 1.509 | 196 | 598 | 158 |
+| Dated gridded GP | 1.262 | 0 | 0 | 158 |
+| Point MLWind | 1.246 | 7 | 60 | 174 |
+| Gridded blend | 1.211 | 28 | 136 | 160 |
+| Hybrid | 1.160 | 14 | 97 | 155 |
+
+For the last column use `strong_ranking.select_hours` with
+invalid reports scored −1 and the actual event count per site.
+This retrospective diagnostic supplies information unavailable
+to the model. It shows that the hybrid ranked many strong hours
+highly within a site, but did not beat the blend in ranking them.
+On the 302 events, the mean observed speed was 10.94 m/s vs
+9.42 for grid REA-L, 4.24 for the dated GP, 5.54 for the grid
+blend and 5.15 for the hybrid. The dated GP already suppresses
+the tail before projection. The 12 additions contained 39 valley
+events across three sites. The hybrid missed all 39. Among the
+five 10 m non-rooftop valley sites, all 133 events in the 47-day
+selection occurred at VSMAD. The hybrid detected one. The other
+eight installations accounted for 169 events and 13 hits.
+
+Across 51,383 reports, reconstructed nominal 90% limits covered
+90.66% overall, 85.17% at high sites, 92.67% in valleys and
+59.69% for observed speeds above 8 m/s. All 921 misses in that
+last group were above the upper limit. Average width was 5.02 m/s
+overall and 9.54 m/s for strong events. Keep the limits experimental.
+
+Only 29 days have packed grids. All 33,408 limit pairs matched
+the reconstruction within outward rounding below 0.005 m/s.
+Coverage on the corresponding 31,775 reports changed from 90.77%
+to 90.90% with packing. Conditional on the **analysed** speed
+being above 8 m/s, coverage was 84.28% on 458 reports. Conditional
+on the **observed** speed exceeding that threshold it was 55.85%
+on 1,264 reports. The former asks how intervals perform when
+the product indicates strong wind. The latter tests how often
+the intervals contain observed extremes including missed events.

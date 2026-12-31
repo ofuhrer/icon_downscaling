@@ -8,23 +8,21 @@ daily decoding and validation. Production remains unqualified.
 The [joint daily workflow](terrain_calibration.md#calendar-endpoints-and-restart)
 passed readback of winds and speed limits for 1–4 January 2005
 and 31 December 2024. It has 7,300 historical days left.
-The [two-CPU solver tests](terrain_calibration.md#cost-with-two-solver-cpus)
-reproduced two full wind files byte for byte. Seven fresh
-verification days used 8.13 allocated CPU-hours. The
-[revised 20-year estimate](terrain_calibration.md#revised-resource-estimate)
-is **9,300 allocated shared CPU-hours, zero GPU node-hours and
-3.56 TB** for the three 10 m fields and experimental limits.
-Allow separately for staging, validation and retries. The short
-parallel trial does not establish sustained throughput.
+The [current estimate](terrain_calibration.md#cost-after-twelve-additional-days)
+for this workflow is **9,400 allocated shared CPU-hours, zero GPU
+node-hours and 3.57 TB** for the three 10 m fields and experimental
+limits. Budget separately for staging, validation and retries.
+See the [storage comparison with MLWind](terrain_calibration.md#hourly-storage-and-the-mlwind-comparison).
 
-A [streamed national replay](terrain_calibration.md#full-day-performance-comparison)
-reproduced the complete 8 January 2019 wind output with fresh
-archive reads in 467 s on four allocated CPUs or 326 s with
-one GPU added for remapping. The 430 s weather and station
-stage ran separately. Measure both together with publication
-and restart before changing the budget. See the [storage
-comparison with MLWind](terrain_calibration.md#hourly-storage-and-the-mlwind-comparison)
-for what each product includes.
+The [concurrent replay](terrain_calibration.md#concurrent-station-and-wind-replay)
+matched 8 January and 7 July 2019 exactly, including the packed
+uncertainty fields. With eight allocated CPUs, the two cases took
+536 and 547 s on one CPU host versus 526 s each with one GPU on
+a different host. A third CPU run took 789 s on a busier host.
+The tests include inference, checks and private publication. The
+CPU replay also recovered the GPU job's two interrupted station
+maps. Prioritize CPU streaming. Test new days and durable publication
+before changing the resource estimate.
 
 The new [conditional correction](#conditional-speed-correction)
 reduced hourly and annual-mean speed error at withheld stations
@@ -38,18 +36,22 @@ error on the other two days. Retain the original solver and target
 for the frozen comparison. A complete year of projected winds
 is still missing.
 
-On the [first eight days of each 2019 quarter](terrain_calibration.md#independent-verification-over-32-days)
-the hybrid reduced speed MAE from 1.351 to 1.290 m/s and pooled
-mean vector error from 2.089 to 1.903 m/s against the gridded
-blend. Vector error fell at all 19 sites. Point MLWind scored
-1.277 m/s on speed. Resampling regions did not resolve the speed
-difference against MLWind or the direction change against the
-gridded blend. The hybrid detected 14 of 262 strong valley winds.
-Across 35 distinct days the experimental station intervals
-covered 90.9% of reports, 86.0% at high sites and 60.6% above
-8 m/s. The projected year still lacks 330 days. The [point
-control ranking](terrain_calibration.md#how-representative-are-the-sampled-means)
-changed when moving from the 32 days to the full year.
+Across [47 days in five periods](terrain_calibration.md#independent-comparison-over-47-days)
+in 2019, the hybrid reduced equal-site speed MAE from 1.324 to
+1.264 m/s versus the gridded blend at 48 sites. Pooled mean
+vector error fell from 2.045 to 1.864 m/s. All 19 vector sites
+improved. Omitting any one period retained both gains. The
+point blend and point MLWind scored 1.250 and 1.259 m/s on speed.
+Spatial resampling left the speed differences against the point
+controls and the angular change against the grid blend unresolved.
+The projected year still lacks 318 days. The [point control ranking](terrain_calibration.md#how-representative-are-the-sampled-means)
+changed between 32 days and a complete year.
+
+The hybrid detected [14 of 302 strong valley winds](terrain_calibration.md#strong-winds-and-uncertainty-over-47-days).
+The dated GP before projection did not exceed 8 m/s at any
+valid valley report. Reconstructed 90% limits covered 90.66%
+overall, 85.17% at high sites and 59.69% above 8 m/s observed.
+Avoid using the limits as warnings.
 
 In [two fixed-weather grid tests](terrain_calibration.md#reporting-changes-after-mass-projection)
 the reduced 2005 network shifted daily mean wind speed by
@@ -68,8 +70,7 @@ and 1.541 for point MLWind. Nominal 90% coverage fell to 53.5%
 at high sites. The week shares six days with the 24-day sample.
 The [annual station controls](#independent-2019-point-benchmarks) show that short samples
 can reverse the ranking of site means. Complete the full 2019
-comparison before interpreting annual skill. The [resource
-estimates](terrain_calibration.md#cost-with-two-solver-cpus) use CPU allocations only.
+comparison before interpreting annual skill. The [existing workflow](terrain_calibration.md#cost-after-twelve-additional-days) uses CPU allocations only.
 
 The [2023 annual controls](#independent-replication-in-2023)
 show persistent bias in annual means across the two reserved

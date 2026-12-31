@@ -80,32 +80,25 @@ winds and limits on 1–4 January 2005 and 31 December 2024.
 All 14 variables in hour 175,320 matched the independent pilot.
 The historical stream lacks 7,300 days starting 5 January 2005.
 
-At d6f271c jobs 6035326–6035346 added seven verification days
-with up to four parallel chains in 55 min 25 s and 8.13 allocated
-CPU-hours. Ten two-CPU solves averaged 1,231 s, 18 weather stages
-447 s and three historical finishes 85 s on four CPUs. Plan around
-9,300 allocated shared CPU-hours, zero GPU node-hours and 3.56 TB
-with limits, plus staging, independent validation and retries.
-Sustained throughput remains untested. At 14b78f4 job 6035355
-reproduced the historical coverage by month, including 29 missing
-days in February 2008. Monthly job 6035356 reproduced all 35
-2019 wind and sample hashes and the March–April join.
+At d6f271c and f65469e, the pooled stage means from 30
+weather runs, 21 two-CPU solves and three historical finishes
+imply 9,400 allocated shared CPU-hours and zero GPU node-hours
+for 20 years. File sizes from 54 wind and 31 interval days
+indicate 3.57 TB, plus staging, validation and retries. SEK
+outputs measured 3.19 TB for 137,327 hours with 7.38 TB of
+operational inputs (6035635, 6035639, 6035652).
 
-At 9bc40f8 full-day replays 6035668 and 6035672 reproduced
-all 14 variables for 8 January 2019 from fresh wind retrievals.
-Overlapping preparation and one-endpoint prefetch with analysis
-and writing took 467 s on four allocated CPUs with compiled vertical
-interpolation and 326 s with one normal-shared GPU for both remaps.
-Different shared hosts also differed on CPU-only work. Six-hour
-pairs 6035665 and 6035666 saved 30% and 40% from overlap. With
-two CPUs and staged inputs, GPU prefetch slowed 6035660 by 7%.
-Weather and station inference took 430 s separately in 6035326.
-Compare whole daily chains, including restart and publication,
-before changing the budget. Retain the original release code.
-SEK outputs measured 3.19 TB for 137,327 hours, with 7.38 TB
-of operational inputs separately (6035635, 6035639, 6035652).
-See the full-day performance and storage sections of
-`hybrid_wind/terrain_calibration.md`.
+At 4fca3cc the concurrent station and wind replay matched all
+14 archived variables and 24 pairs of packed uncertainty grids.
+Using eight Slurm CPUs on nid001229, 8 January and 7 July 2019
+took 536 and 547 s (6035779, 6035768) including private publication.
+The same trials with one normal-shared GPU on nid001064 took
+526 s each (6035710, 6035762). January took 789 s on a busier
+CPU host (6035761). After interruption 6035705, CPU job 6035708
+recovered two station maps and recomputed winds from midnight.
+Prioritize CPU streaming. Test new days, exceptions and durable
+publication separately before changing the budget or replacing
+the verification workflow. See hybrid_wind/terrain_calibration.md.
 
 At e777d37 a six-worker replay on one CPU node matched all 14
 February variables exactly. At a795396 job 6033706 repeated July
@@ -343,20 +336,32 @@ each 48-hour window. Mean vector error fell from 2.135 to
 1.964 m/s but direction MAE was 40.79° vs 40.67°. High-site
 90% coverage was 64.2%.
 
-At 1f73ae7 inventory 6035354 verified 120,960 wind values and
-30 joins across 35 distinct days of 2019. At 14b78f4 the first
-eight days per quarter reproduced all 24 preceding days. On
-34,866 speed reports the hybrid scored 1.290 m/s MAE against
-1.351 gridded blend and 1.277 point MLWind. Pooled vector
-error was 1.903 vs 2.089 m/s gridded blend. All 19 sites
-improved. Regional resampling left the direction gain uncertain.
-The hybrid detected 14/262 strong valley winds.
+At cdd5dfa job 6035650 audited all 47 distinct days of 2019,
+42 joins and 162,432 wind values. The 12 new dates used
+17.70 allocated CPU-hours plus the W investigation and readback.
+A 30 June strict W stop required scoped support testing. Five
+values above 100 m/s at 9.3–10.7 km were entirely outside
+the stencil. All 43,926,400 interface values matched when
+zeroing these values in a separate test. Job 6035561 used
+the unchanged data and 6035637 published the result.
 
-At a21e296 sampled station means differed from observed annual
-means by 0.254 m/s in mean absolute terms. Point MLWind beat
-its point blend on the sample but trailed it on annual hourly
-MAE. The 330 missing verification days would take about 426
-allocated CPU-hours and 161 GB plus validation.
+At 4fca3cc across 51,383 valid reports, the 47-day hourly
+hybrid speed MAE was 1.264 vs 1.324 m/s for the gridded blend,
+1.250 for the point blend and 1.259 for MLWind. Pooled vector
+error fell from 2.045 to 1.864 m/s vs the grid blend, improving
+all 19 sites. Both grid gains survived omission of any one of
+five weather periods. The gain in angle remained unresolved.
+Sampled observed site means differed from 2019 means by 0.202
+m/s in mean absolute terms. Completing the 318 missing days
+would take around 418 allocated CPU-hours and 155 GB plus audits.
+
+The hybrid detected 14 of 302 valley hours above 8 m/s,
+including none of 39 added events. The dated gridded GP detected
+none before projection. At the five 10 m non-rooftop valley
+sites, VSMAD accounted for all 133 events. Reconstructed 90%
+limits covered 90.66% overall, 85.17% at high sites and 59.69%
+on observed strong winds. All 33,408 packed pairs from the
+29 days with published limits agreed within outward rounding.
 
 At 0ca3ede jobs 6035185 and 6035186 held 2020 weather fixed
 and retained reports only at sites also reporting at the matched
