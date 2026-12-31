@@ -47,3 +47,23 @@ def test_incomplete_or_invalid_input():
         augment(np.ones((1, 1, 11)), f, np.ones((2, 4)))
     with pytest.raises(ValueError, match="missing wind"):
         extra(w, [False, True, False])
+
+
+def test_missing_hours_and_two_site_influence():
+    from hybrid_wind.pass_means import sensitivity
+
+    sites = np.array(["CHA", "A", "PIL", "B"])
+    tpi = np.array([100, -100, 100, 0])
+    obs = np.array([[9, 7, 0, np.nan], [4, 10, 0, 9], [6, 8, 4, 1.0]])
+    speed = np.array([[7, 9, 0, 20], [6, 8, 10, 9], [2, 8, 4, 1.0]])
+    df = sensitivity(sites, tpi, obs, {"original": speed}).set_index("group")
+    # CHA ranks the event first but never exceeds 8. PIL has one false alarm.
+    assert df.loc["pair", ["hits", "false", "rank_hits"]].tolist() == [0, 1, 1]
+    assert df.loc["others", ["hits", "false", "rank_hits"]].tolist() == [1, 1, 1]
+    assert df.loc["valley", "rank_hits"] == 0
+    assert df.loc["all", "n"] == 11
+    with pytest.raises(ValueError, match="missing or duplicate"):
+        sensitivity(sites[::-1][:3], tpi[:3], obs[:, :3], {"original": speed[:, :3]})
+    speed[0, 1] = np.nan
+    with pytest.raises(ValueError, match="invalid speed"):
+        sensitivity(sites, tpi, obs, {"original": speed})
