@@ -1522,6 +1522,36 @@ Use the archived two-hour and 24-hour SMN samples from jobs
 6035049 and 6035050. Each uses BRL,BUF,GRE,SCM starting at
 00 UTC on 3 January 2005.
 
+### Two-sided valley exposure
+
+Use the same inputs as the exposure study. Run the pilot, blocked
+development and whole-year transfer with 3fec7eb, HICAR 0294a983
+and scikit-learn 1.9.0. Start in an empty private folder with
+the snapshot on PYTHONPATH and H set to the absolute tmp/hybrid
+path. Keep the pilot next to development for exact replay.
+
+```bash
+export VECLIB_MAXIMUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+mkdir pilot development transfer
+for mode in pilot development transfer; do
+    (cd "$mode" && python3 -m hybrid_wind.corridor_pass "$H" "$mode") || exit 1
+done
+```
+
+Save the transfer results under `$H/pass-3fec7eb/transfer`.
+For the annual comparison use 30fa2f3 and run
+`python3 -m hybrid_wind.pass_means "$H"` in a new directory.
+It checks both stored prediction digests, original observations,
+coordinates and reporting masks, then writes matched.csv.
+
+For [training coverage](terrain_calibration.md#can-a-pass-be-distinguished-from-a-sheltered-valley)
+run `python3 -m hybrid_wind.pass_support "$H"` in a fresh directory
+with the 969b9b9 snapshot. In neighbours.csv restrict features
+to opposite and group by target. Divide sums of strong_K by sums
+of reports_K for each lower edge K. In held.csv use individual
+site and year rows. In calibration.csv select height ≥2,000 and
+tpi below −50. Empty bands have no estimated response.
+
 ### Point calibration experiments
 
 At aa19cde use empirical_limits for the direct quantile comparison

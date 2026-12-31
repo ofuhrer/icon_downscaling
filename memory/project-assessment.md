@@ -597,6 +597,15 @@ calibration lowered point speed MAE by 0.047 m/s in both transfer
 years but missed over 1,400 more strong winds each year. Keep
 the additional sites out of the central estimate.
 
+At 3fec7eb opposing terrain slopes reduced false alarms at
+Kesch but cut strong valley hits and worsened MAE at standard
+10 m masts in both transfer years. At 30fa2f3 MAE of annual
+point means at 23 matched sites fell by 0.049 and 0.042 m/s.
+Mattmark, Kesch and Flüela Hospiz failed the joint reporting
+cut. At 969b9b9 when REA-L gave 6–7 m/s, Mattmark exceeded
+8 m/s in 47–51% of reports versus 13% for ten terrain
+neighbours pooled in 2020. Retain the original fit.
+
 Across 35 days station reconstructions of the speed limits
 covered 90.9% overall and 86.0% at high sites. Of 1,687 strong
 winds, 665 exceeded the upper limit. The archive includes

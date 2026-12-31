@@ -1307,6 +1307,106 @@ standard network. Keep the existing directional fit. The single
 high standard mast cannot validate a general height adjustment.
 
 
+### Can a pass be distinguished from a sheltered valley?
+
+At 3fec7eb add six static features to the directional residual
+model. From the station coordinates, sample the 250 m DEM along
+32 rays. Calculate mean height relative to the local DEM along
+each ray separately for 0.5–2 km and 2.25–8 km. At each scale
+choose the opposing pair with the lowest higher side. Retain
+that height, the absolute difference between sides and the
+mean height across the perpendicular pair minus the mean along
+the selected pair. These are straight-line exposure measures.
+A separate fit adds only the existing model elevation difference.
+
+Keep the original sample, predictors and tree settings. The
+quarterly 2020 validation excludes the test quarter and seven
+days on either side. The first quarter reproduced its pilot.
+Both transfer years use the same 400,000 drawn reports from
+8,590 hours in 2020. All original predictions were reproduced
+exactly at the 48 withheld sites. These are point speeds before
+projection. MAE averages the per-site errors equally. Errors
+are in m/s. Events require observed speed above 8 m/s.
+
+| Year | Predictors added | Hourly MAE | MAE of site means | Valley MAE | Valley hits / false alarms |
+|---|---|---:|---:|---:|---:|
+| 2020 | None | 1.054 | 0.552 | 1.052 | 52 / 248 |
+| 2020 | Opposite slopes | 1.049 | 0.543 | 1.055 | 48 / 188 |
+| 2020 | Elevation difference | 1.053 | 0.553 | 1.056 | 52 / 260 |
+| 2019 | None | 1.124 | 0.569 | 1.120 | 90 / 341 |
+| 2019 | Opposite slopes | 1.118 | 0.539 | 1.136 | 70 / 127 |
+| 2019 | Elevation difference | 1.125 | 0.571 | 1.125 | 93 / 354 |
+| 2023 | None | 1.086 | 0.570 | 1.035 | 46 / 257 |
+| 2023 | Opposite slopes | 1.079 | 0.539 | 1.046 | 38 / 131 |
+| 2023 | Elevation difference | 1.088 | 0.575 | 1.040 | 51 / 270 |
+
+With opposite slopes, the changes in MAE of site means were
+−0.030 [−0.072, +0.013] and −0.032 [−0.078, +0.011] m/s
+in 2019 and 2023. Both paired 95% ranges include zero, as do
+the hourly changes. The calculation resamples 50 km tiles and
+seven-day blocks together 5,000 times. High-site hourly MAE
+fell by 0.034 and 0.026 m/s, but MAE at the 17 non-rooftop
+10 m sites rose by 0.014 and 0.012. Kesch alone accounted for
+193 of 214 and 113 of 126 net reductions in valley false alarms.
+At Mattmark hits stayed at zero of 1,417 events and six of 1,386.
+Keep the original directional model for the projection trials.
+
+**Matched annual means.** At 30fa2f3 use the [common calendar](qualification.md#are-mean-biases-persistent-across-independent-years)
+for the two transfer years. Match each station by UTC month,
+day and hour, require ≥90% joint availability in every month,
+and retain the full December denominator. This selects 23 sites
+and 199,838 paired hours per year. All entries are mean absolute
+errors of site means or of the change between them in m/s.
+
+| Point prediction | 2019 | 2023 | Change from 2019 to 2023 |
+|---|---:|---:|---:|
+| MLWind | 0.691 | 0.708 | 0.109 |
+| REA-L at stations | 0.637 | 0.661 | 0.082 |
+| Dated GP / REA-L blend | 0.671 | 0.681 | 0.095 |
+| Original directional | 0.538 | 0.537 | 0.107 |
+| Opposite slopes | 0.489 | 0.495 | 0.101 |
+| Elevation difference | 0.532 | 0.533 | 0.106 |
+
+Opposite slopes improved mean speed at 14 and 13 of 23 sites.
+COV gained the most at 0.375 and 0.357 m/s. All three directional
+variants retained the same sign of bias across years at 22 sites.
+Mattmark, Kesch and Flüela Hospiz failed the joint coverage cut.
+These point estimates cannot establish projected annual skill
+or the accuracy of longer-term trends.
+
+**Training coverage.** At 969b9b9 use all eligible calibration
+rows, before subsampling. Rank the 389 training sites by Euclidean
+distance from each test site in elevation, both TPI values and
+the six new features, standardized by training standard deviations.
+Pool eligible reports at the ten closest sites. The table gives
+the percentage of observed hourly speeds over 8 m/s within
+each REA-L 10 m speed band, lower edge included. Compare 2020
+on identical calendar windows. The 2019 and 2023 rows use their
+respective full transfer periods.
+
+| Site or group | Reports in 6–10 m/s | 6–7 | 7–8 | 8–9 | 9–10 |
+|---|---:|---:|---:|---:|---:|
+| Mattmark terrain neighbours, 2020 | 1,960 | 13.4 | 35.9 | 51.3 | 72.6 |
+| Mattmark, 2020 | 800 | 51.1 | 64.7 | 79.1 | 84.1 |
+| Mattmark, 2019 | 1,144 | 47.0 | 64.7 | 71.8 | 84.1 |
+| Mattmark, 2023 | 1,205 | 49.6 | 56.4 | 64.6 | 79.1 |
+| Kesch terrain neighbours, 2020 | 9,163 | 0.2 | 0.2 | 0.7 | 1.3 |
+| Kesch, 2020 | 1,197 | 0 | 0 | 0 | 0 |
+
+None of Mattmark's ten closest terrain neighbours reached 2,000 m
+in the DEM. One had no reports in these bands and Simplon-Dorf (SIM)
+contributed 1,514 of the 1,960. Across all 21 training sites with
+DEM elevation ≥2,000 m and TPI below −50 m, only 695 of 15,525
+reports in these bands exceeded 8 m/s. At Mattmark alone the count
+was 492 of 800 in 2020. Kesch had just one exceedance in 3,290
+reports in these bands over the two transfer years.
+
+This comparison conditions on the forcing, independently of the
+observed event. It diagnoses a lack of similar responses in the
+sample, without distinguishing unresolved flow, local exposure or
+sensor effects. The ten neighbours describe the terrain sample.
+The actual tree model uses many other stations and predictors.
+
 ### Twenty reporting networks under fixed weather
 
 At f27be6d, apply the 2005 reporting mask to 2020 inputs and

@@ -173,6 +173,17 @@ reduced mean shifts against the actual network by 76% and 70%
 under the 2005 reporting pattern. Its benefit for observed
 changes was uncertain without Ricken. Keep actual reports.
 
+[Opposing terrain slopes](terrain_calibration.md#can-a-pass-be-distinguished-from-a-sheltered-valley)
+reduced valley false alarms, mostly at Kesch. Valley hits fell
+from 90 to 70 in 2019 and from 46 to 38 in 2023. At Mattmark
+when REA-L gave 6–7 m/s, the observed wind exceeded 8 m/s in
+47–51% of reports in all three years. The ten closest training
+sites by terrain gave 13% on pooled 2020 reports. Keep the
+original fit. At the 23 stations with joint monthly coverage,
+opposing slopes reduced the point MAE of annual means from
+0.538 to 0.489 m/s in 2019 and 0.537 to 0.495 m/s in 2023.
+This subset excluded Mattmark, Kesch and Flüela Hospiz.
+
 In [12 national hours](terrain_calibration.md#station-availability-after-mass-projection)
 the mean absolute difference between the 2005 reporting pattern
 and actual availability was 0.06956 m/s before projection and
