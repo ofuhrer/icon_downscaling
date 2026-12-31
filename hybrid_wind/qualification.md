@@ -80,11 +80,24 @@ the corrected statistical target improved over the interpolated GP
 at 39 of 48 sites before projection. The overall MAE was 1.201
 versus 1.355 m/s. Differences against point MLWind and the original
 projected hybrid remain uncertain. The corrected target missed
-298 of 302 strong valley winds. Keep full interpolation and the
-bounded correction as an experimental candidate. Next test a
-complete projected 2019 storm with frozen coefficients and
-matched limits, starting with a single hour on 9 January.
-Keep the original verification and its archived bounds separate.
+298 of 302 strong valley winds. On [three projected days in
+2019](terrain_calibration.md#projected-comparison-on-three-days-in-2019),
+the candidate reduced speed MAE by 0.002–0.044 m/s against
+the original hybrid. Only 8 January showed a clear improvement.
+Both versions detected six of 71 strong valley winds. The
+candidate's nominal 90% range covered 23 of those 71.
+Continue to investigate the misses on development cases before
+extending the comparison to unexamined periods.
+
+The [standalone candidate](terrain_calibration.md#restarting-the-directional-candidate)
+passed single-hour projection and repeat publication at both
+archive endpoints using prepared predictors. Keep it experimental
+and separate from the original verification and archive. Its
+24 hourly station maps took 491.5 s on four CPUs across the
+interrupted and resumed attempts for 1 January 2023. Both targets
+and the limits calculated on reference winds matched exactly.
+Time this station stage alongside the solver before extrapolating
+the candidate's throughput.
 
 The earlier [conditional correction](#conditional-speed-correction)
 reduced hourly and annual-mean speed error at withheld stations

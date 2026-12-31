@@ -486,9 +486,25 @@ MAE from 1.355 to 1.201 m/s. The gain survived omitting any
 period. Differences against point MLWind and the projected
 hybrid remained spatially uncertain. Only 4 of 302 strong
 valley hours were detected. Keep the candidate experimental.
-Test the frozen correction and intervals after projection on
-9 January 2019, one hour first. This date is outside the 47-day
-selection but has already been scored for the original model.
+
+At 4d65534 jobs 6036130–33 projected the frozen candidate
+on 8–9 January and 7 July 2019. Audit 6036134 at bdb7441
+verified the January join and all 72 hours. Absolute boundary
+excess fell by 92–98% for both speed and vectors. Daily speed
+MAE fell by 0.002–0.044 m/s, with a clear reduction only on
+8 January. Both models detected six of 71 strong valley winds.
+The candidate's 90% limits covered 23 of 71. These are previously
+examined dates. Revisit the misses on development cases.
+
+At a265701 the 1 January 2023 station restart (6036141/43)
+reproduced both targets and packed limits on reference winds
+exactly. The 24 map steps took 491.5 s on four CPUs.
+The standalone directional driver reproduced one
+hour of 1 January 2023 exactly (6036142) and passed single-hour
+checks at both archive endpoints (6036144/45). These used
+prepared predictors and private publication. Test adjacent
+days with live retrieval and durable publication before applying
+the original workflow's throughput estimates to this candidate.
 See hybrid_wind/terrain_calibration.md.
 
 At 0714140 two Alpine sites accounted for 77–89% of the strong

@@ -2189,3 +2189,105 @@ The corrected series precede blending, bounding and projection.
 Only hybrid is a projected wind in this comparison.
 The hindsight_hits column uses the observed number of events per
 site and the reporting mask. Use it only to diagnose ranking.
+
+### Projected verification in 2019
+
+At 4d65534 with HICAR 0294a983, use the national replay environment
+on eight pp-long CPUs in fresh private scratch folders. Keep both
+inference thread variables at four. Retain the trees from bf5839f
+and the archive selection in hybrid/check-6035650. The private
+9 January reference lives in stream_pilot_v1/job-6035782 and
+must remain separate from that selection. Each job needs its own
+prepared weather cycle and direct wind endpoints from the original
+run. The prior is used to check the experimental interpolation and
+the near-boundary taper.
+
+```bash
+s="$SCRATCH/icon_hicar"
+root=/store_new/mch/msopr/olifu/icon_downscaling/hybrid_wind
+export COORDINATOR_COMMIT=4d65534a3db0d79943f085c479832d74ea8bdb19
+export HICAR_COMMIT=0294a983bcd7077d8f5ca605cce19d2755deed83
+printf '%s\n' "$COORDINATOR_COMMIT" "$HICAR_COMMIT" "$DAY" "$MODE" >sources
+python -u -m hybrid_wind.corridor_window "$s" "$root" "$DAY" "$MODE"
+```
+
+Use the [national checksum loop](#national-replay-with-interpolated-gp-weather)
+for sample and evidence. Copy sources, both NPZ files, markers
+and checksums to `$H/corridor-$JOB`. Start with 2019-01-09 in
+pilot mode (6036130). Score locally at d6c749b or later from a
+fresh output directory per job. Keep the original series under
+series-6035782-d87bc69 and series-6035650-4fca3cc, with the two
+readbacks under readback-6035782 and readback-6035650. The two
+days within the original selection also use the statistical
+targets from corridor-6036068 for independent checks.
+
+```bash
+python3 -m hybrid_wind.corridor_window_score "$H" "$H/corridor-$JOB"
+```
+
+After validating the pilot use day mode with 2019-01-09,
+2019-01-08 and 2019-07-07 in separate allocations. At bdb7441
+the independent audit uses two pp-long CPUs after successful
+completion of 6036131–33. Run from a fresh scratch directory
+using `python -m hybrid_wind.corridor_window_audit "$s" "$root"`.
+It pins the pilot, producer and job IDs, checks the midnight
+forcing and shifted weather inputs and performs the national
+wind and packed interval readback. Retain the small daily audit
+arrays with markers separately from the verification archive.
+
+### Directional checkpoints and standalone windows
+
+Use a265701 with HICAR 0294a983, the national replay environment
+and the same unchanged trees. Set COORDINATOR_COMMIT to
+a265701741ec797ad615dfe8f13bce37b3fecf8f. Always use a new
+working directory. Keep OPENBLAS_NUM_THREADS and OMP_NUM_THREADS
+at four. The restart check uses four pp-long CPUs. In the first
+allocation request a controlled stop after two completed hours.
+
+```bash
+unset CYCLE_RESTART_DIR
+export STOP_AFTER_GP=2
+python -u -m hybrid_wind.corridor_resume "$SCRATCH/icon_hicar" 2023-01-01
+```
+
+A stopped attempt should have two sealed maps and no final
+candidate file. In a separate allocation set CYCLE_RESTART_DIR
+to the previous work folder. A completed attempt writes
+candidate.npz with the ordered hours, counts, lag flags and
+the shared input key. It cannot substitute for a frozen
+posterior.npz. The restart check reads the earlier national
+trial only after generating the new candidate maps.
+
+```bash
+unset STOP_AFTER_GP
+export CYCLE_RESTART_DIR="$SCRATCH/icon_hicar/hybrid/check-$PRIOR"
+python -u -m hybrid_wind.corridor_resume "$SCRATCH/icon_hicar" 2023-01-01
+```
+
+For the standalone wind and uncertainty test use eight pp-long
+CPUs. The final two arguments select the zero-based starting
+interval and number of hours within the prepared UTC day.
+The inputs are the closed 24-hour weather predictors, the dated
+station package, static files, direct wind endpoints and model
+files. The driver verifies the outputs against the appropriate
+reference only after both products close. Each command belongs
+in its own private job directory.
+
+```bash
+unset STOP_AFTER_GP CYCLE_RESTART_DIR
+python -u -m hybrid_wind.corridor_block "$SCRATCH/icon_hicar" 2023-01-01 1 1
+```
+
+After that comparison passes for every wind variable and both
+packed bounds, use the same environment and one interval at each
+end of the historical calendar.
+
+```bash
+python -u -m hybrid_wind.corridor_block "$SCRATCH/icon_hicar" 2005-01-01 0 1
+python -u -m hybrid_wind.corridor_block "$SCRATCH/icon_hicar" 2024-12-31 23 1
+```
+
+The new target gets its own conditioning label, checkpoint key
+and interval recipe. Keep all products under hybrid/check-JOB.
+This exercise requires the pre-existing endpoint files for each
+day and the archived controls for the post-run comparison.

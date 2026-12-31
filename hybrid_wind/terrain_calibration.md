@@ -575,6 +575,132 @@ out of 133 and 78 by hindsight rank. All four actual valley hits
 were at Flüela Hospiz. The high-site loss and valley misses
 limit what can be inferred from the overall MAE gain.
 
+### Projected comparison on three days in 2019
+
+After the 9 January pilot (6036130), jobs 6036132, 6036131
+and 6036133 ran the [national comparison](README.md#projected-verification-in-2019)
+at 4d65534 with HICAR 0294a983. The candidate interpolates
+all GP weather predictors and applies the frozen bounded
+directional correction before projection. Compare with the
+original archived analysis on identical hours. No refitting
+used these dates. January 8 and July 7 occur in the 47-day
+selection. January 9 is outside it but has already been
+examined for the original model. These are retrospective
+checks with no additional HICAR overlap.
+
+At a265701 the speed score is mean absolute hourly error in
+m/s with equal weight per reporting site. The interval for
+candidate minus original uses 5,000 paired draws of 50 km
+tiles, conditional on the day's weather. The last column
+gives pooled mean vector error at 19 sites in m/s.
+
+| Day | Sites | Point MLWind | Grid blend | Original | Candidate | Change [95%] | Vector, original → candidate |
+|---|---:|---:|---:|---:|---:|---|---|
+| 8 Jan | 46 | 1.896 | 2.101 | 2.058 | 2.014 | −0.044 [−0.081, −0.005] | 2.508 → 2.464 |
+| 9 Jan | 46 | 2.104 | 2.236 | 2.196 | 2.177 | −0.019 [−0.062, +0.016] | 2.744 → 2.690 |
+| 7 Jul | 45 | 1.219 | 1.363 | 1.279 | 1.277 | −0.002 [−0.029, +0.029] | 2.086 → 2.065 |
+
+Only 8 January shows a clear reduction in speed error against
+the original. Point MLWind has the lowest speed MAE of these
+four on each date, with all three paired intervals against the
+candidate including zero. At high TPI sites the candidate's
+speed MAE changed by +0.023, −0.001 and −0.002 m/s. Changes
+in mean absolute direction error were under 0.05° overall
+on each date for observed speeds of at least 1 m/s.
+
+Both projections detected 6 of 71 valley station hours above
+8 m/s. All six occurred on 8 January, five at Flüela Hospiz
+and one at Mattmark. The candidate missed all 33 events on
+9 January, including 24 at Mattmark. Valley false alarms fell
+from 31 to 30. The candidate's nominal 90% limits covered
+2,867 of 3,255 reports (88.1%) against 2,890 for the original.
+They covered only 23 of 71 strong valley reports, with all
+48 misses above the upper limit. Retain the experimental label.
+
+The three eight-CPU pp-long jobs took 1,025, 979 and 970 s
+respectively (6.61 allocated CPU-hours together). They used
+prepared inputs and included comparison with the old product,
+retry and private publication. These timings cannot replace
+the streaming measurements for the original analysis.
+
+Independent readback at bdb7441 (6036134, 91 s on two CPUs)
+verified the midnight wind endpoint and shifted predictors for
+8–9 January, repeated the pilot's 14 variables and packed bounds
+exactly, and checked the national products for all 72 hours.
+The largest mass residual was 1.29 × 10⁻¹³ kg m⁻² s⁻¹ or less.
+The mean absolute hourly excess in neighbour differences across
+1 km parent boundaries relative to within-parent differences
+fell by 97.6%, 98.1% and 91.6% for speed and 97.6%, 97.5%
+and 91.7% for vectors. Both measures fell in every hour.
+This is a marked improvement in spatial continuity. The
+observations show much smaller changes in station skill.
+
+### Restarting the directional candidate
+
+The [standalone driver](README.md#directional-checkpoints-and-standalone-windows)
+at a265701 with HICAR 0294a983 computes interpolated predictions
+and the near-edge transition from prepared predictors. It needs
+the replicated GP only within 40 cells of the outer boundary.
+It no longer needs to produce a separate control forecast first.
+Each sealed checkpoint holds five float32 maps, about 31.4 MB
+per hour or 0.75 GB per day of transient data. They comprise
+the GP and directional targets plus the statistical centre
+and lower and upper percentiles used in the speed envelope.
+The identity includes the dated station inputs, weather,
+calibration, tree file, exposure grid and source revision.
+
+The first two hours of 1 January 2023 exposed a numerical
+sensitivity in the outer transition. At 131318b job 6036138
+failed comparison. Evaluating the border in smaller batches
+changed GP values by at most 0.000002 m/s in the first
+hour, but a tree threshold amplified a difference to 0.01471
+m/s. All fully supported cells matched. Matching the native
+batch sizes alone (5788fb1, 6036140) reduced the largest target
+difference across both hours to 0.000004 m/s. Retaining the
+original cell positions in the single-precision encoder and
+subsetting afterwards eliminated the remaining differences.
+
+At a265701, job 6036141 stopped deliberately after two hours.
+Both targets matched throughout the entire domain and both
+grids of packed limits matched on the reference winds.
+Job 6036143 recovered those two hours and computed the other
+22. Both targets matched exactly in every cell across all 24
+hours. Recomputing both limits on the reference winds reproduced
+every packed value. The four-CPU jobs took 117 and 526 s with
+startup and verification. The daily maps occupied 753 MB.
+
+The 24 hourly station computations took 491.5 s in total
+(20.5 s per hour) on prepared predictors, excluding startup
+and recovery. In the 22 resumed steps, 194.6 of 447.6 s fell
+inside the checkpoint timer. This includes the outer transition,
+tree evaluation, validation and storage. Profile these separately
+before assuming an asynchronous writer will save that time.
+The candidate needs a new concurrent test with the wind solver.
+This restart exercise used the existing projected winds.
+
+Separately, 6036142 computed the second interval from the
+closed predictors and wind endpoints. With 120 station reports
+it reproduced all 14 wind variables and both packed limits of
+the earlier 6036047 trial exactly. The eight-CPU job took 144 s
+including startup, publication and retry.
+
+The same candidate ran on the first and last hours of the
+historical calendar from the prepared predictors. Each job
+used eight pp-long CPUs, checked the forcing digests and station
+metadata against the original analysis, verified mass closure
+and repeated both wind and limit publication in private scratch.
+
+| Ending UTC | Job | Cycle / wind inputs | Reports | Previous hour | Peak mass residual (kg m⁻² s⁻¹) | Elapsed (s) |
+|---|---:|---|---:|---|---:|---:|
+| 2005-01-01 01 | 6036144 | 6034304 / 6034339 | 20 | Current hour substituted | 8.84 × 10⁻¹⁴ | 131 |
+| 2025-01-01 00 | 6036145 | 6035151 / 6035152 | 119 | Available | 5.95 × 10⁻¹⁴ | 128 |
+
+These tests cover interval 1 and interval 175,320. They check
+the handling of the archive boundary and the sparse early network.
+They do not measure accuracy at the two dates or extend historical
+coverage. Retrieval, durable transfer and shared production
+concurrency are outside these timings.
+
 ## Which stations account for the strong winds?
 
 At 0714140 the 13 valley sites split into five at station elevation
