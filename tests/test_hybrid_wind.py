@@ -3153,3 +3153,45 @@ def test_joint_predict_finishes_after_fresh_hour_with_weather_lag(tmp_path, monk
         np.testing.assert_array_equal(p["lag_fill"], lag)
         np.testing.assert_array_equal(p["ending_utc"], ends)
         np.testing.assert_array_equal(p["speed"], 1)
+
+
+def test_window_joint_resume_and_driver_identity(tmp_path):
+    import json
+    import subprocess
+    from datetime import datetime
+    from hybrid_wind.joint_cycle import check, identity
+    from hybrid_wind.produce import digest
+    from hybrid_wind.window_plan import commands
+
+    rev = "a" * 40
+    driver = tmp_path / ("hybrid-" + rev[:7])
+    driver.mkdir()
+    manifest = driver / "window.sha256"
+    manifest.write_text("driver")
+    sha = digest(manifest)
+    row = ("2019-04-04T00", "b" * 64, "118,119")
+    setup = rev, sha, "A,B", [row]
+    for mode, jobs in (("weather", []), ("interrupt", []), ("resume", [23]), ("solve", [24])):
+        code = commands(*setup, mode, jobs, joint=True)
+        subprocess.run(["bash", "-n"], input=code, text=True, check=True)
+        assert "JOINT_INFERENCE=1" in code
+        assert "submit_wind_stage " + mode in code
+        if mode == "resume":
+            assert "export CYCLE_JOB=23" in code
+            assert "submit_wind_stage solve" not in code
+    with pytest.raises(ValueError):
+        commands(*setup, "resume", [23])
+    day = datetime.fromisoformat(row[0])
+    spec = identity(day, driver, rev, sha)
+    record = tmp_path / "inference.json"
+    record.write_text(json.dumps(spec))
+    record.with_suffix(".json.ready").write_text(digest(record))
+    check(tmp_path, spec)
+    with pytest.raises(ValueError):
+        check(tmp_path, dict(spec, fit="q2"))
+    record.write_text("{}")
+    with pytest.raises(ValueError):
+        check(tmp_path, {})
+    manifest.write_text("changed")
+    with pytest.raises(ValueError):
+        identity(day, driver, rev, sha)

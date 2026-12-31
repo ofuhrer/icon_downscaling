@@ -70,7 +70,14 @@ if [[ -n ${STATIONS_SHA:-} ]]; then
     g=$s/hybrid/withhold-6033154/grid.npz
     test -f "$g.ready"
     echo "97ba3b2e9cb22a2cf6b2e18f4c00dd5ae34c312686adfe4cbb01d8102d137f07  $g" | sha256sum -c -
-    "$py" -u -m hybrid_wind.history predict cycle.npz "$REPO_ROOT/$STATIONS_SHA.npz" "$REPO_ROOT/$FROZEN_SHA.npz" "$g"
+    inputs=("$REPO_ROOT/$STATIONS_SHA.npz" "$REPO_ROOT/$FROZEN_SHA.npz" "$g")
+    if [[ ${1:-} == --joint ]]; then
+        # Keep the weather/model sources pinned. Record the inference driver separately.
+        PYTHONPATH=${2:?} "$py" -u -m hybrid_wind.joint_cycle predict "$work" "$BEGIN" "$2" \
+            "${WINDOW_REV:?}" "${WINDOW_SHA:?}" "${inputs[@]}"
+    else
+        "$py" -u -m hybrid_wind.history predict cycle.npz "${inputs[@]}"
+    fi
     if [[ ${STOP_AFTER_GP:-0} != 0 ]]; then
         test ! -e posterior.npz.ready
         echo "deliberate checkpoint stop"

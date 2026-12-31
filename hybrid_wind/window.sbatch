@@ -31,6 +31,14 @@ unset RESTART_JOB STOP_AFTER_GP SCOPED_FROZEN HELDOUT_SHA HISTORICAL_SHA HISTORY
 py=$s/seasonal_8day_alpha1_sxoff_rrtmgp_v1/venv/bin/python
 dest=/store_new/mch/msopr/olifu/icon_downscaling/hybrid_wind
 args=()
+joint=()
+case ${JOINT_INFERENCE:-0} in
+    0) ;;
+    1)
+        [[ ${WINDOW_REV:?} =~ ^[a-f0-9]{40}$ && $driver == "$s/hybrid-${WINDOW_REV:0:7}" ]]
+        joint=(--joint "$driver") ;;
+    *) exit 2 ;;
+esac
 case ${WIND_STREAM:?} in
     verification)
         [[ $BEGIN == 2019-* && ${TEST_SITES:?} != NONE ]]
@@ -47,11 +55,30 @@ check_wind_cycle() {
     [[ ${CYCLE_JOB:?} =~ ^[0-9]+$ ]]
     "$py" -u -m hybrid_wind.window "$archive" "$s/data/cycle-$CYCLE_JOB" \
         "$BEGIN" "$STATIONS_SHA" "${EXPECTED_COUNTS:?}" "$@" --anchor "${ANCHOR:-previous}" "${args[@]}"
+    if (( ${#joint[@]} )); then
+        "$py" -u -m hybrid_wind.joint_cycle check "$s/data/cycle-$CYCLE_JOB" "$BEGIN" \
+            "$driver" "$WINDOW_REV" "$WINDOW_SHA"
+    else
+        test ! -e "$s/data/cycle-$CYCLE_JOB/inference.json"
+    fi
 }
 case "${STAGE:?}" in
     preflight) check_wind_cycle ;;
-    weather)
-        bash "$REPO_ROOT/hybrid_wind/cycle.sbatch"
+    weather|interrupt|resume)
+        if [[ $STAGE == interrupt ]]; then
+            (( ${#joint[@]} ))
+            export STOP_AFTER_GP=2
+        elif [[ $STAGE == resume ]]; then
+            (( ${#joint[@]} ))
+            [[ ${CYCLE_JOB:?} =~ ^[0-9]+$ ]]
+            export RESTART_JOB=$CYCLE_JOB
+        fi
+        if (( ${#joint[@]} )); then
+            bash "$driver/hybrid_wind/cycle.sbatch" "${joint[@]}"
+        else
+            bash "$REPO_ROOT/hybrid_wind/cycle.sbatch"
+        fi
+        if [[ $STAGE == interrupt ]]; then exit 0; fi
         export CYCLE_JOB=$SLURM_JOB_ID
         check_wind_cycle ;;
     solve)

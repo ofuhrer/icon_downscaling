@@ -96,7 +96,7 @@ def request(root, start, n, *, historical=False):
     return ("NONE" if historical else ",".join(ids)), result
 
 
-def commands(rev, sha, sites, rows, mode, jobs, *, anchor="previous", shared=False):
+def commands(rev, sha, sites, rows, mode, jobs, *, anchor="previous", shared=False, joint=False):
     historical = sites == "NONE"
     stream = "historical" if historical else "verification"
     dest = "calendar_pilot_27e992e" if historical else "pilot_27e992e"
@@ -107,7 +107,11 @@ def commands(rev, sha, sites, rows, mode, jobs, *, anchor="previous", shared=Fal
     if anchor == "next":
         rows = list(reversed(rows))
     allocation = "--mem=24G --time=00:50:00" if shared else "--exclusive --mem=0"
+    if mode in ("interrupt", "resume") and not joint:
+        raise ValueError("checkpoint trials require joint inference")
     required = {
+        "interrupt": 0,
+        "resume": 1,
         "weather": 0,
         "run": 0,
         "preflight": 1,
@@ -131,6 +135,7 @@ def commands(rev, sha, sites, rows, mode, jobs, *, anchor="previous", shared=Fal
         "[ ! -f /etc/profile.d/modules.sh ] || . /etc/profile.d/modules.sh",
         'module use "${USER_ENV_ROOT:-/mch-environment/v8}/modules"',
         f'export REPO_ROOT="$SCRATCH/icon_hicar/hybrid-{rev[:7]}" WINDOW_SHA={sha}',
+        f"export WINDOW_REV={rev} JOINT_INFERENCE={int(joint)}",
         f"export TEST_SITES={sites} ANCHOR={anchor} WIND_STREAM={stream}",
         'cd "$REPO_ROOT"',
         "unset CYCLE_JOB BLOCK_JOB HOLDOUT_JOB",
@@ -147,12 +152,20 @@ def commands(rev, sha, sites, rows, mode, jobs, *, anchor="previous", shared=Fal
     for day, stations, _ in rows:
         stamp = datetime.fromisoformat(day).strftime("%Y/%m/%Y%m%dT%H-24h.nc")
         lines.append(f'test -f "$SCRATCH/icon_hicar/hybrid-27e992e/{stations}.npz.ready"')
-        if mode in ("run", "solve", "weather"):
+        if joint:
+            from .joint import calibration
+
+            table, _ = calibration(datetime.fromisoformat(day))
+            lines.append(f'test -f "$REPO_ROOT/{table}.npz.ready"')
+        if mode in ("run", "solve", "weather", "interrupt", "resume"):
             target = Path("/store_new/mch/msopr/olifu/icon_downscaling/hybrid_wind") / dest / stamp
             for ext in (".nc", ".nc.ready", ".json", ".edges.json", ".edges.json.ready"):
                 lines.append("test ! -e " + str(target.with_suffix(ext)))
     for index, (day, stations, counts) in enumerate(rows):
         lines.append(f"export BEGIN={day} STATIONS_SHA={stations} EXPECTED_COUNTS={counts}")
+        if mode in ("interrupt", "resume"):
+            lines.append("submit_wind_stage " + mode)
+            continue
         if mode in ("run", "weather"):
             lines.append("unset CYCLE_JOB BLOCK_JOB HOLDOUT_JOB")
             lines.append(
@@ -189,6 +202,7 @@ if __name__ == "__main__":
     emit.add_argument("mode")
     emit.add_argument("jobs", nargs="*", type=int)
     emit.add_argument("--anchor", choices=["previous", "next"], default="previous")
+    emit.add_argument("--joint", action="store_true")
     emit.add_argument("--shared", action="store_true")
     emit.add_argument("--historical", action="store_true")
     a = p.parse_args()
@@ -213,5 +227,6 @@ if __name__ == "__main__":
                 a.jobs,
                 anchor=a.anchor,
                 shared=a.shared,
+                joint=a.joint,
             )
         )
