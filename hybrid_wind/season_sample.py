@@ -28,7 +28,8 @@ REPLICA_BATCHES = tuple(
     tuple("2023" + day[4:] for day in batch) for batch in (*EXTENSION[:2], *WAVES, *EXTENSION[2:])
 )
 REPLICATION = frozenset(day for batch in REPLICA_BATCHES for day in batch)
-PILOTS = MONTHLY | REPLICATION | {"2019-01-10"}
+MINIMUM = "2005-07-24"  # Historical stress test outside the random samples.
+PILOTS = MONTHLY | REPLICATION | {"2019-01-10", MINIMUM}
 
 
 def planned(start):

@@ -17,7 +17,7 @@ def test_frozen_draws_and_cpu_control():
     for batch in REPLICA_BATCHES:
         assert [(int(d[5:7]) - 1) // 3 for d in batch] == list(range(4))
     assert REPLICATION == {"2023" + day[4:] for day in MONTHLY}
-    assert len(PILOTS) == 49 and PILOTS - MONTHLY - REPLICATION == {"2019-01-10"}
+    assert len(PILOTS) == 50 and PILOTS - MONTHLY - REPLICATION == {"2019-01-10", "2005-07-24"}
     assert Counter(day[5:7] for day in MONTHLY) == {f"{i:02d}": 2 for i in range(1, 13)}
     assert EXTENSION == (
         ("2019-01-04", "2019-04-19", "2019-07-22", "2019-10-27"),
@@ -28,6 +28,8 @@ def test_frozen_draws_and_cpu_control():
     for day in PILOTS:
         planned(day + "T00")
     for invalid in (
+        "2005-07-23T00",
+        "2005-07-25T00",
         "2019-01-08T00",
         "2019-02-05T12",
         "2019-02-05",

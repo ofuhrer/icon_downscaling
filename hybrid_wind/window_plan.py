@@ -13,7 +13,7 @@ import numpy as np
 
 from .holdout import SOURCE
 from .point_year import CALENDAR, PLANS
-from .season_sample import REPLICATION, planned
+from .season_sample import MINIMUM, REPLICATION, planned
 from .produce import HOUR, START, STOP, digest
 from .reconcile import calendar
 from .retain_holdout import HICAR
@@ -113,6 +113,27 @@ def request(root, start, n, *, historical=False, replication=False):
                 raise ValueError("wrong calendar support")
         result.append((name, sha, ",".join(map(str, counts))))
     return ("NONE" if historical else ",".join(ids)), result
+
+
+def minimum_request(root):
+    """Select by input availability alone. Keep the same excluded evaluation sites."""
+    day = datetime.fromisoformat(MINIMUM)
+    _, days = request(root, day, 1, historical=True)
+    months = root / "calendar-0494f83/months"
+    candidates = [r for r in calendar(months / "days.jsonl") if r["min_reports"] <= 17]
+    name, sha, counts = days[0]
+    if [r["begin"] for r in candidates] != [name] or min(map(int, counts.split(","))) != 17:
+        raise ValueError("expected the unique day with 17 reports")
+    planned(name)
+    plan = root / "quality-reserved-747e56d/plan-2019.npz"
+    if digest(plan) != PLANS[2019] or sha != candidates[0]["stations_sha"]:
+        raise ValueError("unexpected historical plan")
+    with np.load(plan) as p, np.load(months / candidates[0]["stations"]) as m:
+        np.testing.assert_array_equal(p["context"], m["ids"])
+        ids = p["ids"]
+        if len(ids) != 48 or len(set(ids)) != 48 or not set(ids) <= set(m["excluded"]):
+            raise ValueError("invalid historical split")
+    return ",".join(ids), days
 
 
 def commands(

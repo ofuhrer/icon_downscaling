@@ -1,4 +1,4 @@
-"""Verify the bounded directional analysis with two live producers on selected 2019 and 2023 days."""
+"""Verify the bounded directional analysis with two live producers on selected national pilot days."""
 
 from datetime import datetime
 import hashlib
