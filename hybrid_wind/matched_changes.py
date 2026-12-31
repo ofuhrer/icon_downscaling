@@ -99,6 +99,8 @@ def run(h, products=None):
         read(h / f"corridor-transfer-8893511/predictions-{y}.npz", PREDICTIONS[y])
         for y in (2019, 2023)
     ]
+    for point in points:
+        point["point_blend"] = 0.75 * point["mlwind"] + 0.25 * point["rea"]
     valid, keep, ix, sizes = align(*points)
     print("matched reports, sites, retained reports", valid.sum(), keep.sum(), valid[:, keep].sum())
 
@@ -132,8 +134,20 @@ def run(h, products=None):
         rows.append(row)
 
     report("constant", -obs_delta)
-    for k in ("rea", "mlwind", "blend", "directional"):
+    annual = []
+    for k in ("rea", "mlwind", "point_blend", "blend", "directional"):
         x, y = fields(k)
+        for year, wind, measured in zip((2019, 2023), (x, y), obs, strict=True):
+            error = wind - measured
+            annual.append(
+                dict(
+                    year=year,
+                    method=k,
+                    hourly_mae=np.nanmean(abs(error), 0).mean(),
+                    mean_mae=abs(np.nanmean(error, 0)).mean(),
+                    mean_bias=np.nanmean(error, 0).mean(),
+                )
+            )
         exact = np.nanmean(y - x, 0) - obs_delta
         report(k, exact)
         if k == "directional":
@@ -143,9 +157,10 @@ def run(h, products=None):
                     *sampled_change(obs, fields(proxy), [x[ix], y[ix]], ix, sizes),
                     truth=exact,
                 )
+    pd.DataFrame(annual).to_csv("annual.csv", index=False, mode="x")
     checks = []
     strata = np.repeat(np.arange(12), sizes)
-    controls = {k: fields(k) for k in ("mlwind", "blend", "rea")}
+    controls = {k: fields(k) for k in ("mlwind", "point_blend", "blend", "rea")}
     for k in (2, 4, 8, 16):
         weights = draws(strata, k, trials=5000, seed=2023)
         for name in ("blend", "mlwind"):
