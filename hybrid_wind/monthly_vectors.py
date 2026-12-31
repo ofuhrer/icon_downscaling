@@ -17,6 +17,7 @@ from .season_sample import MONTHLY, EIGHT_MONTHS
 from .season_score import losses, pair_scores
 from .subcell import PATCH
 from .subcell_cases import reference
+from .turning_proxy import apply, fit, lengths
 from .valley_exposure import ARCHIVE
 from .vector_control import controls
 from .vector_factors import effects
@@ -68,6 +69,7 @@ def prepare(h, day, sample=None):
         models = dict(
             projected=wind,
             rea=np.stack([raw, u, v], -1),
+            cell=orient(targets[:, 1], u, v),
             grid_blend=orient(d["blend"], u, v),
             corrected_blend=orient(0.75 * targets[:, 1] + 0.25 * raw, u, v),
         )
@@ -85,6 +87,9 @@ def prepare(h, day, sample=None):
         models = {
             k: d[k] for k in ("projected", "adjusted", "grid_blend", "corrected_blend", "rea")
         }
+        models["cell"] = orient(
+            d["directional_cell"], *np.moveaxis(d["rea"][..., 1:].astype(float), -1, 0)
+        )
     np.testing.assert_array_equal(plan["ids"], d["ids"])
     np.testing.assert_array_equal(p["ids"], d["ids"])
     ix = np.searchsorted(p["ending"], ends)
@@ -114,12 +119,15 @@ def sensitivity(delta, ends):
     return dict(omit_min=min(values), omit_max=max(values))
 
 
-def score(h, day, patch, sample=None):
+def score(h, day, patch, table, sample=None):
     ends, d, ground, models = prepare(h, day, sample)
     np.testing.assert_array_equal(patch["ids"], d["ids"])
     for k in ("e", "n"):
         if k in d:
             np.testing.assert_array_equal(patch[k], d[k])
+    for name in ("point", "corrected_blend", "cell"):
+        driver = models["point_rea" if name == "point" else "rea"]
+        models[name + "_turn"] = apply(table, models[name], driver[..., 0])
     error = losses(d["obs"], d["measured"], {k: w[..., 0] for k, w in models.items()}, models)
     rows, parts = [], []
     for name, mask in (("all", np.ones_like(ground)), ("10m", ground)):
@@ -148,20 +156,26 @@ def score(h, day, patch, sample=None):
             total = np.nanmean(diff[:, valid.any(0)], 0).mean()
             np.testing.assert_allclose(total, sum(terms.values()), atol=1e-9, rtol=0)
             parts.append(dict(period=day, group=name, reference=label, total=total, **terms))
-    return rows, parts
+    return rows, parts, [dict(period=day, **r) for r in lengths(d["measured"], models, ground)]
 
 
 def run(h, source, sha):
     sample = read(source, sha)
     patch = read(h / "terrain-6036595/patch.npz", PATCH)
     label = "2019-partial" if sha == INTERIM else "2019-monthly"
-    data = [score(h, label, patch, sample)] + [
-        score(h, d, patch) for d in ("2020-02-11", "2020-07-15", "2023-01-01")
+    table = fit(h)
+    data = [score(h, label, patch, table, sample)] + [
+        score(h, d, patch, table) for d in ("2020-02-11", "2020-07-15", "2023-01-01")
     ]
-    for name, tables in zip(("contrasts", "effects"), zip(*data, strict=True), strict=True):
+    for name, tables in zip(
+        ("contrasts", "effects", "lengths"), zip(*data, strict=True), strict=True
+    ):
         df = pd.DataFrame([r for t in tables for r in t])
         df.to_csv(name + ".csv", index=False, mode="x")
-        print(df[df.period.eq(label) & df.reference.eq("point")].round(4).to_string(index=False))
+        if name != "lengths":
+            print(
+                df[df.period.eq(label) & df.reference.eq("point")].round(4).to_string(index=False)
+            )
 
 
 if __name__ == "__main__":

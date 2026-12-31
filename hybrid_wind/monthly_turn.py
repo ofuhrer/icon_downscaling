@@ -14,7 +14,7 @@ from .season_budget import read
 from .season_score import pair_scores
 from .subcell import PATCH
 from .turning import retention
-from .turning_proxy import fit, predict
+from .turning_proxy import fit, predict, apply, lengths
 
 TEN = {
     "2020-02-11": (6034114, "05747d1635c87e4eaa8b93bb381869f300a300d87f5c7f81bf3e99daafb58ed4"),
@@ -161,7 +161,12 @@ def point_year(h, year, table):
                     symmetric_mae=discrepancy(est),
                 )
             )
-    return rows
+    full = lengths(
+        a["measured"],
+        dict(point=wind, point_turn=apply(table, wind, a["station_rea"])),
+        a["ground"],
+    )
+    return rows, [dict(year=year, **r) for r in full]
 
 
 def run(h, source, sha):
@@ -177,7 +182,11 @@ def run(h, source, sha):
         pd.DataFrame([r for rows in parts for r in rows]).to_csv(
             key + ".csv", index=False, mode="x"
         )
-    table = pd.DataFrame([r for year in (2019, 2023) for r in point_year(h, year, proxy)])
+    series = [point_year(h, year, proxy) for year in (2019, 2023)]
+    pd.DataFrame([r for _, stats in series for r in stats]).to_csv(
+        "year_lengths.csv", index=False, mode="x"
+    )
+    table = pd.DataFrame([r for rows, _ in series for r in rows])
     table.to_csv("years.csv", index=False, mode="x")
     print(table.round(5).to_string(index=False))
 

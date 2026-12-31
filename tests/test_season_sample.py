@@ -343,3 +343,23 @@ def test_reflecting_the_endpoint_preserves_the_hourly_direction():
     np.testing.assert_allclose(predict(table, np.array([0.0, 1.5, 8.0])), [0.0, 0.8, 0.9])
     with pytest.raises(ValueError):
         symmetric(a, zero, b, c + np.nan)
+
+
+def test_shorten_only_vector_components_and_preserve_paired_site_weights():
+    import numpy as np
+    import pandas as pd
+    from hybrid_wind.turning_proxy import apply, lengths
+
+    table = pd.DataFrame(dict(speed=[1.0, 2.0], ratio=[0.5, 0.75]))
+    raw = np.array([[[5.0, 3.0, 4.0], [5.0, -3.0, 4.0]]] * 2)
+    obs = raw.copy()
+    obs[0, 1] = np.nan
+    prediction = apply(table, raw, np.array([[1.0, 2.0], [1.0, 2.0]]))
+    np.testing.assert_array_equal(prediction[..., 0], 5.0)
+    np.testing.assert_array_equal(prediction[..., 1], [[1.5, -2.25]] * 2)
+    rows = lengths(obs, dict(new=prediction), np.array([True, False]))
+    assert rows[0]["bias"] == pytest.approx(-1.875)
+    assert rows[1]["bias"] == pytest.approx(-2.5)
+    assert rows[0]["n"] == 3
+    with pytest.raises(ValueError):
+        apply(table, prediction, np.ones((2, 2)))

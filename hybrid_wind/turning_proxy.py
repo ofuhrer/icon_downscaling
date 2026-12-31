@@ -59,3 +59,54 @@ def predict(table, speed):
     if not np.isfinite(speed).all() or np.any(speed < 0):
         raise ValueError("invalid vector magnitude")
     return np.interp(speed, np.r_[0.0, table.speed], np.r_[0.0, table.ratio])
+
+
+def apply(table, wind, driver):
+    """Change only the vector length using local REA-L mean speed."""
+    if (
+        wind.shape != (*driver.shape, 3)
+        or not np.isfinite(wind).all()
+        or np.any(wind[..., 0] < 0)
+        or not np.allclose(wind[..., 0], np.hypot(wind[..., 1], wind[..., 2]), atol=2e-6, rtol=1e-6)
+    ):
+        raise ValueError("need a speed-only control with no prior cancellation")
+    result = wind.astype(float)
+    result[..., 1:] *= predict(table, driver)[..., None]
+    return result
+
+
+def lengths(measured, models, ground):
+    """Diagnose the forecast vector norm separately from the scalar speed."""
+    scalar, x, y = np.moveaxis(measured, -1, 0)
+    observed = np.hypot(x, y)
+    rows = []
+    for group, sites in (("all", np.ones_like(ground)), ("10m", ground)):
+        for selection, hours in (("all", True), ("strong", scalar > 8), ("light", scalar < 1)):
+            ok = np.isfinite(observed) & sites & hours
+            keep = ok.any(0)
+            if not keep.any():
+                continue
+
+            def avg(z):
+                if not np.isfinite(z[ok]).all():
+                    raise ValueError("missing model on valid reports")
+                return np.nanmean(np.where(ok, z, np.nan)[:, keep], 0)
+
+            for name, w in models.items():
+                norm = np.hypot(w[..., 1], w[..., 2])
+                error = avg(norm - observed)
+                rows.append(
+                    dict(
+                        group=group,
+                        selection=selection,
+                        method=name,
+                        n=ok.sum(),
+                        sites=keep.sum(),
+                        observed=avg(observed).mean(),
+                        bias=error.mean(),
+                        mae_of_means=abs(error).mean(),
+                        norm_mae=avg(abs(norm - observed)).mean(),
+                        vector_error=avg(np.hypot(w[..., 1] - x, w[..., 2] - y)).mean(),
+                    )
+                )
+    return rows
