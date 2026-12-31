@@ -2853,6 +2853,12 @@ of all 24 dates.
 python3 -m hybrid_wind.season_score "$H" "$H/replica-results" replica_pilot
 ```
 
+The [4 January check](terrain_calibration.md#first-day-of-the-matched-2023-sample)
+used 638 s for production and 102 s for independent reading.
+Use `replica_batch1` through `replica_batch6` to score each
+four-date group in `season_sample.REPLICA_BATCHES`. The first
+group includes the January pilot. Reuse its checked extract.
+
 The scorer reproduced all five monthly 2019 CSVs and the original
 sample digest exactly. With both samples independently checked,
 pass the 2019 sample, 2023 sample and verified 2023 SHA-256 as three

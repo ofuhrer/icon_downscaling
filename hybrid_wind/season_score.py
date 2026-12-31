@@ -18,7 +18,7 @@ from .replay import save
 from .score_directions import angle_error
 from .score_pair import spatial_difference
 from .season_read import CONTROL, producer
-from .season_sample import WAVES, EXTENSION, EIGHT_MONTHS, MONTHLY, REPLICATION
+from .season_sample import WAVES, EXTENSION, EIGHT_MONTHS, MONTHLY, REPLICATION, REPLICA_BATCHES
 from .vector_control import controls
 from .window_plan import request
 
@@ -191,6 +191,7 @@ def run(h, folder, mode):
         "eight_months": EIGHT_MONTHS,
         "monthly": MONTHLY,
         "replica_pilot": (min(REPLICATION),),
+        **{f"replica_batch{i}": batch for i, batch in enumerate(REPLICA_BATCHES, 1)},
         "replica": REPLICATION,
     }[mode]
     (year,) = {int(day[:4]) for day in days}

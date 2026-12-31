@@ -1560,6 +1560,39 @@ calendar sampling in this point experiment. Use the matched national
 sample for hourly and terrain diagnostics. Reserve close rankings of
 annual changes for substantially more complete projected records.
 
+#### First day of the matched 2023 sample
+
+Keep the 2019 model and dates fixed. At 0694cd5, the 24 dates
+contain 25,796 usable speed observations in 2023, including 120
+strong valley reports. The two years share 24,634 reporting hours
+by site and calendar time across 48 sites. These are observation
+counts for the planned sample.
+
+On 4 January 2023 producer 6036803 at 1bbd54a used eight pp-long
+CPUs for 638 s. Reader 6036804 at 89f8d61 used four for 102 s,
+giving 1.53 allocated CPU-hours together. HICAR pin 0294a983.
+The reader verified both files (488,494,220 bytes together),
+all 24 pairs of uncertainty limits, the station forecasts and
+the reconstruction before projection. Peak mass residual was
+7.56 × 10⁻¹⁴ kg m⁻² s⁻¹. At 1b05b11 the score sample SHA-256 is
+`48f85b1bcb1cfec9c4d714d2e59f6cde7e4a9d3b72ddcddcac191380b8feb4f7`.
+
+Across 1,124 reports at 48 sites, projected hourly MAE was
+1.122 m/s vs 1.291 gridded blend, 1.176 MLWind, 1.150 for
+75% MLWind plus 25% station REA-L and 1.008 directional point.
+Only the comparison with the gridded blend clearly favoured
+projection among these controls. At 12 high sites it scored
+2.436 vs 1.993 for MLWind. At 19 vector sites the mean vector
+error fell from 1.951 for the grid blend to 1.595 m/s. Direction
+MAE for speeds ≥1 m/s was 44.45° vs 44.12° for the grid blend.
+
+All 63 reports above 8 m/s occurred at high sites. The background
+detected 47 with 26 false alarms. After the station update, 18
+hits and no false alarms remained. Projection lost two further
+hits. Provisional limits covered 1,029 of 1,124 reports and
+45 of 63 strong winds. This day tests the processing chain and
+high-site behaviour. It contains no strong valley winds.
+
 ### Vector skill at standard masts
 
 At a0ef0d6 and 8c83215, on the [16 verified dates](#first-sixteen-verified-days),

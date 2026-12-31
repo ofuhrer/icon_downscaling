@@ -24,7 +24,10 @@ WAVES = tuple(row[:4] for row in ANNUAL)
 EXTENSION = tuple(row[i : i + 4] for i in (4, 8) for row in ANNUAL)
 EIGHT_MONTHS = frozenset(WAVES[0] + WAVES[1] + EXTENSION[0] + EXTENSION[1])
 MONTHLY = frozenset(ANNUAL[0] + ANNUAL[1])
-REPLICATION = frozenset("2023" + day[4:] for day in MONTHLY)
+REPLICA_BATCHES = tuple(
+    tuple("2023" + day[4:] for day in batch) for batch in (*EXTENSION[:2], *WAVES, *EXTENSION[2:])
+)
+REPLICATION = frozenset(day for batch in REPLICA_BATCHES for day in batch)
 PILOTS = MONTHLY | REPLICATION | {"2019-01-10"}
 
 

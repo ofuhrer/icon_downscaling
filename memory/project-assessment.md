@@ -601,6 +601,14 @@ over MLWind. Keep the projected trial focused on hourly and terrain
 diagnostics. Avoid close rankings of estimated interannual changes.
 See [the matched comparison](../hybrid_wind/terrain_calibration.md#matched-annual-changes-in-2019-and-2023).
 
+On 4 January 2023 the frozen directional model (1bbd54a, 6036803)
+passed independent readback (89f8d61, 6036804). At 1b05b11 speed
+MAE was 1.122 m/s vs 1.291 for the grid blend and 1.176 for
+MLWind. All 63 strong reports were at high sites. The station
+update reduced 47 background hits to 18 and removed 26 false
+alarms. Projection lost two more hits. Verify this tradeoff on the
+[matched dates](../hybrid_wind/terrain_calibration.md#first-day-of-the-matched-2023-sample).
+
 At 401498b estimated annual vector error at 12 standard masts
 was 1.527 vs 1.529 m/s for the corrected surface blend with
 cancellation, paired difference −0.002 ± 0.006 m/s from day
