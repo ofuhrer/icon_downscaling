@@ -62,7 +62,24 @@ check_wind_cycle() {
         test ! -e "$s/data/cycle-$CYCLE_JOB/inference.json"
     fi
 }
+publish_bounds() {
+    if (( ${#joint[@]} )); then
+        local work="$s/hybrid/window-bounds-$SLURM_JOB_ID"
+        [[ ${CYCLE_JOB:?} =~ ^[0-9]+$ ]]
+        mkdir "$work"
+        "$py" -u -m hybrid_wind.joint_product "$dest" "${archive##*/}" "$BEGIN" \
+            "$WINDOW_REV" "$WINDOW_SHA" "$WINDOW_REV" \
+            --inputs "$s/data/cycle-$CYCLE_JOB" "$driver" "$work"
+    fi
+}
 case "${STAGE:?}" in
+    audit)
+        (( ${#joint[@]} ))
+        "$py" -u -m hybrid_wind.joint_product "$dest" "${archive##*/}" "$BEGIN" \
+            "$WINDOW_REV" "$WINDOW_SHA" "$WINDOW_REV" ;;
+    bounds)
+        (( ${#joint[@]} ))
+        publish_bounds ;;
     preflight) check_wind_cycle ;;
     weather|interrupt|resume)
         if [[ $STAGE == interrupt ]]; then
@@ -96,6 +113,7 @@ case "${STAGE:?}" in
                 "$py" -u -m hybrid_wind.publish "$s/hybrid/block-$BLOCK_JOB" "$s/data/cycle-$CYCLE_JOB" "$archive"
             done
             "$py" -u -m hybrid_wind.edges "$archive" "$s/data/cycle-$CYCLE_JOB" "$BEGIN"
+            publish_bounds
             exit 0
         fi
         if [[ -z ${HOLDOUT_JOB:-} ]]; then
@@ -110,6 +128,7 @@ case "${STAGE:?}" in
         export REPO_ROOT=$s/hybrid-34d20d2 COORDINATOR_COMMIT=34d20d29cae2fa1ff5940ae0dea9a42ff3de0909
         bash "$REPO_ROOT/hybrid_wind/publish.sbatch"
         "$py" -u -m hybrid_wind.retain_holdout "$dest" "$sample"
-        "$py" -u -m hybrid_wind.edges "$dest/pilot_27e992e" "$s/data/cycle-$CYCLE_JOB" "$BEGIN" ;;
+        "$py" -u -m hybrid_wind.edges "$dest/pilot_27e992e" "$s/data/cycle-$CYCLE_JOB" "$BEGIN"
+        publish_bounds ;;
     *) echo "unknown stage" >&2;exit 2 ;;
 esac

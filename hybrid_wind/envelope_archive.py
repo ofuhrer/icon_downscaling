@@ -55,7 +55,7 @@ def overlap(a, b):
             raise ValueError("pilot source changed")
 
 
-def signature(wind, start):
+def signature(wind, start, *, revision=JOINT):
     info, identity = inspect(wind)
     bind = binding(wind, start)
     r = json.loads(wind.with_suffix(".json").read_text())
@@ -77,7 +77,7 @@ def signature(wind, start):
         fit=fit,
         first=0,
         count=24,
-        revision=JOINT,
+        revision=revision,
         hicar=HICAR,
         mode="joint",
     )

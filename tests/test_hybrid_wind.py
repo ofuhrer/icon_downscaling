@@ -3073,6 +3073,15 @@ def test_archive_recomputes_raw_envelope_hashes_and_checks_wind(tmp_path):
     receipt = audit(path, wind, {})
     assert receipt["sha256"] == sha
     np.testing.assert_array_equal(receipt["hashes"], hashes)
+    from hybrid_wind.joint_product import publish
+
+    target = tmp_path / "archive/envelope.nc"
+    for attempt in ("first", "retry"):
+        work = tmp_path / attempt
+        work.mkdir()
+        record = publish(wind, target, {}, stats, work)
+        assert record == audit(target, wind, {})
+        assert record["hashes"] == receipt["hashes"]
     with pytest.raises(ValueError, match="metadata"):
         audit(path, wind, {"different": True})
     with nc.Dataset(wind, "r+") as f:
@@ -3179,6 +3188,14 @@ def test_window_joint_resume_and_driver_identity(tmp_path):
         if mode == "resume":
             assert "export CYCLE_JOB=23" in code
             assert "submit_wind_stage solve" not in code
+    for mode, jobs in (("bounds", [24]), ("audit", [])):
+        script = commands(*setup, mode, jobs, joint=True)
+        assert script.endswith("submit_wind_stage " + mode)
+        assert "submit_wind_stage solve" not in script
+        if mode == "audit":
+            assert ".npz.ready" not in script and "export CYCLE_JOB" not in script
+        with pytest.raises(ValueError):
+            commands(*setup, mode, jobs)
     with pytest.raises(ValueError):
         commands(*setup, "resume", [23])
     day = datetime.fromisoformat(row[0])
@@ -3195,3 +3212,19 @@ def test_window_joint_resume_and_driver_identity(tmp_path):
     manifest.write_text("changed")
     with pytest.raises(ValueError):
         identity(day, driver, rev, sha)
+
+
+def test_joint_site_reconstruction_rejects_transposed_or_inward_bounds():
+    from hybrid_wind.joint_check import endpoints
+
+    m = np.array([[2.0, 3.0]])
+    speed = np.array([[0.2, 4.5]])
+    saved = np.array([[[0.0, 2.0]], [[3.0, 5.5]]])
+    exact, err = endpoints(saved, m - 1, m + 1, m, speed)
+    np.testing.assert_array_equal(exact, saved)
+    assert np.all(err == 0)
+    with pytest.raises(ValueError):
+        endpoints(saved.T, m - 1, m + 1, m, speed)
+    saved[1, 0, 0] -= 0.001
+    with pytest.raises(ValueError):
+        endpoints(saved, m - 1, m + 1, m, speed)

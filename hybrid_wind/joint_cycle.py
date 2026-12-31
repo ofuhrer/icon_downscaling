@@ -18,13 +18,14 @@ from .retain_holdout import HICAR
 
 
 def identity(start, driver, revision, manifest):
-    if (
-        not re.fullmatch("[0-9a-f]{40}", revision)
-        or driver.name != "hybrid-" + revision[:7]
-        or not re.fullmatch("[0-9a-f]{64}", manifest)
-        or digest(driver / "window.sha256") != manifest
-    ):
+    if driver.name != "hybrid-" + revision[:7] or digest(driver / "window.sha256") != manifest:
         raise ValueError("wrong joint driver")
+    return specification(start, revision, manifest)
+
+
+def specification(start, revision, manifest):
+    if not re.fullmatch("[0-9a-f]{40}", revision) or not re.fullmatch("[0-9a-f]{64}", manifest):
+        raise ValueError("wrong joint driver identity")
     table, fit = calibration(start)
     return dict(
         day=start.isoformat(timespec="hours"),

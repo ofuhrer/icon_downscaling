@@ -107,11 +107,13 @@ def commands(rev, sha, sites, rows, mode, jobs, *, anchor="previous", shared=Fal
     if anchor == "next":
         rows = list(reversed(rows))
     allocation = "--mem=24G --time=00:50:00" if shared else "--exclusive --mem=0"
-    if mode in ("interrupt", "resume") and not joint:
-        raise ValueError("checkpoint trials require joint inference")
+    if mode in ("interrupt", "resume", "bounds", "audit") and not joint:
+        raise ValueError("this stage requires joint inference")
     required = {
         "interrupt": 0,
         "resume": 1,
+        "bounds": 1,
+        "audit": 0,
         "weather": 0,
         "run": 0,
         "preflight": 1,
@@ -151,6 +153,8 @@ def commands(rev, sha, sites, rows, mode, jobs, *, anchor="previous", shared=Fal
         lines.append(f"export {key}={job}")
     for day, stations, _ in rows:
         stamp = datetime.fromisoformat(day).strftime("%Y/%m/%Y%m%dT%H-24h.nc")
+        if mode == "audit":
+            continue
         lines.append(f'test -f "$SCRATCH/icon_hicar/hybrid-27e992e/{stations}.npz.ready"')
         if joint:
             from .joint import calibration
@@ -163,7 +167,7 @@ def commands(rev, sha, sites, rows, mode, jobs, *, anchor="previous", shared=Fal
                 lines.append("test ! -e " + str(target.with_suffix(ext)))
     for index, (day, stations, counts) in enumerate(rows):
         lines.append(f"export BEGIN={day} STATIONS_SHA={stations} EXPECTED_COUNTS={counts}")
-        if mode in ("interrupt", "resume"):
+        if mode in ("interrupt", "resume", "bounds", "audit"):
             lines.append("submit_wind_stage " + mode)
             continue
         if mode in ("run", "weather"):
