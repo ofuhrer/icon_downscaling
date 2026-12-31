@@ -2483,3 +2483,23 @@ def test_conditional_scores_pair_missing_records_and_threshold():
     assert result["frequency_mae"] == pytest.approx(0.075)
     with pytest.raises(ValueError):
         losses(y, (speed, speed - 1, speed + 1, p * 2))
+
+
+def test_transferred_calibration_excludes_first_week(monkeypatch):
+    from hybrid_wind import conditional_transfer as transfer
+
+    ends = np.arange("2020-01-01T01", "2021-01-01T01", dtype="datetime64[h]")
+    start = ends - np.timedelta64(1, "h")
+    ends = ends[start.astype("datetime64[D]") != np.datetime64("2020-02-29")][:-2]
+    flag = {}
+
+    def record(data, train):
+        flag["ends"] = data["ending"][train]
+        return np.zeros(3)
+
+    monkeypatch.setattr(transfer, "learn", record)
+    transfer.train({"ending": ends})
+    assert flag["ends"][0] == np.datetime64("2020-01-08T01")
+    assert flag["ends"][-1] == np.datetime64("2020-12-31T22")
+    with pytest.raises(ValueError):
+        transfer.train({"ending": ends[:-1]})

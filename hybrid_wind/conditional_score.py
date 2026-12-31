@@ -110,7 +110,7 @@ def changes(obs, models, e, n, rows, year):
     return pd.concat(stats)
 
 
-def report(obs, tpi, models, groups):
+def report(obs, tpi, models, groups, folder=Path(".")):
     rows = []
     for name, ix in groups.items():
         for terrain, sel in [
@@ -125,7 +125,7 @@ def report(obs, tpi, models, groups):
                 row = losses(obs[ix][:, keep], tuple(v[ix][:, keep] for v in values))
                 rows.append(dict(period=name, group=terrain, method=model, sites=keep.sum(), **row))
     df = pd.DataFrame(rows)
-    df.to_csv("scores.csv", index=False, mode="x")
+    df.to_csv(folder / "scores.csv", index=False, mode="x")
     print(
         df.iloc[:9][
             [
