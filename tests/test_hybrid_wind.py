@@ -2646,3 +2646,41 @@ def test_conditional_domain_uses_interpolated_weights_and_inner_mask():
     np.testing.assert_allclose(rows[0], [3, 1.125, 2, 3, 6, 6, 0, 3, 15, 3])
     np.testing.assert_allclose(rows[:, 0], [3, 1, 1, 2, 0])
     np.testing.assert_allclose(rows[3, 1], 0.375)
+
+
+def test_increment_alternatives_and_calm_limit():
+    from hybrid_wind.increment_screen import targets
+
+    background = np.array([2.0, 9.0, 40.0, 0.0])
+    old = np.array([5.0, 4.0, 4.0, 5.0])
+    center = np.full(4, 5.0)
+    parent = np.array([1.0, 8.0, 40.0, 0.0])
+    t = targets(background, old, center, parent, center - 2, center + 2)
+    np.testing.assert_allclose(t["bounded"], [5, 4, 4, 5])
+    np.testing.assert_allclose(t["winsor"], [5 + 1 / 3, 5 - 2 / 3, 0, 6])
+    np.testing.assert_allclose(t["anomaly"], [19 / 3, 4, 0, 20 / 3])
+    with pytest.raises(ValueError):
+        targets(background, old, center, parent, center, center)
+
+
+def test_hourly_increment_response_reconstructs_damped_endpoints():
+    from hybrid_wind.increment_screen import response
+    from hybrid_wind.stages import average, increment
+
+    pair = np.array([[[2.0, 0.2], [0.0, -0.2]], [[0.0, 0.5], [-4.0, 0.1]]])
+    z = np.array([[6.0, 8.0], [18.0, 22.0]])
+    f = (10 - z[0]) / (z[1] - z[0])
+
+    def mean(values):
+        return average(values, np.zeros(2), np.ones(2))
+
+    gp = np.array([2.5, 0.8])
+    start = mean(pair)
+    slope = response(start, mean(increment(pair, gp, f, z)), gp)
+    for new in [np.array([0.0, 0.0]), np.array([3.0, 4.0])]:
+        direct = mean(increment(pair, new, f, z))
+        np.testing.assert_allclose(
+            start + slope * (new - start[:, 0])[:, None], direct, atol=1.0e-12
+        )
+    with pytest.raises(ValueError):
+        response(start, start, start[:, 0])
