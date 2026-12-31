@@ -267,3 +267,19 @@ def test_corrected_mean_square_over_all_pairs_in_a_three_day_stratum():
         q.append(corrected_mse(v["bias"], se["bias"]))
     assert np.mean(q) == pytest.approx((x.mean(0) ** 2).mean())
     assert corrected_mse(np.zeros(1), np.ones(1)) < 0
+
+
+def test_overlap_uses_start_day_and_rejects_partial_repeats():
+    import numpy as np
+    from hybrid_wind.monthly_overlap import match
+
+    ends = np.arange("2019-01-03T01", "2019-01-05T01", dtype="datetime64[h]")
+    selected = ["2019-01-04", "2019-10-06"]
+    days, mask = match(ends, selected)
+    assert days == selected[:1]
+    np.testing.assert_array_equal(ends[mask], ends[-24:])
+    for invalid in (ends[:-1], np.r_[ends, ends[-1]]):
+        with pytest.raises(AssertionError):
+            match(invalid, selected)
+    with pytest.raises(ValueError):
+        match(ends, ["2019-01-10"])
