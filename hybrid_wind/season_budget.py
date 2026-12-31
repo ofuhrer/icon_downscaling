@@ -152,7 +152,7 @@ def comparison(point, sample, models):
         truth = {k: v.sum(0) / n for k, v in known.items()}
         add("directional_known", truth, {})
         add("blend_known", fixed, {})
-        for name in ("directional_point", "adjusted", "projected"):
+        for name in ("directional_point", "directional_cell", "adjusted", "projected"):
             correction = {k: daily(v - aux[k][ix]) / n for k, v in sampled[name].items()}
             values = {k: fixed[k] + expand(v, sizes)[0] for k, v in correction.items()}
             uncertainty = {
@@ -173,11 +173,16 @@ def comparison(point, sample, models):
                         )
                     )
                 )
-        for name in ("adjusted", "corrected_blend", "mlwind", "point_blend"):
+        for candidate, name in [
+            ("directional_cell", "directional_point"),
+            ("adjusted", "directional_cell"),
+            ("projected", "directional_point"),
+            *(("projected", k) for k in ("adjusted", "corrected_blend", "mlwind", "point_blend")),
+        ]:
             row = dict(
-                group=group, sites=mask.sum(), n=n[mask].sum(), method="projected_minus_" + name
+                group=group, sites=mask.sum(), n=n[mask].sum(), method=candidate + "_minus_" + name
             )
-            for k, v in sampled["projected"].items():
+            for k, v in sampled[candidate].items():
                 paired = daily(v - sampled[name][k]) / n
                 row[k], row[k + "_se"] = expand(paired[:, mask].mean(1), sizes)
             records.append(row)
@@ -191,25 +196,82 @@ def read(path, sha):
         return {k: p[k] for k in p.files}
 
 
+def complete_sites(data, year):
+    """Include absent timestamps in the calendar denominators for both transfer years."""
+    ends = np.arange(f"{year}-01-01T01", f"{year + 1}-01-01T01", dtype="datetime64[h]")
+    times = data["ending"]
+    if (
+        not len(times)
+        or not np.all(times[1:] > times[:-1])
+        or times[0] < ends[0]
+        or times[-1] > ends[-1]
+    ):
+        raise ValueError("unordered or out-of-year interval")
+    ix = np.searchsorted(ends, times)
+    np.testing.assert_array_equal(ends[ix], times)
+    valid = np.zeros((len(ends), len(data["ids"])), bool)
+    valid[ix] = np.isfinite(data["obs"])
+    return set(data["ids"][annual_sets(ends, valid)[1]])
+
+
+def persistence(sites, common):
+    """Compare annual errors at common IDs without passing labels between years."""
+    records = []
+    for method in ("directional", "blend", "mlwind"):
+        for term in ("bias", "capped", "excess"):
+            by_year = sites[sites.method.eq(method) & sites.period.isin(["2019", "2023"])].pivot(
+                index="station", columns="period", values=term
+            )
+            if by_year.isna().any().any() or len(by_year) != 48:
+                raise ValueError("unmatched station means")
+            for group, frame in [("all", by_year), ("monthly", by_year.loc[sorted(common)])]:
+                a, b = frame["2019"], frame["2023"]
+                records.append(
+                    dict(
+                        method=method,
+                        term=term,
+                        group=group,
+                        n=len(a),
+                        same_sign=(a * b > 0).sum(),
+                        correlation=a.corr(b),
+                        change=abs(a - b).mean(),
+                        mae2019=abs(a).mean(),
+                        mae2023=abs(b).mean(),
+                    )
+                )
+    return pd.DataFrame(records)
+
+
 def run(h):
     rows, sites = [], []
     s = read(h / "season-comparison-c2ac122/both/sample.npz", SAMPLE)
+    complete = []
     for year in (2019, 2020, 2023):
         tag = "development" if year == 2020 else "transfer"
         p = read(h / f"corridor-{tag}-8893511/predictions-{year}.npz", PREDICTIONS[year])
         models = {k: p[k] for k in ("directional", "mlwind", "blend", "hicar") if k in p}
         exact(str(year), p, models, rows, sites)
+        if year != 2020:
+            complete.append(complete_sites(p, year))
         if year == 2019:
             models = {
                 k: s[k][..., 0] for k in ("background", "adjusted", "projected", "corrected_blend")
             }
-            models.update({k: s[k] for k in ("point_blend", "mlwind", "directional_point")})
+            models.update(
+                {
+                    k: s[k]
+                    for k in ("point_blend", "mlwind", "directional_point", "directional_cell")
+                }
+            )
             table, station = comparison(p, s, models)
             table.to_csv("period.csv", index=False)
             station.to_csv("period_sites.csv", index=False)
             exact("sample", dict(s, tpi=p["tpi"]), models, rows, sites)
     pd.DataFrame(rows).to_csv("components.csv", index=False)
     pd.concat(sites).to_csv("sites.csv", index=False)
+    persistence(pd.concat(sites), set.intersection(*complete)).to_csv(
+        "persistence.csv", index=False
+    )
 
 
 if __name__ == "__main__":

@@ -142,3 +142,16 @@ def test_prominence_screen_limits_relaxation_and_preserves_an_upward_increment()
     np.testing.assert_allclose(relax(base, t, tpi), [[6.0, 6.0, 6.5, 7.0, 6.0, 6.4]])
     with pytest.raises(ValueError):
         relax(base, t, tpi[:-1])
+
+
+def test_joint_coverage_counts_unavailable_hours_and_ending_midnight():
+    import numpy as np
+    from hybrid_wind.season_budget import complete_sites
+
+    ends = np.arange("2019-01-01T01", "2020-01-01T01", dtype="datetime64[h]")
+    data = dict(ids=np.array(["a", "b"]), ending=ends[74:], obs=np.zeros((len(ends) - 74, 2)))
+    data["obs"][0, 0] = np.nan
+    assert complete_sites(data, 2019) == {"b"}
+    data["ending"][-1] += np.timedelta64(1, "h")
+    with pytest.raises(ValueError):
+        complete_sites(data, 2019)
