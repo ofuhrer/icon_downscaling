@@ -601,14 +601,26 @@ over MLWind. Keep the projected trial focused on hourly and terrain
 diagnostics. Avoid close rankings of estimated interannual changes.
 See [the matched comparison](../hybrid_wind/terrain_calibration.md#matched-annual-changes-in-2019-and-2023).
 
-At 1760076 the [first eight matched 2023 dates](../hybrid_wind/terrain_calibration.md#eight-matched-dates-across-four-months)
-passed readback. On 8,604 reports the hybrid speed MAE was 1.119
-vs 1.251 m/s for the grid blend and 1.158 for MLWind. Only the
-first difference was clear. Station adjustment removed six hits
-and 31 false alarms among valley sites. All 42 strong valley
-reports at Mattmark and Flüela Hospiz were missed. At 5a22228 the annual estimator
-reproduced three 2019 CSVs exactly and accounts for the two excluded
-2023 hours. The eight dates represent only four months.
+At 150c7ee the [16 matched dates](../hybrid_wind/terrain_calibration.md#sixteen-matched-dates-across-eight-months)
+passed readback through 6036851. On 17,306 reports at 48 sites
+in 2023, speed MAE was 1.139 vs 1.279 m/s for the grid blend
+and 1.188 for MLWind. Only the first difference was clear.
+The background detected 12/83 strong valley reports with 86
+false alarms. Station adjustment removed all of these hits
+and false alarms. Final limits covered 8/75 events at Mattmark
+and Flüela Hospiz and 8/8 at ROE and COM. Eight dates remain
+(6036852–67). The two excluded hours at the end of 2023 count
+against monthly completeness.
+
+At ef86a1f the [fixed HICAR exposure](../hybrid_wind/terrain_calibration.md#does-the-2020-hicar-wind-climatology-transfer)
+reduced directional point MAE of station means by 0.032 and
+0.026 m/s in 2019 and 2023. It lost strong valley hits. The
+static 250 m variant at 7a8bb89 reduced speed MAE after station
+adjustment by 0.006 and 0.008 m/s before projection. At 4562e9b
+jobs 6036947–50 reproduced all control fields and mass residuals
+for four hours with varying seasons. At 150c7ee projected MAE
+fell by 0.009 m/s on 180 reports. Three of four changes exceeding
+1 m/s were on the atlas edge. Keep the candidate experimental.
 
 At a51bb9f [the 2019 CPU audit](../hybrid_wind/terrain_calibration.md#national-cpu-cost-including-readback)
 gave 9,463 allocated CPU-hours plus 1,054 for independent
@@ -621,13 +633,6 @@ with only 17–18 reports, including the archive minimum. On
 remapped and 0.915 grid blend. At the three standard masts
 these were 0.609, 0.552 and 0.776. No strong winds were observed.
 Keep this directional stress test outside the historical release.
-
-At a51bb9f the next four matched 2023 dates passed (6036836–43).
-Across [12 days](../hybrid_wind/terrain_calibration.md#which-valley-misses-extend-beyond-two-alpine-sites)
-station adjustment removed all 12 background valley hits
-and 86 false alarms. The projected limits covered 7/66 strong
-reports at Mattmark and Flüela Hospiz and 8/8 at ROE and COM.
-The remaining 12 dates use jobs 6036844–67.
 
 At fb73a88 and 3db9747 jobs 6036869–70 reproduced all four
 station network replays. With the 2005 reporting mask, 90% point

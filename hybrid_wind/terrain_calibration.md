@@ -2,7 +2,7 @@
 
 **Continue the matched 2023 verification with the frozen model.**
 The [24 national days in 2019](#verified-24-day-sample-and-2019-estimates)
-and [eight matched dates in 2023](#eight-matched-dates-across-four-months)
+and [16 matched dates in 2023](#sixteen-matched-dates-across-eight-months)
 show lower hourly speed MAE than the grid blend. The advantage over
 MLWind is uncertain. Both years expose large errors for strong winds
 at specific valley sites. No variant has a verified annual projected
@@ -1721,31 +1721,52 @@ Estimated MAE of four-month means was 0.691 versus 0.787 m/s, with
 a hybrid mean bias of −0.302 m/s. These estimates cover only those
 four months. Annual inference requires the full 24-day sample.
 
-#### Which valley misses extend beyond two Alpine sites?
+#### Sixteen matched dates across eight months
 
-The next four 2023 dates (5 February, 16 May, 10 August and
-30 November) passed checks in jobs 6036836–43 at the same
-producer and reader pins. At a51bb9f score `replica_batch3`
-and use `wind_timescales` group 3 with sample SHA-256
-`6bc5c3eaa2b59d7b48ab7d2c6bc055dd3677597b4912483d9ed13af0e1332646`.
-On these four dates alone, speed MAE was 1.254 m/s on 4,324 reports,
-versus 1.410 for the grid blend and 1.299 for MLWind. Mean vector
-error was 1.927 versus 2.277 for the grid blend. Against the corrected
-surface vector, the projected field improved by 0.098 m/s at all
-19 sites combined but lost 0.019 at the 12 standard masts.
+At 150c7ee the February, May, August and November pairs passed
+readback (6036836–51, same pins). Use `replica_sixteen` with
+sample digest
+`51f5a7bdaa606c66c18764edec7d6c9d9e9d94221583a7bfed5ac7be619e8936`.
+Each of eight months now has both preselected dates. March,
+June, September and December have no weight in this comparison.
 
-Pool **event counts only** with the first eight dates. All 74
-strong valley reports were missed after station adjustment and
-remained missed after projection. The grid blend and MLWind
-also missed all 74. Of these reports 50 came from Mattmark, 16
-from Flüela Hospiz, six from ROE and two from COM. The original
-remapped wind detected 12 with 86 false alarms in the valley
-group. Six of its hits came from ROE and COM. The final intervals
-covered all eight strong reports at ROE and COM but only 7/66 at
-the other two sites. Investigate separately where the background
-already misses the event and where a correction removes a hit.
-These 12 days leave four months unsampled and another four with
-only one day.
+**Direct comparison.** On 17,306 reports at 48 sites in 2023,
+hybrid speed MAE was 1.139 m/s, versus 1.279 for the grid blend
+and 1.188 for MLWind. Paired spatial 95% ranges for changes were
+[−0.183, −0.100] and [−0.135, +0.030] m/s. At high sites MLWind
+led by 0.261 m/s. Vector error over 7,265 reports at 19 sites fell
+from 2.010 to 1.718 m/s versus the grid blend. Direction MAE
+changed by −0.15° [−1.52°, +1.48°] above or at 1 m/s and
+−1.13° [−2.40°, −0.04°] above or at 2.5 m/s.
+
+**Strong winds.** The hybrid detected 180 of 714 strong reports,
+with 47 false alarms. Its limits covered 92.4% overall and 62.0%
+of strong reports. All 83 strong valley reports were missed by
+the station update, projected wind, grid blend and MLWind. The
+remapped background detected 12 with 86 false alarms. Of the
+83, the projected limits covered 8/59 at Mattmark, 0/16 at
+Flüela Hospiz, 6/6 at ROE and 2/2 at COM. The background had
+six hits at Mattmark, none at Flüela Hospiz and six at the
+other two sites combined. Weakening the station adjustment alone
+cannot recover the 71 events already missed in the background.
+
+**Common reporting hours.** On 16,430 common station-hours per
+year, the hybrid reduced speed MSE against the grid blend by
+0.278 and 0.381 m²/s² in 2019 and 2023. Station mean differences
+accounted for 0.216 and 0.354. Within-day changes were small and
+spatially uncertain. At 12 standard masts the change in vector
+error versus the corrected surface blend with cancellation was
++0.003 and −0.007 m/s. At BUF, COV, PIL and ROE the corresponding
+changes were −0.287 and −0.404 m/s.
+
+**Eight-month estimates.** On the respective 31 stations meeting
+the monthly threshold, estimated 2023 hourly MAE was 1.137 ± 0.014
+m/s versus 1.236 for MLWind. MAE of period means was 0.714 versus
+0.793 m/s. For 2019 the estimates were 1.114 ± 0.019 versus 1.169
+and 0.675 versus 0.675 m/s. The errors use 179,534 and 179,671
+reported hours in 2023 and 2019 respectively. The uncertainties are
+day sampling SEs. Different station sets qualify, so these figures
+cannot diagnose year-to-year change.
 
 ### Vector skill at standard masts
 
@@ -2270,6 +2291,131 @@ to 70.7% and 81.6% as mean width rose from 9.35 to 9.95 and
 24 of 47. Keep these as retrospective station diagnostics.
 The results do not validate uncertainty at unsampled grid cells
 or establish a full-year ranking.
+
+### Does the 2020 HICAR wind climatology transfer?
+
+At ef86a1f, [reuse the 2020 simulations](README.md#fixed-hicar-exposure)
+to estimate how strongly the local terrain modifies REA-L wind.
+At each of 48 excluded stations, use the nearest 200 m HICAR
+cell and, separately, the HICAR speed averaged over the nearest
+Swiss 1 km cell. Calculate the ratio of mean HICAR to mean REA-L
+10 m speeds in eight sectors of level 71 wind. Interpolate linearly
+between sector centres for fitting and prediction, with equal weights
+in calm conditions. Add 168 hours at the location's overall mean
+to each sector numerator and denominator. Multiply the current
+REA-L speed by this ratio. The static control uses one ratio across
+all directions.
+
+These ratios use simulated winds alone. The 2020 development check
+excludes each quarter and a week either side. Transfer fixes all
+coefficients on 8,590 hours of 2020, excluding the first week,
+29 February and the final two hours. These experiments follow earlier
+inspection of the transfer sites and years. They provide no direct
+HICAR simulation of 2019 or 2023.
+
+**Point results.** Each entry is hourly speed MAE / MAE of station
+means in m/s, with equal site weights on matched reporting hours.
+The first four rows combine 75% point MLWind and 25% of the named
+field. The final row adds one quarter of the difference between
+the two sector-based HICAR estimates to the directional model and
+clips at zero.
+
+| Method | 2020 blocked | 2019 transfer | 2023 transfer |
+|---|---:|---:|---:|
+| REA-L | 1.159 / 0.733 | 1.236 / 0.748 | 1.202 / 0.754 |
+| HICAR estimate, 1 km | 1.137 / 0.676 | 1.211 / 0.689 | 1.174 / 0.694 |
+| HICAR estimate, 200 m | 1.123 / 0.650 | 1.198 / 0.664 | 1.158 / 0.667 |
+| Static HICAR estimate, 200 m | 1.123 / 0.651 | 1.198 / 0.663 | 1.160 / 0.669 |
+| Directional | 1.054 / 0.552 | 1.124 / 0.569 | 1.086 / 0.570 |
+| Directional with HICAR difference | 1.041 / 0.526 | 1.111 / 0.537 | 1.072 / 0.545 |
+
+With actual hourly HICAR, the 2020 MLWind blend gave 1.123 / 0.651.
+Similar aggregate scores do not imply that individual hours match.
+In 2019 and 2023, the 200 m estimate reduced hourly MAE relative to
+the 1 km estimate in the blend by 0.012 and 0.015 m/s. The paired
+95% intervals for the difference from the static estimate included
+zero in both years. The comparison includes differences in sampling
+locations and aggregation as well as fine terrain.
+
+For the directional prediction, adding the HICAR difference changed
+MAE of station means by −0.032 [−0.053, −0.011] and −0.026
+[−0.051, −0.003] m/s (5,000 paired draws of 50 km tiles and circular
+seven-day blocks). High-site hits rose from 4,950 to 5,852 and
+from 4,704 to 5,538, with 483 and 438 additional false alarms.
+Valley hits fell from 90 to 41 and from 46 to 33, with 213 and
+134 fewer false alarms. Mattmark gained no hits. These are point
+scores before any terrain adjustment or projection.
+
+#### Static HICAR adjustment at 250 m
+
+At 7a8bb89 use the archived annual mean speed grids for 2020,
+including leap day. Take the nearest native HICAR value at each
+Swiss 250 m centre and subtract the bilinearly interpolated 1 km
+HICAR mean. Divide by the interpolated 1 km REA-L mean and multiply
+by 0.25. Normalize interpolation weights over available neighbours.
+Add this fixed factor times hourly cell REA-L to the directional
+centre before bounding. Preserve the GP, endpoint quadrature,
+vertical decay and 75% update. The factor was available at
+659,895 of 660,634 Swiss centres, including all 48 test cells.
+Use zero outside this support. Its 1st and 99th percentiles
+were −0.079 and +0.089. The atlas has a national boundary, so
+check changes at its edge separately.
+
+Use 23 of the 24 sampled 2019 dates, omitting 26 December to leave
+seven days before HICAR initialization on 30 December. Include the
+first 12 verified 2023 dates. The archived station update reproduced
+to 1e−9 m/s before changing the target. The point experiment and
+this test differ in climate period, spatial sampling and direction
+dependence. For each year the following changes are paired against
+the original at the same stage and dates.
+
+| Sample | Reports | Centre MAE change | MAE change after update, spatial 95% interval | Sites improved after update | Strong hits / false alarms before → after change |
+|---|---:|---:|---:|---:|---:|
+| 2019 | 25,175 | −0.0196 | −0.0061 [−0.0112, −0.0019] | 34/48 | 319 / 121 → 323 / 120 |
+| 2023 | 12,928 | −0.0227 | −0.0083 [−0.0148, −0.0036] | 35/48 | 182 / 72 → 187 / 71 |
+
+The bounded station update retains only part of the improvement
+at the statistical centre. Strong valley hit counts were unchanged
+at 2/75 and 0/74. Pressure projection is excluded from these rows.
+
+#### What survives mass projection?
+
+At 4562e9b with HICAR 0294a983, job 6036947 checked the 12–13 UTC
+interval on 4 January 2023. Jobs 6036948–50 then checked the same
+interval on 19 April, 22 July and 27 October. The first attempt
+6036946 at ee0f0c2 stopped before calculation because the analysis
+module imported pandas. Separating the grid calculation reproduced
+all the local results byte for byte. The four successful jobs used
+eight pp-long CPUs each for 79, 94, 94 and 94 s, or 0.80 allocated
+CPU-hours in total with prepared inputs. These times exclude the
+original HICAR campaign. Use the daily pilots for production
+throughput measurements.
+
+Every control reproduced speed, both components and the peak mass
+residual exactly across the whole national grid. The scorer at
+d107c95, run at 150c7ee for all four cases, independently checked
+the 48 station cells and pre-projection calculations. The largest modified mass residual was below
+7.0 × 10⁻¹⁴ kg m⁻² s⁻¹. Across covered cells, mean absolute speed
+change was 0.04696 m/s before projection and 0.04349 afterwards.
+Mean vector change after projection was 0.04381 m/s. Outside the
+atlas, mean absolute speed change through pressure coupling was
+0.00006 m/s and the maximum was 0.06824 m/s.
+
+At the 6,412 covered cells directly bordering unsupported cells,
+mean absolute speed change reached 0.06296 m/s. Three of four
+changes greater than 1 m/s occurred on this edge, including the
+maximum of 1.123 m/s. Terrain and interpolation support both vary
+there. This concentration warrants a boundary check before wider use.
+
+Weight reports equally for these four hours. On 180 speed reports,
+MAE fell from 1.1932 to 1.1827 m/s before projection and from 1.1881
+to 1.1793 after projection. The projected changes by date were
+−0.0023, −0.0056, −0.0099 and −0.0179 m/s. Mean vector error on
+76 reports fell from 1.8458 to 1.8323 m/s. Only nine speed reports
+exceeded 8 m/s. Retain the original directional pilot for the
+monthly verification. The atlas adjustment has a small positive
+signal, unresolved edge behaviour and no demonstrated benefit for
+strong valley winds. It has no independently qualified limits.
 
 ### Retaining more background wind on prominent terrain
 

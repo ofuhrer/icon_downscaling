@@ -2879,7 +2879,10 @@ At 5a22228 or later, use separate output directories for each
 comparison. For the [first eight days](terrain_calibration.md#eight-matched-dates-across-four-months)
 use `replica_eight` for the seasonal scorer, `eight` for
 `wind_timescales` and `--replica-eight-days` for `monthly_estimates`.
-These cover January, April, July and October only. For all 24 days,
+These cover January, April, July and October only. At 150c7ee
+use the corresponding options `replica_sixteen`, `sixteen` and
+`--replica-sixteen-days` for [eight months](terrain_calibration.md#sixteen-matched-dates-across-eight-months).
+For all 24 days,
 set SAMPLE and SAMPLE_SHA to the verified 2023 `replica` sample and digest.
 
 ```bash
@@ -3011,6 +3014,39 @@ Use components.csv for the available-hour comparison and
 persistence.csv for the common calendar. The paired daily
 contrasts in period.csv and attribution.csv cover only four
 months. See the [results and limitations](terrain_calibration.md#which-part-of-the-speed-distribution-changes-the-mean).
+
+### Fixed HICAR exposure
+
+Use the archived 2020 native and 1 km HICAR wind statistics and
+the REA-L annual atlas in `$H/../sek2020` with the existing
+[flow inputs](#flow-relative-to-the-terrain) and verified seasonal
+station extracts. Use single-threaded numerical libraries and a
+separate fresh output directory per command. For the [point comparison](terrain_calibration.md#does-the-2020-hicar-wind-climatology-transfer)
+use ef86a1f and for the [250 m replay](terrain_calibration.md#static-hicar-adjustment-at-250-m)
+use 7a8bb89 or 4562e9b. Replace `twelve` with `full` only after
+all 24 matched 2023 dates are verified.
+
+```bash
+python3 -m hybrid_wind.hicar_exposure "$H" development
+python3 -m hybrid_wind.hicar_exposure "$H" transfer
+python3 -m hybrid_wind.hicar_atlas "$H" twelve
+```
+
+For the pressure solve use source 4562e9b, HICAR 0294a983 and the
+[network trial setup](#testing-network-adjustments-in-other-years).
+Use driver digest
+`ae012751d8202db66f81af45c674d9ee4527432f1bb2f510c1ed48eab6eb8ee2`.
+Retain `sek2020_v1`, the archived national outputs, the original
+cycle, station targets and forcing endpoints for each day, and
+the independent station readbacks. On pp-long with eight CPUs
+use `atlas_projection.sbatch 2023-01-04`. Require agreement with
+all three archived wind fields and the mass residual before further
+cases. Each job checks one hour from 12 to 13 UTC. Retrieve
+`sources`, `sample.npz`, `sample.npz.ready` and `sample.sha256` from
+the job's `hybrid/atlas-project-JOB` directory. At d107c95 run
+`python3 -m hybrid_wind.atlas_projection_score "$H" "$JAN"`
+with JAN pointing to the pilot directory. For four seasons append
+directories for 19 April, 22 July and 27 October in that order.
 
 ### Within-cell terrain experiments
 
