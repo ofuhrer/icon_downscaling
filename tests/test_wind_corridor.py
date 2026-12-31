@@ -405,3 +405,52 @@ def test_projected_window_checks_both_midnight_inputs():
     right["inputs"][1] = 9
     with pytest.raises(ValueError, match="incompatible"):
         check("checked")
+
+
+def test_directional_restart_rejects_old_or_partial_state(tmp_path):
+    from hybrid_wind.corridor_maps import checked_maps, identity, MODEL, STATIC
+    from hybrid_wind.checkpoint import restore, store
+    from hybrid_wind.history import predict
+
+    key = [
+        "weather",
+        "stations",
+        MODEL,
+        STATIC,
+        "exposure",
+        "source",
+        "observed",
+        "joint-v1",
+        "table",
+        "expanded",
+    ]
+    checkpoint = identity(key, "1" * 40)
+    payload = np.ones((5, 3, 4), dtype="f4")
+    payload[2] = 0
+    when = np.datetime64("2019-01-09T01", "s")
+    store(tmp_path, when, checkpoint, checked_maps(payload))
+    np.testing.assert_array_equal(restore(tmp_path, when, checkpoint, payload.shape), payload)
+    for wrong in (key, identity(key, "2" * 40)):
+        with pytest.raises(ValueError, match="identity"):
+            restore(tmp_path, when, wrong, payload.shape)
+    with pytest.raises(ValueError):
+        checked_maps(payload[:4])
+    payload[-1, 0, 0] = np.nan
+    with pytest.raises(ValueError):
+        checked_maps(payload)
+    with pytest.raises(ValueError, match="joint inference"):
+        predict(None, None, None, None, directional_trees=tmp_path)
+
+
+def test_rim_and_national_update_have_same_taper():
+    from hybrid_wind.corridor_maps import rim
+    from hybrid_wind.corridor_grid import selected
+
+    shape = (129, 150)
+    row, col, weight = rim(shape)
+    taper = np.ones(shape)
+    taper[row, col] = weight
+    j, i, w = selected(shape)
+    target = np.zeros(shape)
+    target[j, i] = w
+    np.testing.assert_array_equal(taper, target)

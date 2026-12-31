@@ -110,6 +110,7 @@ def predict(
     correction=None,
     joint_table=None,
     weather_grid=None,
+    directional_trees=None,
 ):
     """Optionally replay selected hours with GP uncertainty and no changes to the cycle."""
     if weather_grid is not None and width_hours is None:
@@ -118,6 +119,13 @@ def predict(
         raise ValueError("joint inference is separate from interval replays")
     if correction is not None and width_hours is None:
         raise ValueError("a trial correction requires isolated replay hours")
+    if directional_trees is not None:
+        if joint_table is None or weather_grid is not None:
+            raise ValueError("directional checkpoints require joint inference")
+        from .corridor_maps import DirectionalMaps, checked_maps
+        from .corridor_national import interpolate
+
+        weather_grid = interpolate
     from analysis.wind2020.extract import B, chunk
     from .exposure import select
     from .checkpoint import restore, store
@@ -186,6 +194,10 @@ def predict(
             map_shape = (len(FIELDS), *map_shape)
             extra = np.empty((len(FIELDS) - 1, *out.shape[1:]), dtype="f4")
             shadows = {name: extra[j : j + 1] for j, name in enumerate(FIELDS[1:])}
+            if directional_trees is not None:
+                candidate = DirectionalMaps(directional_trees, save_key, g, c)
+                save_key = candidate.key
+                map_shape = (len(FIELDS) + 1, *out.shape[1:])
         if correction is not None:
             from .conditional import correct
             from .variance import intervals
@@ -214,7 +226,10 @@ def predict(
             if prior:
                 saved = restore(Path(prior) / "maps", t[h], save_key, map_shape)
                 if saved is not None:
-                    out[h] = saved if joint_table is None else checked(saved)[0]
+                    if directional_trees is not None:
+                        out[h] = checked_maps(saved)[0]
+                    else:
+                        out[h] = saved if joint_table is None else checked(saved)[0]
                     store(Path("maps"), t[h], save_key, saved)
                     print("recovered", t[h], flush=True)
                     continue
@@ -268,6 +283,11 @@ def predict(
                     if joint_table is None
                     else checked(np.concatenate([out[h : h + 1], extra]))
                 )
+                if directional_trees is not None:
+                    payload = candidate.update(
+                        payload, gp, context, terrain, coarse, fine, sx_col, table, az[h, n:], h
+                    )
+                    out[h] = payload[0]
                 store(Path("maps"), t[h], save_key, payload)
                 checkpoint_time += monotonic() - tick
             print(
@@ -282,6 +302,16 @@ def predict(
             return dict(speed=out[hours], width=width, identity=identity, **scale, **shadows)
         if joint_table is not None:
             print("correction, checkpoint seconds", correction_time, checkpoint_time, flush=True)
+        if directional_trees is not None:
+            save(
+                Path("candidate.npz"),
+                ending_utc=t,
+                context=c["ids"],
+                context_count=np.isfinite(obs).sum(1),
+                lag_fill=a["lag_fill"],
+                identity=save_key,
+            )
+            return
         save(
             Path("posterior.npz"),
             x=x,
