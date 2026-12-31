@@ -2570,3 +2570,17 @@ def test_conditional_error_components_use_paired_hours_at_each_site():
     np.testing.assert_allclose(result["below"], [1 / 3, 0])
     with pytest.raises(ValueError):
         station_errors(y, (mid, hi, lo, mid * 0))
+
+
+def test_conditional_network_effects_separate_cancellation_from_hourly_errors():
+    from hybrid_wind.conditional_sparse import effects
+
+    early = {k: (np.ones((2, 2)),) for k in ("gp", "blend", "conditional")}
+    late = {k: (np.array([[0.0, 4.0], [2.0, 0.0]]),) for k in early}
+    result = effects(early, late)
+    np.testing.assert_array_equal(result.mae, 1.5)
+    np.testing.assert_array_equal(result.mean_abs, 0.5)
+    np.testing.assert_array_equal(result.over_01, 1)
+    late["gp"][0][0, 0] = np.nan
+    with pytest.raises(ValueError):
+        effects(early, late)
