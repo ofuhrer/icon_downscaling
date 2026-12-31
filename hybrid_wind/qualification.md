@@ -60,9 +60,18 @@ reduced the additional jump by 29–46% on the three national days.
 Reconstructed intervals missed 34 of 54 strong valley winds.
 [Interpolating the GP weather too](terrain_calibration.md#interpolating-the-gp-weather-predictors)
 reduced the excess jump of the statistical target by 82–91% around
-the held-out sites. This remains a patch result before the 3D
-solve. Test a full national storm hour next. Keep the verification
-series and archived limits on the original model.
+the held-out sites. After the [national pressure solve](terrain_calibration.md#national-winds-with-all-gp-weather-interpolated),
+the magnitude of the hourly boundary excess fell by 76–97% for
+speed and 77–98% for vectors, averaged by day against the original
+hybrid. Only July showed a clear additional station benefit from
+interpolating the GP inputs. The trial detected 8 of 49 strong
+valley winds during the storm, with 27 false alarms. Its nominal
+90% limits covered 2,975 of 3,302 reports overall and only 20 of
+54 strong valley winds. Test the interpolated GP without the
+directional correction on the storm before selecting a candidate.
+Keep the verification series and archived limits on the original
+model. These private replays used prepared inputs, so the streaming
+timings above still refer to the original workflow.
 
 The earlier [conditional correction](#conditional-speed-correction)
 reduced hourly and annual-mean speed error at withheld stations

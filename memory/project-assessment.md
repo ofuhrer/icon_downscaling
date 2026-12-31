@@ -456,11 +456,21 @@ At 930561d jobs 6036023/27 interpolated the GP weather inputs
 in 17 × 17 patches around each held-out cell. At cd5be03 the
 corrected target showed 82–91% less excess jump than with
 replicated GP inputs. Before projection the target MAE changed
-by −0.014, −0.016 and +0.004 m/s. Test full GP interpolation
-on one national storm hour before scaling, including target
-agreement, support taper, pressure projection and interval checks.
-Keep original verification and bounds frozen. See
-hybrid_wind/terrain_calibration.md.
+by −0.014, −0.016 and +0.004 m/s. The national trial
+at b78d894 (pilot 6036039 and days 6036045–47, HICAR 0294a983)
+retained full Swiss support. At 8f18d61 audit 6036049 matched
+the storm pilot and verified 72 hourly wind and limit fields.
+Daily mean absolute excess at 1 km boundaries fell 76–97% for
+speed and 77–98% for vectors against the original hybrid.
+Speed MAE was 2.526, 0.810 and 1.428 m/s. Only July showed
+a clear gain over interpolating tree inputs alone. The storm
+valley score worsened from 10 hits and 22 false alarms to 8
+and 27 for 49 events. Packed limits covered 2,975 of 3,302
+reports but only 20 of 54 strong valley winds. The three days
+used 6.43 allocated CPU-hours with prepared inputs. Keep the
+original verification and bounds frozen. Isolate the effect of
+the directional correction on the storm with interpolated GP
+inputs fixed. See hybrid_wind/terrain_calibration.md.
 
 At 0714140 two Alpine sites accounted for 77–89% of the strong
 negative-TPI winds in 2019, 2020 and 2023. At 93be8a6 the expanded

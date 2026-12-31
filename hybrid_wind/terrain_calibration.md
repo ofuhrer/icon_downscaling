@@ -391,11 +391,92 @@ patches, with reductions in all 72 hours. With the archived
 Storm valley hits fell from 13 to 12 of 49 with 32 false alarms
 in both cases. This does not resolve the exposed valley issue.
 The small January transfer penalty warrants checking against
-the vector variant. The patch sample cannot establish national
-continuity or final skill. Next run one national storm hour with
-full GP weather interpolation. Verify the reconstructed cells,
-preserve the support taper and check both pressure projection and
-intervals before extending the comparison.
+the vector variant. The patch sample alone cannot establish
+national continuity or final skill.
+
+### National winds with all GP weather interpolated
+
+At b78d894 with HICAR 0294a983 the [national replay](README.md#national-replay-with-interpolated-gp-weather)
+combined full weather interpolation at GP prediction cells with
+the bounded directional correction and 24-level pressure solve.
+The GP fit, dated station reports, forcing and support taper stayed
+fixed. The outermost two rows and columns use the nearest parent
+centre along the affected axis. Both targets retain the original
+values within 12 cells of the domain edge. All 660,634 Swiss cells
+have full support. Predictions at the 48 matched cells agreed with
+the patch test within 0.000002 m/s across all 72 hours.
+
+After the 01–02 UTC storm pilot (6036039), jobs 6036045–47
+ran 11 February 2020, 15 July 2020 and 1 January 2023 respectively.
+At 8f18d61 independent readback 6036049 reproduced all 14 pilot
+variables and both packed speed limits exactly. All daily files
+passed checks on time, source identity, support, station extraction,
+vector magnitude and limit containment. Peak mass residual was
+1.61 × 10⁻¹³ kg m⁻² s⁻¹.
+
+For each hour subtract the mean absolute speed difference over
+987,533 neighbouring pairs within parents from the mean over
+329,091 pairs crossing 1 km boundaries. For vectors use the norm
+of the component differences. The table gives daily mean signed
+excess in m/s, original hybrid → full trial. Reductions compare
+the means of the **absolute hourly excesses** to avoid cancellation.
+
+| Day | Speed excess | Reduction | Vector excess | Reduction |
+|---|---:|---:|---:|---:|
+| February | +0.11066 → −0.00285 | 97.4% | +0.09565 → −0.00144 | 98.2% |
+| July | +0.01699 → +0.00412 | 75.7% | +0.01375 → +0.00315 | 77.1% |
+| January | +0.02897 → −0.00347 | 88.0% | +0.02380 → −0.00270 | 88.6% |
+
+Both absolute excesses fell in every hour. Within-parent speed
+differences increased from 0.766 to 0.805, 0.211 to 0.237 and
+0.368 to 0.404 m/s. The fields thus retain fine-scale variation.
+July still had its largest jump at the parent boundary in 23 hours.
+These diagnostics measure grid alignment, independent of whether
+the smaller-scale variation is realistic.
+
+Scores at 8f18d61 use the same withheld sites and baselines as
+above. Speed MAE weights sites equally. Vector error and direction
+MAE pool eligible reports, with observed speed ≥1 m/s for direction.
+All changes below compare the original hybrid to the full trial.
+The 95% intervals resample paired spatial blocks within each day.
+
+| Day | Reports | Speed MAE (m/s) | 95% interval for change (m/s) | Vector error (m/s) | Direction MAE | Hits / false alarms above 8 m/s |
+|---|---:|---:|---:|---:|---:|---:|
+| February | 1,145 | 2.527 → 2.526 | [−0.054, +0.053] | 3.048 → 3.060 | 27.45° → 27.53° | 189 / 129 → 185 / 124 |
+| July | 1,123 | 0.887 → 0.810 | [−0.109, −0.043] | 1.442 → 1.361 | 37.81° → 37.79° | 0 / 0 → 0 / 0 |
+| January | 1,034 | 1.493 → 1.428 | [−0.120, −0.015] | 1.950 → 1.853 | 42.27° → 42.16° | 30 / 1 → 34 / 5 |
+
+Isolating GP interpolation against the already interpolated tree
+inputs gives speed MAE changes of −0.001, −0.009 and +0.007 m/s.
+Only July's spatial interval excludes zero. Most of the station
+gain was already present before changing the GP. Relative to the
+dated grid blend, equal-site vector error fell by 0.271, 0.301
+and 0.392 m/s, with all three spatial intervals below zero.
+Point MLWind had lower speed error during the storm. The two 2020
+dates are development cases and January is one transfer day.
+
+On the storm day, valley speed MAE rose from 2.660 to 2.725 m/s.
+Valley hits fell from 10 to 8 of 49 and false alarms rose from 22
+to 27. Both versions missed all five January valley events. At
+high-TPI sites MAE changed by −0.046, +0.009 and +0.013 m/s.
+
+The nominal 90% speed limits use the expanded calibration and
+outward rounding at 0.005 m/s. Packed coverage was 86.3%, 95.3%
+and 88.7%, with mean widths of 9.12, 4.35 and 5.24 m/s.
+Of 3,302 observations, 2,975 were inside, 192 below and 135 above.
+The intervals contained 300 of 374 speeds above 8 m/s and only
+**20 of 54 strong valley winds**. All 34 valley misses exceeded
+the upper limit. These conditional counts describe tail behaviour.
+The overall coverage cannot justify using the limits for warnings.
+
+The three eight-CPU pp-long jobs took 970, 958 and 966 s, or
+6.43 allocated CPU-hours in total. GP prediction with uncertainty
+took 197–206 s per day and the solve with retry and audit took
+611–613 s. These private trials reused prepared inputs and omitted
+archive retrieval and durable transfer. They cannot update the
+end-to-end streaming estimate. Keep the original verification
+series fixed. Next isolate the effect of the bounded correction
+by repeating the storm with the same interpolated GP alone.
 
 ## Which stations account for the strong winds?
 

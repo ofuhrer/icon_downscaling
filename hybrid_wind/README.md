@@ -2078,3 +2078,45 @@ and corridor-6036027 respectively. Compare them locally with
 `python3 -m hybrid_wind.corridor_patch_score "$H" "$H/corridor-6036027"`.
 These jobs use the completed 250 m targets of the interpolated
 replays to test the control cells before changing GP inputs.
+
+### National replay with interpolated GP weather
+
+Use b78d894 and HICAR 0294a983 in the bounded replay environment
+above, with eight CPUs on pp-long and a private scratch folder
+per job. Keep the patch files in hybrid/check-6036027. Set both
+HICARPREP_RBF_THREADS and NUMBA_NUM_THREADS to eight. Run
+2020-02-11 with MODE=pilot first. Check its scores and the matched
+patch predictions before running MODE=day for 2020-02-11,
+2020-07-15 and 2023-01-01.
+
+```bash
+set -euo pipefail
+export OPENBLAS_NUM_THREADS=4 OMP_NUM_THREADS=4
+export TREE_FILE="$SCRATCH/icon_hicar/hybrid-bf5839f/trees.npz"
+export COORDINATOR_COMMIT=b78d8948dc8be13c642e25122bec68b083ba671e
+export HICAR_COMMIT=0294a983bcd7077d8f5ca605cce19d2755deed83
+printf '%s\n' "$COORDINATOR_COMMIT" "$HICAR_COMMIT" "$DAY" "$MODE" >sources
+python -u -m hybrid_wind.corridor_national "$SCRATCH/icon_hicar" "$DAY" "$MODE"
+for f in sample evidence; do
+  test -f "$f.npz.ready"
+  sha256sum "$f.npz" > "$f.partial.sha256"
+  sha256sum -c "$f.partial.sha256"
+  mv "$f.partial.sha256" "$f.sha256"
+done
+```
+
+Copy sources, both NPZ files, markers and checksums into
+`$H/corridor-JOB`. With the prior interpolated replays and
+their audit in H, score each job from a fresh directory using
+`python3 -m hybrid_wind.corridor_national_score "$H" "$H/corridor-$JOB"`
+at 8f18d61. The pilot used the same scorer at cd93cdc.
+
+After all three days, use two pp-long CPUs and 8f18d61 in a new
+scratch folder for `python -m hybrid_wind.corridor_readback "$SCRATCH/icon_hicar"`.
+This audit pins pilot 6036039 and days 6036045–47 under
+hybrid/check-JOB. It needs the original daily files, trial winds,
+targets, limits and sealed evidence. For new job IDs verify the
+new input identities and update the audit pins before running it.
+Keep the daily audit arrays and markers in corridor-6036049.
+Use `corridor_compare.jumps` on each daily `edges` and `vector`
+array for the original and trial hourly excesses.
