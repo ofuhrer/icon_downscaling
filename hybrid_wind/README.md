@@ -433,6 +433,24 @@ Check the calendar marker and digest of the selected file before staging.
 Use the same frozen model and publish the packages by verified digest
 as in the historical run instructions. The date is the interval start.
 
+At a58a9ca, to repair missing, unsealed or changed monthly station
+files under an intact pinned calendar, use a fresh private destination.
+
+```bash
+python3 -m hybrid_wind.calendar_recovery "$ROOT" "$MONTHS" "$NEW_MONTHS"
+```
+
+This requires the original corrected observations, station metadata,
+calibration inputs and sealed reporting mask. It copies intact packages,
+regenerates affected months from the observations, checks every byte
+digest and publishes the calendar last. Only use a destination after
+the final scan has passed. Leave damaged sources untouched. In an
+isolated trial, July 2005 was absent, February 2008 lacked a marker
+and December 2024 contained incorrect bytes. All 2,184 hours in
+these months were recovered exactly. All 240 monthly digests passed
+and the historical requests for 24 July 2005, 28 February through
+1 March 2008 and 31 December 2024 matched the original calendar.
+
 For hourly GP recovery at 27e992e retain the original cycle directory.
 Set RESTART_JOB to its numeric ID in a fresh cycle.sbatch submission
 with the original source revisions, interval and station/model digests.
@@ -1599,6 +1617,23 @@ to opposite and group by target. Divide sums of strong_K by sums
 of reports_K for each lower edge K. In held.csv use individual
 site and year rows. In calibration.csv select height ≥2,000 and
 tpi below −50. Empty bands have no estimated response.
+
+### Timing and persistence of strong winds
+
+Use da34dc6, HICAR 0294a983 and the sealed 8893511 predictions.
+In a private directory with the source on PYTHONPATH run
+`python3 -m hybrid_wind.strong_timing "$H" annual` for annual
+station and group counts. For matched national samples use
+`python3 -m hybrid_wind.strong_timing "$H" "$SAMPLE" "$SHA" "$YEAR"`
+with all 24 checked dates from the chosen year. See the
+[timing bounds](terrain_calibration.md#are-the-strong-valley-winds-a-few-hours-early-or-late).
+
+For the [six-hour test](terrain_calibration.md#does-recent-wind-history-help)
+use the pilot, development and transfer loop immediately below
+with 2aa809b, a fresh private directory and
+`hybrid_wind.corridor_persistence` in place of
+`hybrid_wind.corridor_axis`. Inspect scores-YYYY.csv and
+paired-YYYY.csv in each full run.
 
 ### Typical REA-L wind strength and preferred axis
 
@@ -2893,6 +2928,29 @@ python3 -m hybrid_wind.monthly_sensitivity "$H" "$SAMPLE" "$SAMPLE_SHA"
 The two missing hours at the end of 2023 reduce December completeness
 and receive zero weight in errors. The qualifying 31 stations can differ
 between years. Use `matched_changes` to evaluate changes at common sites.
+
+### Recovering an interior forcing endpoint
+
+Use `endpoint_recovery.sbatch` at 905824f with HICAR 0294a983 on
+eight pp-long CPUs. Stage the same verified driver layout as
+`atlas_projection.sbatch`, setting REPO_ROOT, COORDINATOR_COMMIT,
+HICAR_COMMIT and DRIVER_SHA. The driver manifest digest for this
+test was
+`a927532d3da6c4a3764914226a28f5b77a144f58c9aa232b572930d6ef492859`.
+Use a new scratch attempt with the retained inputs and private
+wind and limits pair from 6036876. No forecast is published.
+
+Job 6036972 completed in 134 s. Omitting noon on 24 July 2005
+blocked the intervals beginning at 11 and 12 UTC. A fresh FDB
+retrieval for 12 and 13 UTC reproduced both endpoint files,
+donors and vertical grid. All 25 endpoint digests then matched.
+With the original station checkpoints, the two national solves
+reproduced the three surface fields, both packed limits and
+mass residuals exactly. Maximum residuals were 5.63 × 10⁻¹⁴
+and 6.13 × 10⁻¹⁴. The check uses the previous receipt as a
+reference. It does not recover permanently missing archive
+data, infer new source identities or test a joint loss of
+forcing and station checkpoints.
 
 ### Day with the fewest reporting stations
 

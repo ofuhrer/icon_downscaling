@@ -65,6 +65,16 @@ from 6035026 before 6035053–6035054 solved and published. The
 independent reader checked all three pairs of daily products.
 April publication retry 6035105 matched the original checksum.
 
+At a58a9ca [station recovery](../hybrid_wind/README.md#historical-station-calendar-and-retries)
+regenerated missing, unsealed and damaged monthly files for
+July 2005, February 2008 and December 2024 from the corrected
+observations. All 240 digests matched. At 905824f job 6036972
+[retrieved a lost REA-L endpoint](../hybrid_wind/README.md#recovering-an-interior-forcing-endpoint)
+from FDB on 24 July 2005. Both adjacent hours reproduced the
+published speeds, vectors, closure and packed limits exactly.
+Both trials used isolated copies with known input checksums.
+Genuine archive gaps remain unresolved.
+
 At 1f73ae7 the joint restart check identified missing limits
 on 2 January 2005. Job 6035146 retained them from the
 original cycle after matching 24 packed grid hashes. The 3 January
@@ -753,6 +763,15 @@ negative-TPI winds in 2019, 2020 and 2023. At 93be8a6 the expanded
 calibration lowered point speed MAE by 0.047 m/s in both transfer
 years but missed over 1,400 more strong winds each year. Keep
 the additional sites out of the central estimate.
+
+At da34dc6 a [three-hour matching allowance](../hybrid_wind/terrain_calibration.md#are-the-strong-valley-winds-a-few-hours-early-or-late)
+raised directional point hits above 8 m/s at 13 valley sites
+from 90 to 119 of 2,410 in 2019 and 46 to 55 of 1,907 in 2023.
+Even arbitrary timing at fixed site frequencies gives at most
+146 and 106 hits. The 2020 HICAR ceiling is 131 of 1,774.
+At 2aa809b six-hour wind history added five and two valley hits
+in the transfer years with 42 and 31 additional false alarms.
+Retain the original candidate and focus on local exposure.
 
 At 3fec7eb opposing terrain slopes reduced false alarms at
 Kesch but cut strong valley hits and worsened MAE at standard

@@ -2504,6 +2504,75 @@ hits in February. The alternative columns only describe the
 station update. A changed pressure solution would also respond
 to increments in neighbouring cells.
 
+### Are the strong valley winds a few hours early or late?
+
+At da34dc6 use [the same annual point series](#station-predictions-over-whole-years)
+and the actual hourly HICAR comparison in 2020. Count hours strictly
+above 8 m/s at the 13 valley sites. For the three-hour allowance,
+maximize one-to-one matches within ±3 hours at the same site, never
+crossing a gap in valid reports. A single predicted hour can match
+only one observed hour. For the unrestricted ceiling sum the smaller
+of the two strong-hour counts at each site. Even perfect timing
+cannot exceed that ceiling without changing the local frequency.
+The last column instead selects each site's highest predicted
+speeds in hindsight, using the **observed** number of strong reports.
+It requires unavailable information and scores exact hours.
+
+| Year and method | Observed | Hits | False alarms | Within 3 h | Ceiling at fixed frequency | Hits given observed counts |
+|---|---:|---:|---:|---:|---:|---:|
+| 2019 directional point | 2,410 | 90 | 341 | 119 | 146 | 1,384 |
+| 2019 REA-L | 2,410 | 1,234 | 4,050 | 1,377 | 1,688 | 1,435 |
+| 2020 directional point | 1,774 | 52 | 248 | 54 | 92 | 935 |
+| 2020 HICAR | 1,774 | 119 | 692 | 126 | 131 | 935 |
+| 2020 REA-L | 1,774 | 578 | 2,480 | 639 | 876 | 948 |
+| 2023 directional point | 1,907 | 46 | 257 | 55 | 106 | 1,045 |
+| 2023 REA-L | 1,907 | 702 | 3,569 | 808 | 1,083 | 993 |
+
+Mattmark illustrates the importance of local calibration. In 2020
+HICAR had 24 hits and one false alarm there against 1,179 observed
+strong hours. It reached 25 hits with the timing allowance and 721
+with the observed frequency. At Kesch it had one hit and 209 false
+alarms. Even excluding Mattmark and Flüela Hospiz, the directional
+model could match at most 82/552 valley hours in 2019 and 37/307 in
+2023 by moving existing exceedances within each site. Observations
+at the two exceptional sites alone cannot explain the full deficit.
+These are model and instrument comparisons. They do not isolate
+exposure, height or representativeness errors.
+
+On the 24 projected 2019 days, the same timing test raised valley
+hits from 1 to 2 out of 80. The remapped background went from 25
+to 27, with 106 exact-hour false alarms. Matching respects breaks
+between the sampled days. These are the actual 250 m cells.
+
+### Does recent wind history help?
+
+In 2019, 2020 and 2023 respectively, 1,654, 1,119 and 1,158 observed
+valley hours above 8 m/s belonged to runs of at least six consecutive
+strong reports. At 2aa809b extend the original 11 predictors with
+two features each from the 10 m and level 71 REA-L vectors. Use the
+mean vector length (average of hourly magnitudes) and the magnitude
+of the mean vector divided by that first feature floored at 1 m/s.
+Use the current and five preceding available consecutive hours,
+resetting at calendar gaps. No observed speeds enter these additions.
+
+Keep the same 400,000 training responses per fit, seven-day buffers
+around each withheld development quarter and frozen 2020 fit for
+transfer. All original point predictions and the new first-quarter
+pilot reproduced exactly. Arrows show original and extended results.
+
+| Year | Equal-site hourly MAE, m/s | MAE of site means, m/s | Valley hits | Valley false alarms |
+|---|---:|---:|---:|---:|
+| 2020 development | 1.054 → 1.050 | 0.552 → 0.550 | 52 → 54 | 248 → 230 |
+| 2019 transfer | 1.124 → 1.120 | 0.569 → 0.561 | 90 → 95 | 341 → 383 |
+| 2023 transfer | 1.086 → 1.084 | 0.570 → 0.563 | 46 → 48 | 257 → 288 |
+
+All three paired 95% hourly MAE intervals included zero. The change
+in the error of site means was clearer in 2019 (−0.009 m/s,
+interval −0.018 to −0.001) than in 2023 (−0.007, −0.018 to +0.0005).
+Mattmark hits stayed at zero in 2019 and six in 2023. Keep the
+original candidate. Adding a six-hour dependency has little support
+from these retrospective tests. No new projected fit was run.
+
 ### Estimating strong-wind probability directly
 
 At c31ebb2 use a separate classifier for the chance that hourly
