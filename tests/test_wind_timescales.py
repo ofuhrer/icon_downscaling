@@ -82,3 +82,29 @@ def test_report_weighted_daily_vectors_match_split_with_2023_margin():
     np.testing.assert_allclose(np.nanmean(loss, 0), result["within"])
     with pytest.raises(ValueError):
         within_squared(obs[:-1], wind[:-1])
+
+
+def test_vector_groups_prevent_reselecting_the_best_four_in_another_year():
+    import pandas as pd
+    from hybrid_wind.wind_timescales import vector_groups
+
+    rows = []
+    for period, sign in (("paired19", 1), ("paired23", -1)):
+        for site in ["BUF", "PIL", "ROE", "COV", "AB", "CD"]:
+            for method in ("projected", "background", "adjusted", "grid_blend", "corrected_turn"):
+                d = sign if site in {"AB", "CD"} else -sign
+                rows.append(
+                    dict(
+                        period=period,
+                        site=site,
+                        method=method,
+                        metric="vector",
+                        mean_distance=3 + (d if method == "projected" else 0),
+                    )
+                )
+    frame = pd.DataFrame(rows)
+    table = vector_groups(frame, {"AB"})
+    assert (table[table.period.eq("paired23") & table.group.eq("four")].change == 1).all()
+    assert (table[table.period.eq("paired23") & table.group.eq("others")].change == -1).all()
+    with pytest.raises(ValueError, match="incomplete"):
+        vector_groups(frame[frame.site != "PIL"], {"AB"})

@@ -61,6 +61,7 @@ def split(ending, obs, pred):
     result = dict(
         hours=count,
         days=(by_day > 0).sum(0),
+        mean_distance=np.linalg.norm(err, axis=-1).sum(0) / count,
         total=inner(err, err),
         station=fixed,
         daily=(by_day * between).sum(0) / count,
@@ -203,6 +204,40 @@ def contrasts(sites, patch, ground):
     return pd.DataFrame(rows)
 
 
+def vector_groups(sites, standard):
+    """Keep the four largest 2019 estimated gains fixed when testing 2023."""
+    chosen = {"BUF", "COV", "PIL", "ROE"}
+    rows = []
+    vectors = sites[sites.metric.eq("vector")]
+    for period, frame in vectors.groupby("period", sort=False):
+        wide = frame.pivot(index="site", columns="method", values="mean_distance")
+        if not chosen <= set(wide.index) or chosen & standard or wide.isna().any().any():
+            raise ValueError("incomplete vector comparison or changed mast group")
+        top = wide.index.isin(chosen)
+        for group, use in (
+            ("all", np.ones(len(top), bool)),
+            ("10m", wide.index.isin(standard)),
+            ("four", top),
+            ("others", ~top),
+        ):
+            w = wide[use]
+            for comparator in ("corrected_turn", "adjusted", "grid_blend", "background"):
+                delta = w.projected - w[comparator]
+                rows.append(
+                    dict(
+                        period=period,
+                        group=group,
+                        reference=comparator,
+                        sites=len(w),
+                        projected=w.projected.mean(),
+                        control=w[comparator].mean(),
+                        change=delta.mean(),
+                        better=(delta < 0).sum(),
+                    )
+                )
+    return pd.DataFrame(rows)
+
+
 def run(h, old, replica=None):
     table = fit(h)
     tables = [annual(h, y) for y in (2019, 2020, 2023)]
@@ -242,6 +277,8 @@ def run(h, old, replica=None):
         frame = pd.concat(frames, ignore_index=True)
         frame.to_csv(name + ".csv", index=False, mode="x")
         if name == "station_timescales":
+            standard = set(plan["ids"][plan["ground"]])
+            vector_groups(frame, standard).to_csv("vector_groups.csv", index=False, mode="x")
             contrasts(frame, patch, plan["ground"]).to_csv("contrasts.csv", index=False, mode="x")
 
 
