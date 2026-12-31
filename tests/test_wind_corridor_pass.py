@@ -21,3 +21,26 @@ def test_flat_land_saddle_and_unavailable_outer_dem():
     np.testing.assert_allclose(relief(y * y - x * x, center, center), saddle, atol=1e-5)
     with pytest.raises(ValueError):
         relief(y * y, center, np.array([30.0]))
+
+
+def test_neighbours_use_training_scale_and_fixed_weather_band():
+    from hybrid_wind.pass_support import nearest, reports
+
+    a = np.array([[0, 100], [1, 0], [2, 200], [3, 300.0]])
+    b = np.array([[0, 90.0]])
+    np.testing.assert_equal(nearest(a, b, 2), [[0, 1]])
+    np.testing.assert_equal(nearest(a * np.array([1000, 1]), b * np.array([1000, 1]), 2), [[0, 1]])
+    with pytest.raises(ValueError, match="constant"):
+        nearest(a * 0, b, 2)
+    z = np.zeros((6, 1, 11))
+    z[:, 0, 1] = [6, 8, 10, 9, 7, 5]
+    z[4, 0, 0] = np.nan
+    result = reports(z, np.array([8, 9, 11, np.nan, 10, 2])[:, None])
+    assert [result[k][0] for k in ("n", "strong", "support", "events", "raw", "speed")] == [
+        4,
+        2,
+        2,
+        1,
+        7,
+        8.5,
+    ]
