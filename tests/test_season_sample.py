@@ -93,3 +93,40 @@ def test_difference_estimator_enumerated_days_under_missingness():
     assert np.isnan(estimate(y, x, choices)[0]).any()
     with pytest.raises(ValueError):
         draws(strata, 3)
+
+
+def test_upper_tail_includes_false_events_and_respects_missing_obs():
+    import numpy as np
+    from hybrid_wind.season_budget import components, summarize
+
+    obs = np.array([[12.0], [4.0], [8.0], [np.nan]])
+    pred = np.array([[6.0], [11.0], [9.0], [99.0]])
+    values = components(obs, pred)
+    np.testing.assert_equal(values["excess"].ravel(), [-4, 3, 1, 0])
+    np.testing.assert_equal(values["capped"].ravel(), [-2, 4, 0, 0])
+    np.testing.assert_equal(values["observed_strong"].ravel(), [-6, 0, 0, 0])
+    result = summarize({k: v.sum(0) / 3 for k, v in values.items()})
+    assert result["site_mae"] == pytest.approx(2 / 3)
+    assert result["excess_mae"] == 0
+    pred[0, 0] = np.nan
+    with pytest.raises(ValueError):
+        components(obs, pred)
+
+
+def test_paired_day_variance_matches_exhaustive_sampling():
+    from itertools import combinations, product
+    import numpy as np
+    from hybrid_wind.season_budget import expand
+
+    sizes = np.array([2, 3, 4])
+    pop = np.arange(18, dtype=float).reshape(9, 2) ** 2
+    draws = product(*(combinations(s, 2) for s in np.split(pop, [2, 5])))
+    estimates = [expand(np.concatenate(d), sizes) for d in draws]
+    total, se = np.stack(estimates).transpose(1, 0, 2)
+    np.testing.assert_allclose(total.mean(0), pop.sum(0))
+    np.testing.assert_allclose((se**2).mean(0), total.var(0))
+    common = np.array([1, -1, 2, -2, 3, -3])
+    _, v = expand(np.stack([common, -common], 1).mean(1), sizes)
+    assert v == 0
+    with pytest.raises(ValueError):
+        expand(pop, sizes)
