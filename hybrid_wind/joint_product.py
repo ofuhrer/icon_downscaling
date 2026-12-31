@@ -55,7 +55,7 @@ def publish(wind, target, sig, result, work):
     return record
 
 
-def process(root, archive, start, revision, manifest, writer, inputs=None):
+def process(root, archive, start, revision, manifest, writer, inputs=None, *, capture=None):
     tick = monotonic()
     if not re.fullmatch("[0-9a-f]{40}", writer) or start != datetime(
         start.year, start.month, start.day
@@ -72,7 +72,7 @@ def process(root, archive, start, revision, manifest, writer, inputs=None):
         cycle, driver, work = inputs
         result = maps(cycle, driver, wind, start, spec)
         expected = publish(wind, target, sig, result, work)
-    record = audit(target, wind, sig)
+    record = audit(target, wind, sig, capture=capture)
     if record != json.loads(target.with_suffix(".json").read_text()) or (
         expected is not None and record != expected
     ):

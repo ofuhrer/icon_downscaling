@@ -62,7 +62,7 @@ def layout(folder, days, *, year=None, month=None):
     return set(paths)
 
 
-def reconcile_limits(root: Path, archive, accepted, *, month=None):
+def reconcile_limits(root: Path, archive, accepted, *, month=None, captures=None):
     """Full NetCDF audit. Run only after wind, predictor and station checks, with writers idle."""
     legacy = accepted & LEGACY[archive]
     found = set()
@@ -85,15 +85,16 @@ def reconcile_limits(root: Path, archive, accepted, *, month=None):
             f"needs {mode} from {cycle}. Keep the verified wind"
         )
     for day in sorted(found):
+        kwargs = {} if captures is None else {"capture": captures[day]}
         if day in legacy:
-            retain(root, archive, day)
+            retain(root, archive, day, **kwargs)
         else:
             pins = (
                 TRANSITION
                 if archive == VERIFY and day == datetime(2019, 4, 4)
                 else (DRIVER, MANIFEST)
             )
-            process(root, archive, day, *pins, DRIVER)
+            process(root, archive, day, *pins, DRIVER, **kwargs)
     print("verified wind and interval days, hours", len(found), 24 * len(found))
     if missing:
         print(

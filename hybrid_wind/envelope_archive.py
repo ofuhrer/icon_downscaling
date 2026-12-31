@@ -83,7 +83,7 @@ def signature(wind, start, *, revision=JOINT):
     )
 
 
-def audit(path, wind, sig):
+def audit(path, wind, sig, *, capture=None):
     """Independently hash the raw integer pairs and check containment with both grids open."""
     sha = digest(path)
     if path.with_suffix(".nc.ready").read_text().strip() != sha:
@@ -127,10 +127,12 @@ def audit(path, wind, sig):
             if not ((lo <= speed) & (speed <= hi) & (lo < hi)).all():
                 raise ValueError("projected speed outside bounds")
             hashes.append(hashlib.sha256(codes.astype("<u2", copy=False).tobytes()).hexdigest())
+            if capture is not None:
+                capture(i, codes, a.signature, sha)
     return dict(sha256=sha, hashes=hashes, signature=sig, filename=path.name)
 
 
-def retain(root, archive, start, joint=None, control=None):
+def retain(root, archive, start, joint=None, control=None, *, capture=None):
     wind = product(root / archive, start)
     sig = signature(wind, start)
     dest = root / "envelope_8979f58" / archive / start.strftime("%Y/%m/%Y%m%dT00")
@@ -148,7 +150,7 @@ def retain(root, archive, start, joint=None, control=None):
         print("copied", transfer(src, dest, record))
         if transfer(src, dest, record):
             raise ValueError("unexpected second transfer")
-    result = audit(path, wind, sig)
+    result = audit(path, wind, sig, capture=capture)
     if result != json.loads(path.with_suffix(".json").read_text()):
         raise ValueError("wrong archive receipt")
     print(start.date(), len(result["hashes"]), path.stat().st_size, result["sha256"])

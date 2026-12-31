@@ -89,6 +89,7 @@ def readback(path, sample):
                 raise ValueError("incomplete station sample")
             for h in range(24):
                 np.testing.assert_array_equal(field(f[var], h)[j, i], expected[h])
+        return j, i
 
 
 def keep(folder, path, src):

@@ -3086,6 +3086,18 @@ def test_archive_recomputes_raw_envelope_hashes_and_checks_wind(tmp_path):
     receipt = audit(path, wind, {})
     assert receipt["sha256"] == sha
     np.testing.assert_array_equal(receipt["hashes"], hashes)
+    from hybrid_wind.year_samples import StationBounds
+
+    indices = (np.array([1, 0, 1]), np.array([1, 0, 2]))
+    sample = {"ids": np.array(["A", "B", "C"]), "ending_utc": hours + 1}
+    captured = StationBounds(indices, sample)
+    assert audit(path, wind, {}, capture=captured) == receipt
+    assert captured.sha == sha
+    from hybrid_wind.envelope import NAMES
+
+    with nc.Dataset(path) as f:
+        expected = np.stack([f[name][:][:, indices[0], indices[1]] for name in NAMES])
+    np.testing.assert_array_equal(np.stack(captured.hours, axis=1), expected)
     from hybrid_wind.joint_product import publish
 
     target = tmp_path / "archive/envelope.nc"
@@ -3661,3 +3673,38 @@ def test_site_table_does_not_fill_missing_hours_or_extrapolate_hybrid():
     assert not any(k.startswith("year_hybrid") for k in table)
     with pytest.raises(AssertionError):
         by_site(dict(d, mlwind=one[ix] + 1), full, good)
+
+
+def test_station_bounds_are_complete_bound_and_sealed(tmp_path):
+    import json
+    from hybrid_wind.daily import sealed
+    from hybrid_wind.envelope import STEP, FILL
+    from hybrid_wind.year_samples import StationBounds, inventory
+
+    with pytest.raises(ValueError, match="require --joint"):
+        inventory(None, None, station_bounds=True)
+    sample = dict(ids=np.array(["A", "B"]), ending_utc=np.arange(24))
+    a = StationBounds((np.array([1, 0]), np.array([2, 1])), sample)
+    dest = tmp_path / "bounds"
+    sig = json.dumps(dict(product="a" * 64))
+    raw = np.arange(12, dtype="u2").reshape(2, 2, 3)
+    with pytest.raises(ValueError, match="unexpected interval"):
+        a(1, raw, sig, "b" * 64)
+    with pytest.raises(ValueError, match="missing station"):
+        a(0, np.full_like(raw, FILL), sig, "b" * 64)
+    a(0, raw, sig, "b" * 64)
+    with pytest.raises(ValueError, match="different interval"):
+        a(1, raw, sig, "c" * 64)
+    with pytest.raises(ValueError, match="incomplete"):
+        a.write(dest, "d" * 64, "a" * 64)
+    assert not dest.exists()
+    for i in range(1, 24):
+        a(i, raw + i, sig, "b" * 64)
+    with pytest.raises(ValueError, match="unbound"):
+        a.write(dest, "d" * 64, "c" * 64)
+    a.write(dest, "d" * 64, "a" * 64)
+    with np.load(sealed(dest, "bounds")) as check:
+        assert check["envelope"] == "b" * 64 and check["sample"] == "d" * 64
+        np.testing.assert_array_equal(check["bounds"][:, 3], np.array([[8, 4], [14, 10]]) * STEP)
+    with pytest.raises(FileExistsError):
+        a.write(dest, "d" * 64, "a" * 64)

@@ -45,7 +45,52 @@ def present(grid, sample):
     return False
 
 
-def inventory(root, plan, *, joint=False, month=None):
+class StationBounds:
+    """Collect only the cells already verified against the daily wind sample."""
+
+    def __init__(self, indices, sample):
+        self.indices = indices
+        self.ids = sample["ids"]
+        self.ends = sample["ending_utc"]
+        self.hours = []
+
+    def __call__(self, hour, codes, signature, sha):
+        from .envelope import STEP, FILL
+
+        if hour != len(self.hours) or hour >= 24:
+            raise ValueError("unexpected interval hour")
+        if hour == 0:
+            self.signature, self.sha = signature, sha
+        if (self.signature, self.sha) != (signature, sha):
+            raise ValueError("different interval source")
+        j, i = self.indices
+        cells = codes[:, j, i]
+        if cells.shape != (2, len(self.ids)) or (cells == FILL).any():
+            raise ValueError("missing station limits")
+        self.hours.append(cells * STEP)
+
+    def write(self, folder, sample, wind):
+        if len(self.hours) != 24 or json.loads(self.signature)["product"] != wind:
+            raise ValueError("incomplete or unbound interval day")
+        folder.mkdir(parents=True, mode=0o700)
+        out = folder / "bounds.npz"
+        save(
+            out,
+            bounds=np.stack(self.hours, axis=1),
+            ids=self.ids,
+            ending_utc=self.ends,
+            sample=sample,
+            wind=wind,
+            signature=self.signature,
+            envelope=self.sha,
+        )
+        write_text(out.with_suffix(".sha256"), digest(out) + "  bounds.npz\n")
+
+
+def inventory(root, plan, *, joint=False, month=None, station_bounds=False):
+    if station_bounds and not joint:
+        raise ValueError("station limits require --joint")
+    captures = {} if station_bounds else None
     if digest(plan) != CALENDAR:
         raise ValueError("wrong calendar")
     rows = {r["begin"]: r for r in calendar(plan)}
@@ -97,7 +142,9 @@ def inventory(root, plan, *, joint=False, month=None):
         src = (folder / "sources").read_text().splitlines()
         with np.load(path) as sample:
             check_binding(day, src, sample, record, meta)
-            readback(grid, sample)
+            indices = readback(grid, sample)
+            if station_bounds:
+                captures[day] = StationBounds(indices, sample)
         found[key(day)] = [digest(path), record["sha256"]]
     accepted = {day for day in dates if key(day) in found}
     for pattern, marker, expected in [
@@ -121,7 +168,11 @@ def inventory(root, plan, *, joint=False, month=None):
     if joint:
         from .joint_inventory import VERIFY, reconcile_limits
 
-        reconcile_limits(root, VERIFY, accepted, month=month)
+        verified = reconcile_limits(root, VERIFY, accepted, month=month, captures=captures)
+        if station_bounds:
+            for day in sorted(verified):
+                captures[day].write(Path("bounds") / key(day), *found[key(day)])
+            print("archived lower and upper pairs", len(verified) * 24 * 48)
     print("days, joins, matched grid values", len(found), joins, 3456 * len(found))
     missing = np.repeat([key(d) not in found for d in dates], 24)
     print("missing UTC intervals", spans(missing, dates[0]))
@@ -321,6 +372,11 @@ if __name__ == "__main__":
     a.add_argument("calendar", type=Path)
     a.add_argument("--month", help="check one 2019 month and joins to adjacent months")
     a.add_argument("--joint", action="store_true", help="audit limits and report legacy gaps")
+    a.add_argument(
+        "--station-bounds",
+        action="store_true",
+        help="save verified station limits during joint readback",
+    )
     b = sub.add_parser("verify")
     b.add_argument("root", type=Path)
     b.add_argument("selection", type=Path)
@@ -338,7 +394,13 @@ if __name__ == "__main__":
     d.add_argument("samples", type=Path)
     args = p.parse_args()
     if args.mode == "inventory":
-        inventory(args.root, args.calendar, joint=args.joint, month=args.month)
+        inventory(
+            args.root,
+            args.calendar,
+            joint=args.joint,
+            month=args.month,
+            station_bounds=args.station_bounds,
+        )
     elif args.mode == "available":
         verify(args.root, args.samples, available(args.selection))
     elif args.mode == "quarter":
