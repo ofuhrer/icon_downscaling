@@ -31,3 +31,24 @@ def test_excludes_test_quarter_and_margin():
     np.testing.assert_allclose(a["native"][i], 1)
     assert a["native"][~i].max() > 1
     np.testing.assert_allclose(a["coarse"], 1)
+
+
+def test_anomaly_has_no_effect_outside_support_and_at_coarse_mean():
+    from hybrid_wind.hicar_atlas import local_factor
+
+    a = np.array([6.0, 2.0, np.nan, 1.0])
+    b = np.array([2.0, 2.0, 0.0, 2.0])
+    ok = np.array([True, True, False, True])
+    np.testing.assert_array_equal(local_factor(a, b, b, ok), [0.5, 0.0, 0.0, -0.125])
+    with pytest.raises(ValueError):
+        local_factor(a, b, b, ~ok)
+
+
+def test_preprojection_rotated_calm_and_variable_endpoint():
+    from hybrid_wind.hicar_atlas import replay
+
+    uv = np.array([[[0.0, 0.0], [0.0, 0.0]], [[0.0, 6.0], [0.0, 8.0]]])
+    args = [uv, np.zeros(2), np.full((2, 2), 10.0), np.array([1.0, 0.99])]
+    np.testing.assert_allclose(replay(*args, np.array([[5.0, 5.0]])), [[0.0, 5 / 0.99]])
+    with pytest.raises(ValueError):
+        replay(*args, np.zeros((2, 2)))
