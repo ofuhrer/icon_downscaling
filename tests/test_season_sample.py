@@ -156,3 +156,17 @@ def test_joint_coverage_counts_unavailable_hours_and_ending_midnight():
     data["ending"][-1] += np.timedelta64(1, "h")
     with pytest.raises(ValueError):
         calendar_mask(data, 2019)
+
+
+def test_station_to_cell_attribution_uses_change_in_residual():
+    import numpy as np
+    from hybrid_wind.season_attribution import contributions
+
+    x = np.array([[5.0, 3.0, 4.0, 6.0, 4.0, 5.0, 4.5]])
+    d = contributions(*x.T)
+    assert d["statistical_increment"] == -1
+    assert d["interpolation"] == 1
+    assert d["transfer"] == -2
+    assert d["net"] == -1.5
+    with pytest.raises(ValueError):
+        contributions(*x.T[:-1], np.ones(2))
