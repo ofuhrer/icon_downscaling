@@ -1096,6 +1096,16 @@ The reader requires development trace 6034400 and the original
 paired references in febdaily-fe5b925 and juldaily-be8b520.
 It writes sensitivity.csv. None of the alternatives is projected.
 
+For the eight-day trace use 4801bff with
+`days 6033681 6034069 6033789 6034417 6033879 6034420 6033791 6034423`.
+Check the eight product hashes against selection.json, then run
+stage_score for each of the first, second and combined paired.npz
+files in separate directories. For the local residual test use
+3752e5e and the existing 2020 development trace only. Run
+`python3 -m hybrid_wind.residual_screen ROOT/hybrid pilot`, verify
+the direct station deletions, then repeat in the same directory
+with `days`. The experiment screens adjustments before projection.
+
 ### Reproduce the 2023 station controls
 
 At 1cd662c use the same procedure as for point_year in 2019.

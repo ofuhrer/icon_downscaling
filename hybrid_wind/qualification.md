@@ -6,18 +6,26 @@ for the inputs to 175,320 hourly analyses. The [station calendar](#historical-pi
 also passed the 20-year scheduling check. The archive still needs
 daily decoding and validation. Production remains unqualified.
 
-On [four quarterly days](#four-independent-days), the hybrid reduced
-hourly speed MAE from 1.240 to 1.195 m/s and vector error from 2.038
-to 1.845 m/s against the matched gridded blend. The hybrid detected
-18 of 186 winds above 8 m/s. [Stage comparisons](#which-step-removes-strong-winds)
-show that most lost hits disappear during statistical correction,
-which also removes many false alarms. Even the strongest of 25
-nearby grid cells missed 136 of 186 events.
+On [eight days across four quarters](#eight-days-across-four-quarters)
+of 2019, the hybrid reduced speed MAE from 1.391 to 1.342 m/s
+and mean vector error from 2.135 to 1.964 m/s against the
+gridded blend. Point MLWind scored 1.323 m/s on speed.
+Direction MAE changed little. Only 1 of 78 strong valley winds
+was detected. The [statistical correction](#where-strong-valley-winds-are-lost)
+lost 49 valley hits while removing 76 false alarms. The
+[local adjustment](#local-station-support-on-the-development-days)
+on the development days increased storm false alarms.
+
+The [2023 national day](#independent-national-day-in-2023)
+also showed lower speed and vector error than the gridded blend.
+On [two December days](#hicar-during-the-final-two-days-of-2019)
+the hybrid beat HICAR on speed MAE, while HICAR led on vector error.
 
 For [1–7 January](#seven-consecutive-days-in-january) the hybrid
 scored 1.597 m/s for speed against 1.618 for the gridded blend
 and 1.541 for point MLWind. Nominal 90% coverage fell to 53.5%
-at high sites. The two samples share 1 January. The [annual station
+at high sites. The week shares two days with the eight-day sample.
+The [annual station
 controls](#independent-2019-point-benchmarks) show that short samples
 can reverse the ranking of site means. Complete the full 2019
 comparison before interpreting annual skill. The [resource
@@ -2924,6 +2932,45 @@ hours of the annual point and vector records. Only 87 target
 reports and 38 vectors were available. Require the overlapping
 hours to match before scoring the full day.
 
+### Independent national day in 2023
+
+The 1 January 2023 run used the frozen 27e992e model and HICAR
+pin 0294a983. Job 6034589 prepared weather and GP predictors in
+514 s on four CPUs. At 43e9a55 job 6034624 checked the expected
+117–120 reports per hour, all 43 predictors and 3,137,600 GP
+values in the overlap. The full-day posterior SHA-256 was
+`814cf0adac4dc460da82f39ee8aa0dba981e3ada8da70934dc2bc4e526827ba1`.
+Job 6034626 ran the national solver in 1,154 s on eight CPUs.
+The grid occupied 416,140,450 bytes with maximum absolute mass
+residual below 8.45 × 10⁻¹⁴ kg m⁻² s⁻¹. At 43e9a55, 6034675 took
+25 s on two CPUs to reproduce all three fields exactly for both
+overlapping hours. Job 6034676 took 41 s on four CPUs to extract
+48 targets. At be98844 the annual point and vector controls
+matched exactly and the two-hour station check passed.
+The day is a scratch replication, separate from the durable
+2019 verification and the archive opening.
+
+There were 1,034 speed observations at 45 reporting sites,
+including 245 observations at 11 high sites and 312 at 13
+valley sites. Mean vector errors use 456 pairs. Angles use 285
+observations at or above 1 m/s. Errors are in m/s except for
+direction. The point blend uses the full conditioning network.
+
+| Predictor | Speed MAE | High | Valley | Hits above 8 m/s | False alarms | Mean vector error | Direction MAE |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Point MLWind | 1.516 | 2.624 | 1.497 | 35 | 11 | — | — |
+| Point blend | 1.476 | 2.387 | 1.537 | 37 | 9 | — | — |
+| Gridded REA-L | 1.932 | 2.932 | 1.927 | 57 | 83 | 1.993 | 44.58° |
+| Gridded blend | 1.611 | 2.932 | 1.503 | 27 | 0 | 2.245 | 44.58° |
+| Hybrid | 1.493 | 2.691 | 1.433 | 30 | 1 | 1.950 | 42.27° |
+
+The hybrid improved on the matched gridded blend in speed,
+vector error and direction. It missed 55/85 strong winds,
+including all five valley events. Its nominal 90% intervals
+covered 82.9% overall, 61.2% at high sites and 82.1% in valleys.
+Valley direction MAE remained 71.6° across 46 qualifying winds.
+This single independent day cannot establish annual skill.
+
 ## Additional 2019 national checks
 
 All runs here keep the 27e992e solver and HICAR pin 0294a983.
@@ -2947,45 +2994,6 @@ of 1.185 m/s for the hybrid, 1.275 for the gridded blend and 1.230
 for MLWind. Mean vector error on 911 pairs was 1.802, 1.942 and
 1.789 m/s for the hybrid, blend and gridded REA-L respectively.
 These windows overlap the original four quarterly days.
-
-## Twenty reporting masks under fixed weather
-
-At ca9724a the 24-hour pilot and annual run held weather,
-predictors, observations, model and the 48 targets fixed to 2020.
-For each mask year, select only conditioning reports available
-both at the matched hour of that year and in the dated 2020
-archive. Match UTC interval starts, omitting 29 February in all
-leap years. Use 2020 report values in every case. No missing value
-is imputed. Target means use all 8,760 predictions regardless of
-target reporting. For each of the 20 masks the first day matched
-the pilot exactly. All GP outputs for the 2005 and 2020 masks
-matched 36b1356 exactly over the whole sample. Daily means and
-report counts are in history.npz, SHA-256
-`0fa4321d3ae29ad37d4580f0aba014da8f3f77b010e2f8b30290f14170f9191f`.
-
-Differences in m/s are relative to the 2005 reporting mask.
-Each station has equal weight. The intersection means the
-report counts differ slightly from observed yearly counts.
-
-| Mask year | Mean reports | Signed mean shift | Mean absolute site shift | Site range |
-|---|---:|---:|---:|---:|
-| 2005 | 23.42 | 0 | 0 | 0 |
-| 2010 | 75.17 | +0.0043 | 0.0114 | −0.074 to +0.079 |
-| 2015 | 109.23 | −0.0001 | 0.0174 | −0.197 to +0.079 |
-| 2020 | 119.46 | +0.0015 | 0.0174 | −0.198 to +0.079 |
-| 2024 | 117.98 | +0.0014 | 0.0173 | −0.196 to +0.078 |
-
-The median absolute endpoint shift was 0.0072 m/s. The mean
-absolute shift was 0.0173 [0.0151, 0.0207], using 2,000 common
-circular seven-day resamples of the 2020 weather, excluding
-leap day and retaining all sites. One site exceeded 0.1 m/s.
-Its shift was −0.196 [−0.219, −0.174] m/s, equivalent to
-−0.147 for the 75/25 point blend. Its full span across the
-20 masks was 0.203 m/s. A small signed average can obscure a
-local discontinuity. These estimates isolate reporting changes
-for the point GP in one weather year. They do not estimate a
-climate trend, account for instrument changes, or bound the
-effect on the 250 m field after projection.
 
 ### Seven consecutive days in January
 
@@ -3065,3 +3073,165 @@ exceeded the gridded blend on both days. The hybrid detected
 4/45. Nominal 90% hybrid coverage was 75.8% and 78.8%.
 Conditions changed between hours 0–24 and 24–48. The comparison
 cannot isolate spin-up effects or establish annual HICAR skill.
+
+## Twenty reporting masks under fixed weather
+
+At ca9724a the 24-hour pilot and annual run held weather,
+predictors, observations, model and the 48 targets fixed to 2020.
+For each mask year, select only conditioning reports available
+both at the matched hour of that year and in the dated 2020
+archive. Match UTC interval starts, omitting 29 February in all
+leap years. Use 2020 report values in every case. No missing value
+is imputed. Target means use all 8,760 predictions regardless of
+target reporting. For each of the 20 masks the first day matched
+the pilot exactly. All GP outputs for the 2005 and 2020 masks
+matched 36b1356 exactly over the whole sample. Daily means and
+report counts are in history.npz, SHA-256
+`0fa4321d3ae29ad37d4580f0aba014da8f3f77b010e2f8b30290f14170f9191f`.
+
+Differences in m/s are relative to the 2005 reporting mask.
+Each station has equal weight. The intersection means the
+report counts differ slightly from observed yearly counts.
+
+| Mask year | Mean reports | Signed mean shift | Mean absolute site shift | Site range |
+|---|---:|---:|---:|---:|
+| 2005 | 23.42 | 0 | 0 | 0 |
+| 2010 | 75.17 | +0.0043 | 0.0114 | −0.074 to +0.079 |
+| 2015 | 109.23 | −0.0001 | 0.0174 | −0.197 to +0.079 |
+| 2020 | 119.46 | +0.0015 | 0.0174 | −0.198 to +0.079 |
+| 2024 | 117.98 | +0.0014 | 0.0173 | −0.196 to +0.078 |
+
+The median absolute endpoint shift was 0.0072 m/s. The mean
+absolute shift was 0.0173 [0.0151, 0.0207], using 2,000 common
+circular seven-day resamples of the 2020 weather, excluding
+leap day and retaining all sites. One site exceeded 0.1 m/s.
+Its shift was −0.196 [−0.219, −0.174] m/s, equivalent to
+−0.147 for the 75/25 point blend. Its full span across the
+20 masks was 0.203 m/s. A small signed average can obscure a
+local discontinuity. These estimates isolate reporting changes
+for the point GP in one weather year. They do not estimate a
+climate trend, account for instrument changes, or bound the
+effect on the 250 m field after projection.
+
+## Eight days across four quarters
+
+The comparison specified before scoring the extra three national
+days uses 1–2 January, April, July and October 2019. The 27e992e
+model and 0294a983 HICAR pin are unchanged. Jobs 6034419–6034421
+at cd2d15c added 2 July in 494, 900 and 66 s on four, eight
+and four shared CPUs. Jobs 6034422–6034424 added 2 October in
+410, 957 and 63 s. Both joins passed with mean absolute changes
+of 0.311 and 0.307 m/s. Checks 6034668 and 6034669 verified the
+intermediate archive. At d4cd13d reconciliation 6034740 found
+481 distinct hours in pilot_27e992e, with 18 eligible days,
+two early days on the older station package and one partial day.
+At dcc546d readback 6034739 verified 55,296 values and 11 joins
+across all 16 available 2019 days. Selection SHA-256 was
+`b207b6d3010dfc8b07495de92367fa16b79922f28ecb6c4cc0568e3c4ad14b71`.
+
+At be98844 the first days matched all original predictions and
+observed speeds exactly. Measured vectors differed by at most
+3.56 × 10⁻¹⁵ m/s. The speed and interval score tables matched
+byte for byte. The largest numerical difference in the vector
+table was below 7.11 × 10⁻¹⁵. The added days are disjoint from
+the first four but adjacent in time. They are not independent
+weather draws. The combined sample shares two days with the
+January week. All speed MAEs give each of 48 sites equal weight.
+Wind errors use m/s.
+
+| Sample | Speed pairs | MLWind | Point blend | Gridded blend | Hybrid | Hybrid hits / events | Hybrid false alarms |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| First days | 4,383 | 1.206 | 1.177 | 1.240 | 1.195 | 18/186 | 18 |
+| Second days | 4,389 | 1.441 | 1.493 | 1.543 | 1.489 | 67/253 | 91 |
+| All eight | 8,772 | 1.323 | 1.334 | 1.391 | 1.342 | 85/439 | 109 |
+
+| Sample | Vectors | Mean vector error, blend | Hybrid | Directions ≥1 m/s | Direction MAE, blend | Hybrid |
+|---|---:|---:|---:|---:|---:|---:|
+| First days | 1,823 | 2.038 | 1.845 | 1,341 | 45.09° | 43.95° |
+| Second days | 1,823 | 2.233 | 2.083 | 1,518 | 36.76° | 38.00° |
+| All eight | 3,646 | 2.135 | 1.964 | 2,859 | 40.67° | 40.79° |
+
+The matched gridded blend uses the same dated GP as the hybrid.
+The point blend has the full MLWind conditioning network.
+Against the gridded blend, the hybrid reduced speed MAE at 33
+of 48 sites. Omitting each site in turn left gains of 0.041–0.060
+m/s. The MAE advantage persisted when omitting each 48-hour
+window in turn (0.037–0.064 m/s). The corresponding range in mean
+vector error improvement was 0.161–0.181 m/s. These are sensitivity
+checks on the sampled windows. Direction changes had mixed signs.
+
+| Window | Hybrid minus gridded blend, speed MAE | Mean vector error change | Direction MAE change |
+|---|---:|---:|---:|
+| 1–2 January | −0.012 | −0.192 | −0.55° |
+| 1–2 April | −0.090 | −0.140 | −0.81° |
+| 1–2 July | −0.032 | −0.149 | +1.31° |
+| 1–2 October | −0.076 | −0.200 | +0.43° |
+
+The near-zero pooled signed bias with equal site weights
+(+0.003 m/s) hides high-site bias of −0.701. In valleys, hybrid
+speed MAE was 1.304 vs 1.353 for the blend and 1.414 for point
+MLWind. Yet only 1/78 valley events above 8 m/s was detected,
+with 30 false alarms. Just four of 13 valley sites reported these
+events, 45 at one site. Gridded REA-L detected 55/78 and generated
+150 false alarms. The gridded GP detected none with no false alarms.
+Nominal 90% hybrid coverage was 83.1% overall, 64.2% at high sites
+and 85.3% in valleys. No coefficients were selected on these days.
+
+### Where strong valley winds are lost
+
+At 4801bff on eight shared CPUs, 6034742 read 6033681, 6034069,
+6033789, 6034417, 6033879, 6034420, 6033791 and 6034423 in 172 s.
+At be98844 every product hash agreed with 6034739. The station
+GP, initial, adjusted and final arrays matched 6034405 exactly over
+the 120 overlapping hours. All final speed and vector components
+matched the durable extracts. The sample SHA-256 was
+`4a7fdb1b7ecd9a2b74853303871f87bad0ef8c5b14bbb1279e8e5b5e13bbafcf`.
+
+| Stage | Speed MAE | Hits / 439 | False alarms | Valley MAE | Valley hits / 78 | Valley false alarms | Mean speed on strong valley reports |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Terrain remap | 1.884 | 284 | 663 | 1.624 | 51 | 112 | 9.198 |
+| Statistical adjustment | 1.363 | 84 | 120 | 1.331 | 2 | 36 | 5.344 |
+| Mass projection | 1.342 | 85 | 109 | 1.304 | 1 | 30 | 5.087 |
+
+Mean observed speed on those 78 valley reports was 11.497 m/s.
+The statistical step lost 49 valley hits while removing 76 false
+alarms. The projection lost one more hit, removed seven false
+alarms and added one. Across all sites projection lost 13 hits
+and added 14. This describes a fixed calculation. It does not
+predict the effect of projecting a different increment.
+
+## Local station support on the development days
+
+At 3752e5e use the 2020 storm and summer traces from 6034400.
+Keep the independent evaluations frozen. For each reporting
+station, subtract its GP estimate made without that report from
+the observed speed. Clip residuals to ±4 m/s. Weight by a
+Gaussian kernel with standard deviations of 30 km horizontally
+and 100 m in the 2 km topographic position index, adding four
+zero-residual observations of unit weight. This regularizes
+sparsely supported locations. The targets contribute no reports.
+
+For terrain-remapped speed B above GP speed G, subtract from
+the 0.75 increment fraction the weighted residual divided by
+B − G, clipped to [0, 0.25] and multiplied by a linear ramp
+from zero at 6 m/s to one at 10 m/s in B. Leave upward
+increments unchanged. These are experimental choices. The
+02 UTC storm pilot agreed with three explicit station deletions
+within 10⁻⁵ m/s. The daily run matched the pilot arrays exactly.
+The comparison uses reconstructed fields before mass balancing.
+
+| Storm metric | Frozen correction | With local support |
+|---|---:|---:|
+| Hourly speed MAE, m/s | 2.558 | 2.642 |
+| Mean vector error, m/s | 3.114 | 3.138 |
+| Speed MAE above 8 m/s | 3.154 | 3.011 |
+| Hits / false alarms | 198 / 145 | 209 / 177 |
+| Valley hits / false alarms | 13 / 29 | 19 / 41 |
+| Valley speed MAE above 8 m/s | 6.382 | 5.804 |
+
+The new adjustment changed 648 storm reports and 15 summer
+reports. Summer speed MAE changed from 0.9211 to 0.9213 m/s,
+with all three events still missed. The strong-wind improvement
+came with higher overall errors and 32 additional storm false
+alarms. Retain the frozen method. No additional national solve
+is warranted by this comparison alone.

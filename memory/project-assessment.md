@@ -82,8 +82,8 @@ for 20 years. Keep this estimate separate from the shared costs above.
 The faster mode remains an engineering test.
 
 The private pilot under the durable root in
-`hybrid_wind/pilot_27e992e` passed reconciliation in 6034619 with 433
-distinct hours and 16 complete days matching the station calendar.
+`hybrid_wind/pilot_27e992e` passed reconciliation in 6034740 with 481
+distinct hours and 18 complete days matching the station calendar.
 The 2005 opening days use an earlier package. The last hour of 2024 is
 a partial day. Keep those three products out of the daily release.
 Additional one-hour tests on leap day 2008 and either side of midnight
@@ -299,27 +299,39 @@ and to 18 after projection. False alarms fell from 186 to 23 to
 surface REA-L added 21 storm hits and 114 false alarms before
 projection in February 2020. Keep the original 75% correction.
 
-At cd2d15c 6034232, 6034317 and 6034318 verified 31 March
-backwards. Jobs 6034416–6034418 added 2 April. At fa20355 the
-1 April predictions matched the original sample exactly. Jobs
-6034208–6034213 at e3dfd87 completed the January week.
+At cd2d15c jobs 6034416–6034424 added the second days of
+April, July and October. Readback 6034739 at dcc546d verified
+55,296 values across 16 independent 2019 days with 11 joins.
+At be98844 the first 48 hours per quarter yielded 8,772 speed
+pairs at 48 sites. MAE was 1.342 m/s hybrid, 1.391 gridded
+blend and 1.323 MLWind. The hybrid improved on the blend in
+each 48-hour window. Mean vector error fell from 2.135 to
+1.964 m/s but direction MAE was 40.79° vs 40.67°. High-site
+90% coverage was 64.2%. The annual check needs 349 more days.
+
+At 4801bff trace 6034742 showed valley hits falling from 51/78
+to 2/78 after the station adjustment, then 1/78 after projection.
+False alarms fell from 112 to 36 to 30. Four sites reported the
+events. At 3752e5e the local leave-one-out variant on the 2020
+development storm recovered 11 hits with 32 more false alarms
+and higher overall errors before projection. Retain the frozen
+correction. Check new extreme-wind methods on development data.
+
 At 336a3db HICAR reads 6034534 and 6034535 verified both spin-up
 days, skipping the masked cold start. At cd2d15c jobs 6034538–
 6034540 added 30 December. At a943af0 the hybrid led HICAR on
 speed MAE both days, the full-network point blend beat both.
 HICAR led on mean vector error, 1.354 and 1.325 m/s vs 1.725
 and 1.604 hybrid. Weather also changed between spin-up days.
-Readback 6034618 at dcc546d verified 48,384 values from 14
-days with nine joins. Check 6034419–6034424 for 2 July and
-2 October. Complete the second-day comparison separately
-before pooling. The annual manifest requires all 365 days.
 
-At 43e9a55 jobs 6034563, 6034565 and 6034581 checked the two-hour
-Swiss 2023 pilot against the annual controls. Daily cycle 6034589
-matched all 43 predictors and 3,137,600 overlapping GP values in
-6034624. Check 6034626 with prefix_check and the 2023 station
-comparison before interpreting results. Use the separate scratch
-sample for replication.
+The 2023 pilot used 6034563, 6034565 and 6034581. Jobs 6034589
+and 6034626 added the full day. At 43e9a55 checks 6034624,
+6034675 and 6034676 verified the overlapping predictors, all
+three surface fields and 48 station targets. At be98844 the
+1 January 2023 replication agreed with annual station controls.
+On 1,034 reports hybrid MAE was 1.493 vs 1.611 m/s gridded
+blend, 1.516 MLWind and 1.476 full-network point blend. Hybrid
+vector error was 1.950 vs 2.245 blend. This is a scratch pilot.
 
 At 297e0a6 a dry run across all 7,305 days reproduced 175,320
 hourly counts from 240 monthly station files. Jobs 6034304 and
