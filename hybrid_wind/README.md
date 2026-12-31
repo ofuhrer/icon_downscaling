@@ -2291,3 +2291,67 @@ The new target gets its own conditioning label, checkpoint key
 and interval recipe. Keep all products under hybrid/check-JOB.
 This exercise requires the pre-existing endpoint files for each
 day and the archived controls for the post-run comparison.
+
+### Measuring station inference
+
+Use the [standalone environment](#directional-checkpoints-and-standalone-windows)
+with four pp-long CPUs, four OpenBLAS and OpenMP threads and the
+exact coordinator revision of each trial. Set CHECK_SERIAL=1
+only for 1 January 2023. This compares every cell of all five
+checkpoint fields with the sealed a265701 maps from 6036143,
+in addition to checking the targets and packed bounds against
+6036047. The checks run after inference. Use a new directory
+per attempt and unset CYCLE_RESTART_DIR for paired timings.
+
+At 00cb96a, compare concurrent interpolation and residual trees
+with serial evaluation in the same allocation. The GP uses
+four BLAS threads in both cases. This is a three-hour private
+test with a deliberate stop before hour four.
+
+```bash
+set -e
+export CHECK_SERIAL=1 STOP_AFTER_GP=3
+unset CYCLE_RESTART_DIR DIRECTIONAL_COMPACT_RIM
+for n in 4 1; do
+    export DIRECTIONAL_WORKERS=$n
+    mkdir "test-$n"
+    (cd "test-$n" && python -u -m hybrid_wind.corridor_resume "$SCRATCH/icon_hicar" 2023-01-01)
+done
+```
+
+Compare the last two hours separately from compilation in hour
+one. The prep timer covers conditioning and weather interpolation.
+GP includes calibration and uncertainty calculations in the main
+strips. Taper includes the second GP calculation at the boundary.
+Store includes validation and publication of the five fields.
+The total also includes the array assembly between these timers.
+
+At f120351, use four workers and shorter boundary strips.
+Run the three-hour January test first, with the same source
+and comparison settings as above except for the revision.
+Use separate fresh work directories for every command.
+
+```bash
+unset CYCLE_RESTART_DIR
+export DIRECTIONAL_WORKERS=4 DIRECTIONAL_COMPACT_RIM=1
+export COORDINATOR_COMMIT=f1203514000b3c2f072aaae705bbf34ada09f73e
+STOP_AFTER_GP=3 CHECK_SERIAL=1 python -u -m hybrid_wind.corridor_resume "$SCRATCH/icon_hicar" 2023-01-01
+```
+
+Check the exit code, all three target differences, packed
+limits and five-field comparisons. For the two 2020 checks
+compare the national targets and limits with their respective
+reference products. Use eight CPUs for the wind block with
+both BLAS thread settings still at four.
+
+```bash
+unset CHECK_SERIAL STOP_AFTER_GP CYCLE_RESTART_DIR
+STOP_AFTER_GP=3 python -u -m hybrid_wind.corridor_resume "$SCRATCH/icon_hicar" 2020-02-11
+STOP_AFTER_GP=3 python -u -m hybrid_wind.corridor_resume "$SCRATCH/icon_hicar" 2020-07-15
+python -u -m hybrid_wind.corridor_block "$SCRATCH/icon_hicar" 2023-01-01 1 1
+```
+
+The shorter strips use a separate checkpoint key. If the
+encoder comparison fails, retain the failing evidence and
+start with the full strips in a new directory. The default
+uses full strips and serial weather and tree evaluation.

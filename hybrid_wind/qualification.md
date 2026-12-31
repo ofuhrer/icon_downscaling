@@ -96,8 +96,13 @@ and separate from the original verification and archive. Its
 24 hourly station maps took 491.5 s on four CPUs across the
 interrupted and resumed attempts for 1 January 2023. Both targets
 and the limits calculated on reference winds matched exactly.
-Time this station stage alongside the solver before extrapolating
-the candidate's throughput.
+The [three-hour timing test](terrain_calibration.md#cost-of-station-inference)
+reduced warm station steps from 20.40 to 17.96 s with concurrent
+interpolation and tree evaluation, then to 14.84 s using shorter
+strips near the boundary. All five map fields matched exactly
+on 1 January 2023. These rates exclude first-hour startup.
+Time this station stage alongside the solver with fresh inputs
+and durable publication before extrapolating throughput.
 
 The earlier [conditional correction](#conditional-speed-correction)
 reduced hourly and annual-mean speed error at withheld stations

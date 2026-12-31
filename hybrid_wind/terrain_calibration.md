@@ -701,6 +701,95 @@ They do not measure accuracy at the two dates or extend historical
 coverage. Retrieval, durable transfer and shared production
 concurrency are outside these timings.
 
+### Cost of station inference
+
+At a265701, job 6036151 profiled the first three national
+hours of 1 January 2023 on four pp-long CPUs with prepared
+predictors. The taper at the outer boundary took 20.04 s
+over the three hours. Writing and verifying all three map
+checkpoints took just 0.33 s. The one-time terrain angle
+calculation alone took 20.02 s. The profile includes cold
+imports and compilation. Use the separate [paired
+timings](README.md#measuring-station-inference) for speed.
+
+On this grid the network normally evaluates 47,360 cells per
+32-line strip. In 29 strips only the first and last 40 cells
+of each line contribute to the boundary calculation. The
+reference evaluates the network on all positions to preserve
+single-precision rounding. Repeated identical feature rows at
+00cb96a (6036153 and 6036164) exposed a repeating 12-row
+pattern and a distinct final four rows per 5,920 on this
+four-thread CPU setup. This behavior can depend on the
+numerical library and hardware.
+
+Job 6036152 at 00cb96a repeated the three hours twice on
+nid001232 with four allocated pp-long CPUs, HICAR 0294a983
+and the same four BLAS threads. The concurrent arm ran first.
+It distributes independent interpolations and tree rows across
+four workers and skips interpolations of speeds subsequently
+derived from vector components. Both arms exactly reproduced
+all five fields of 6036143 and both packed limits on the
+reference winds. Times in seconds are means for hours 2 and 3.
+
+| Execution | Prep | Main GP and limits | Boundary | Tree inputs | Trees | Store | Whole step |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Serial prep and trees | 1.67 | 9.86 | 6.32 | 0.59 | 1.77 | 0.11 | 20.40 |
+| Concurrent prep and trees | 0.84 | 9.60 | 6.18 | 0.59 | 0.58 | 0.12 | 17.96 |
+
+The 12% saving for warm steps reverses for this short run
+including startup. With preparation of the model and static
+terrain, inference took 89.7 s concurrent and 83.8 s serial.
+The first tree evaluation including compilation took 11.64 s
+concurrent and 2.31 s serial. The job took 224 s including
+checks. This ordering cannot separate cold filesystem caches
+from the effect of worker count.
+
+At f120351 the optional shorter strips retain 40 cells on each
+side plus eight padding positions, skipping 1,392 unused positions
+per line. They preserve the observed 12-row pattern and the
+covariance order. Each hour compares both encoder outputs for
+the first such strip against the original layout before accepting
+any shorter-strip results. This check samples one strip. The
+independent comparison below covers the full grid. A separate
+restart identity prevents reusing the full-strip checkpoints.
+
+Job 6036165 used the same host, four workers and the shorter
+strips. Both targets and all three interval inputs matched
+6036143 exactly in every cell for all three January hours.
+Both packed bounds matched 6036047 on the reference winds.
+Mean boundary time for hours 2 and 3 fell from 6.18 to 2.92 s.
+The main GP and interval step took 9.82 s and the complete step
+14.84 s. Elapsed time fell by 17% versus the concurrent
+full strips and 27% versus the serial 20.40 s. These comparisons
+cross job boundaries on a shared host. Including initialization,
+the three hours of inference took 75.65 s. The entire allocation
+took 122 s. Whole-job timings include imports and comparison.
+
+The same settings reproduced the first three hours of 11 February
+and 15 July 2020 (6036167 on nid001231 and 6036168 on nid001229,
+119 s per job). Both target maps matched exactly in every cell,
+as did the limits packed using the 6036045 and 6036046 reference
+winds. Warm steps averaged 14.82 and 14.65 s, respectively. The
+GP and interval step alone took 9.79 and 9.69 s. All three
+dates used previously examined weather and prepared predictors.
+
+Job 6036166 on eight CPUs reran the entire second interval on
+1 January 2023 from prepared inputs through pressure projection,
+wind and limit publication and retry. All 14 wind variables
+and both packed bounds matched 6036047 exactly with 120 reports.
+Peak mass residual was 6.71 × 10⁻¹⁴ kg m⁻² s⁻¹. The 141 s job
+included cold startup. It did not overlap the producers or
+measure archive retrieval or durable transfer.
+
+Keep both optimizations optional until a longer streamed test.
+The original streaming reader expects four checkpoint fields
+and consumes only the GP speed. For the candidate it must also
+consume the directional target and apply the bounded update
+using the unadjusted wind before the pressure solve. Verify
+both fields against the finalized target on restart. Retain
+the original historical estimate until this path has been
+timed through publication.
+
 ## Which stations account for the strong winds?
 
 At 0714140 the 13 valley sites split into five at station elevation

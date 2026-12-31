@@ -502,9 +502,18 @@ exactly. The 24 map steps took 491.5 s on four CPUs.
 The standalone directional driver reproduced one
 hour of 1 January 2023 exactly (6036142) and passed single-hour
 checks at both archive endpoints (6036144/45). These used
-prepared predictors and private publication. Test adjacent
-days with live retrieval and durable publication before applying
-the original workflow's throughput estimates to this candidate.
+prepared predictors and private publication.
+
+At 00cb96a job 6036152 reduced warm station time from 20.40
+to 17.96 s per hour with concurrent weather and tree evaluation.
+At f120351 the shorter boundary strips cut this to 14.84 s
+(6036165). The first three hours on each of three reference
+dates matched both targets and packed limits exactly (6036165,
+6036167/68). Job 6036166 reproduced all 14 wind variables and
+both limits for one projected January hour. Keep these options
+experimental. Stream both the GP and directional targets through
+the bounded update, then test adjacent days with live retrieval,
+restart and durable publication before revising the budget.
 See hybrid_wind/terrain_calibration.md.
 
 At 0714140 two Alpine sites accounted for 77–89% of the strong
