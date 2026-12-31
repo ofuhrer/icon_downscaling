@@ -2630,3 +2630,19 @@ def test_conditional_surface_controls_hold_direction_fixed():
     d["rea"][0, 0] = 4.0
     with pytest.raises(AssertionError):
         surface_controls(d, b, np.arange(2))
+
+
+def test_conditional_domain_uses_interpolated_weights_and_inner_mask():
+    from hybrid_wind.conditional import PRIOR, SHAPE
+    from hybrid_wind.conditional_domain import summarize
+
+    a = np.ones((2, 2))
+    counts = np.zeros(SHAPE)
+    counts[:, :, 4] = 3 * PRIOR
+    tpi = np.array([[100.0, 50.0], [-100.0, 100.0]])
+    mask = np.array([[True, True], [True, False]])
+    before, after = (8 * a, 2 * a, 3 * a), (10 * a, 5 * a, 7 * a)
+    rows = summarize(counts, a, a, tpi, a * 2, mask, before, after)
+    np.testing.assert_allclose(rows[0], [3, 1.125, 2, 3, 6, 6, 0, 3, 15, 3])
+    np.testing.assert_allclose(rows[:, 0], [3, 1, 1, 2, 0])
+    np.testing.assert_allclose(rows[3, 1], 0.375)
