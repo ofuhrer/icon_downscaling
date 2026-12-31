@@ -575,6 +575,19 @@ grid blend. The station adjustment removed all five background
 valley hits in 24 events. No annual or HICAR result follows.
 See [the eight days](../hybrid_wind/terrain_calibration.md#eight-additional-days-in-2019).
 
+At 6a1bb3c, 22/23 sites retained the same sign of directional
+point bias in 2019 and 2023 after capping both series at 8 m/s.
+At 6747b14 the directional point-to-cell speed change on eight
+days averaged −0.468 m/s at 12 high sites. At 258feab relaxing
+the station update on prominent terrain added 13 storm false
+alarms for four hits before projection. Retain the current gain.
+At 0376086 with fixed 2020 weather, replacing station terrain by
+250 m cell terrain raised high-site GP MAE from 1.708 to 1.910.
+Restoring only 500 m TPI gave 1.736. Bilinear TPI gave 2.147.
+At 11/12 high sites the station TPI was outside the four-cell
+range. Check terrain definitions and subgrid relief before a
+new national trial. See the [terrain test](../hybrid_wind/terrain_calibration.md#replacing-station-terrain-under-identical-weather).
+
 At 5f68801 job 6036339 traced the 9–10 January inputs. At
 c31ebb2 the station update removed 76 and 51 background hits.
 Projection changed neither hit count. Two weaker updates raised

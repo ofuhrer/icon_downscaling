@@ -1309,6 +1309,191 @@ new dates give zero representation to eight months, so these
 backtests do not justify an annual estimate for the projected
 directional model.
 
+### Which part of the speed distribution changes the mean?
+
+At 6a1bb3c, split each hourly speed into its value capped at
+8 m/s and its positive excess above 8 m/s. Apply the split to
+predictions and observations separately, on the same valid
+hours. The signed contributions sum to each station's mean
+bias. Absolute errors of the two parts need not add because
+they can offset. This accounts for false alarms as well as
+misses. The excess contribution is different from the full
+error on hours with observed wind above 8 m/s.
+
+| Point model, all 48 sites | Bias | Capped contribution | Excess contribution | MAE of station means | MAE of capped means |
+|---|---:|---:|---:|---:|---:|
+| Directional 2019 | −0.078 | +0.033 | −0.111 | 0.569 | 0.480 |
+| Directional 2023 | −0.061 | +0.031 | −0.092 | 0.570 | 0.490 |
+| MLWind 2019 | +0.089 | +0.207 | −0.118 | 0.740 | 0.641 |
+| MLWind 2023 | +0.119 | +0.218 | −0.098 | 0.745 | 0.651 |
+| Directional 2020 development | −0.052 | +0.030 | −0.082 | 0.552 | 0.478 |
+| HICAR 200 m at stations, 2020 development | −0.320 | −0.336 | +0.016 | 0.906 | 0.845 |
+
+Values in m/s weight stations equally after averaging over
+available reports at each station. The 2020 comparison uses the available development
+hours with blocked fits. It is separate from transfer testing.
+On the [joint calendar](qualification.md#are-mean-biases-persistent-across-independent-years)
+of 199,838 pairs at 23 sites, the directional model's capped
+mean errors kept the same sign at 22 sites (Pearson r = 0.992).
+Even matching the observed mean excess perfectly at every site
+while leaving the capped component unchanged would leave MAE
+of 0.412 and 0.429 m/s against 0.538 and 0.537 originally.
+These are arithmetic diagnostics, not corrected predictions.
+
+Annual point errors differ even among summits. In 2019 the
+−3.073 m/s error at Corvatsch comprised −2.587 capped and
+−0.486 excess. At Chasseral the −2.313 m/s error comprised
+−0.779 capped and −1.534 excess. At Mattmark the two parts
+were −1.455 and −0.762 m/s, but at Kesch they were +2.235 and
++0.010 m/s. Changing the tail alone cannot address these
+opposing errors. Site exposure and measurement height remain
+potential confounders.
+
+### Station to grid changes on the eight days
+
+At 6747b14 separate the directional point estimate from the
+nearest cell estimate. First change the underlying GP to the
+grid with replicated parent weather, then interpolate the GP
+weather. Next add the change in statistical residual (corrected
+speed minus GP) from point to cell. These three changes sum
+to the difference of the corrected predictions. Then apply
+the bounded update to the model column, followed by projection
+and velocity reconstruction. These are changes in mean speed
+in m/s, not changes in MAE. The first step changes several
+predictors together.
+
+| Sample | Parent GP minus point GP | Interpolation | Residual change | Column update relative to cell target | Projection | Net |
+|---|---:|---:|---:|---:|---:|---:|
+| All 48 | −0.091 | −0.015 | −0.012 | +0.147 | −0.100 | −0.071 |
+| 12 high sites | −0.367 | −0.062 | −0.039 | +0.356 | −0.160 | −0.272 |
+| 13 valleys | +0.010 | −0.020 | −0.008 | +0.038 | −0.125 | −0.105 |
+| Pilatus | −2.020 | +0.032 | −0.261 | +1.045 | −0.131 | −1.334 |
+| Corvatsch | −0.587 | −0.006 | −0.176 | +0.883 | −0.164 | −0.050 |
+
+Across all sites, the signed excess bias went from +0.111 m/s
+in the remapped background to −0.064 after station adjustment
+and −0.067 after projection. By contrast, the capped component
+went from +0.425 to +0.002 to −0.096. Almost all the additional
+mean reduction in the last step was in the capped component.
+
+**Four-month inference.** Restrict to the 31 sites meeting
+90% coverage in each month of 2019. For February, May, August
+and November there were 88,693 valid reports over 120 days.
+Use the [dated blend estimator](#how-much-can-a-sample-say-about-a-period-mean)
+for bias and hourly MAE. For a paired change the proxy cancels.
+Average each day's contributions across sites after dividing
+by each site's total valid period count. For month size N and
+the two sampled daily contributions a, b, sum N(a+b)/2 across
+months. Estimate variance by summing N(N−2)(a−b)²/4. Each
+month has only one degree of freedom. Standard errors measure
+day sampling alone and are imprecise. Do not interpret them
+as spatial or annual uncertainty.
+
+| Estimated change (m/s) | All 31 | 7 high sites | 7 valleys |
+|---|---:|---:|---:|
+| Corrected cell minus point speed | −0.141 ± 0.023 | −0.642 ± 0.102 | +0.054 ± 0.019 |
+| Projection minus adjusted speed | −0.088 ± 0.019 | −0.159 ± 0.055 | −0.123 ± 0.022 |
+| Projected minus point speed | −0.065 ± 0.039 | −0.287 ± 0.087 | −0.092 ± 0.034 |
+| Projected minus point hourly MAE | +0.085 ± 0.038 | +0.340 ± 0.119 | −0.023 ± 0.020 |
+
+The ± values are one estimated standard error. On a known
+control, the eight-day estimator gave −0.126 m/s bias and
+1.022 m/s hourly MAE for the directional point model versus
+−0.137 and 1.012 on all available hours in these four months.
+For the projected model the estimates were −0.191 and 1.107.
+No estimates extend to the eight unsampled months.
+
+### Replacing station terrain under identical weather
+
+[Local replay](README.md#diagnosing-terrain-effects-on-station-means)
+at 0376086 uses 2020 development weather and the dated GP,
+without the directional trees or projection. Retain the reports
+available from the same 121 context stations. At each of the
+48 withheld stations, replace only static predictors with those
+of the nearest 250 m cell. Hold all other predictors fixed,
+including wind-dependent exposure. The 24-hour pilot recovered
+the archived station GP to 9.79 × 10⁻⁹ m/s. Over 8,758 available
+timestamps the largest difference was 3.40 × 10⁻⁷ m/s or less.
+The quality mask selects 402,681 reports, including 101,373
+at 12 high sites.
+
+At ab330e9 the first 16 combinations grouped both TPI scales.
+At 7fbce4d the 32 combinations separated five predictor groups.
+These are horizontal coordinates, elevation and its difference
+from model elevation, the two slope derivatives together,
+2 km TPI, and 500 m TPI. For each metric average the marginal
+effect across all 120 replacement orders. This shares interaction
+effects and sums to the total change. Intermediate combinations
+are sensitivity tests and can describe inconsistent terrain.
+
+| Static predictors, 12 high sites | Hourly MAE | MAE of means | Hits out of 12,023 | False alarms |
+|---|---:|---:|---:|---:|
+| Station | 1.708 | 1.051 | 3,033 | 522 |
+| Nearest cell | 1.910 | 1.361 | 2,553 | 389 |
+| Cell with station 2 km TPI | 1.941 | 1.411 | 2,455 | 381 |
+| Cell with station 500 m TPI | 1.736 | 1.097 | 2,745 | 349 |
+| Cell with both station TPIs | 1.735 | 1.093 | 2,780 | 365 |
+| Cell with bilinear 500 m TPI | 2.147 | 1.721 | 1,037 | 326 |
+
+Across 48 stations the original and nearest-cell terrain gave
+hourly MAE of 1.231 and 1.279 m/s. Restoring just the station
+500 m TPI gave 1.235. At the high sites this recovered 86%
+of the 0.202 m/s hourly penalty. Averaging over all substitution
+orders attributed +0.225 m/s to the 500 m TPI and −0.015 to the
+2 km TPI. Other effects partly cancel. The 500 m term accounts
+for −1.531 m/s of the −1.482 m/s mean change at Pilatus but
++1.119 m/s of the +0.862 m/s change at SLFROA. The signed mean
+effect across the high sites (−0.058 m/s) masks these differences.
+
+At 0376086 retain the nearest-cell static values except for
+bilinear interpolation of 500 m TPI at the station coordinate.
+The 32 original combinations reproduced the prior results.
+For 20/48 stations including 11/12 high sites, the station
+predictor lies outside the range of the four bracketing cell
+centres. No convex combination of those cells can reproduce
+it. At Pilatus the station value was 97.87 m, the nearest cell
+22.16 m, the maximum 22.16 m and the bilinear value 1.08 m.
+Mean absolute TPI error at high sites rose from 29.23 to
+37.46 m under interpolation. In valleys the same operation
+reduced wind MAE from 1.2286 to 1.2059 m/s.
+
+These tests isolate the predictor mismatch under fixed station
+weather. They do not identify the source DEM or prove that a
+point value represents a 250 m area mean. Replacing terrain with
+station values is a diagnostic only. Before revising the solver,
+check how the two terrain products define TPI and whether a
+finer DEM can recover within-cell relief without using withheld
+station data. Compare the cell average and the prediction at
+the instrument separately. Retain the current grid for now.
+
+### Retaining more background wind on prominent terrain
+
+At 258feab, revise the bounded speed target only where the
+remapped background is higher. Add 20% of the positive gap
+capped at 5 m/s, multiplied by a linear ramp from zero at
+2 km grid TPI of 50 m to one at 200 m. Thus the target changes
+by at most 1 m/s. Hold the 75% update and vertical taper fixed.
+Use 6034841 for the grid TPI, the archived development traces,
+6036339 for 9–10 January and the eight seasonal traces. On all
+ten 2019 dates the analytic increment agreed with a direct
+two-endpoint calculation to within 10⁻⁹ m/s. These retrospective
+estimates precede pressure projection.
+
+| Day | Speed MAE, original → trial (m/s) | Extra hits | Extra false alarms |
+|---|---:|---:|---:|
+| 11 February 2020 | 2.547 → 2.591 | 4 | 13 |
+| 15 July 2020 | 0.830 → 0.832 | 0 | 0 |
+| 9 January 2019 | 2.220 → 2.234 | 2 | 9 |
+| 10 January 2019 | 1.379 → 1.389 | 0 | 6 |
+| Eight seasonal dates | 1.108 → 1.095 | 3 | 16 |
+
+On the eight days, high-site MAE improved by 0.055 m/s,
+but false alarms at those sites rose from 15 to 31. Pooled
+vector error improved on each test, but only CHA, COV and
+PIL contributed changed vector estimates. Do not advance
+this variant to a national solve. The station-to-cell loss
+and the point model bias require separate treatment.
+
 ### Where the strong winds were lost
 
 Job 6036339 at 5f68801 (HICAR 0294a983, four pp-long CPUs,

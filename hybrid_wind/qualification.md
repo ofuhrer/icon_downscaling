@@ -156,6 +156,18 @@ shared CPU hosts took 566 s together. Four different days on a
 single shared host took 1,303 s. Account for placement when
 testing throughput. Keep the candidate experimental.
 
+[Matching station means across years](terrain_calibration.md#which-part-of-the-speed-distribution-changes-the-mean)
+showed persistent errors even when capping both predictions and
+observations at 8 m/s. At 22/23 sites the directional model's
+capped mean bias kept its sign. A [2020 terrain substitution](terrain_calibration.md#replacing-station-terrain-under-identical-weather)
+raised hourly GP speed MAE at the 12 high sites from 1.708 to
+1.910 m/s under fixed weather. Restoring only the station's
+500 m topographic position index reduced MAE to 1.736. Bilinear
+interpolation raised it to 2.147. Check the grid and station
+terrain definitions before changing the projection. This is
+a point-model development test, separate from the projected
+verification.
+
 [On 10 January](terrain_calibration.md#verification-on-10-january-2019)
 the projected model had speed MAE of 1.369 m/s against 1.404
 for the grid blend and 1.356 for point MLWind. Neither difference

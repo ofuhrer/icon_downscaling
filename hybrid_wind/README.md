@@ -2697,6 +2697,33 @@ The [results](terrain_calibration.md#eight-additional-days-in-2019)
 are conditional on these dates. Keep them separate from both the
 original 47-day comparison and the historical pilot.
 
+### Diagnosing terrain effects on station means
+
+Use the archived point predictions at 8893511, both groups
+of [seasonal extracts](#eight-seasonal-cpu-pilots) and the
+combined sample produced at c2ac122. Keep sample.npz and
+its marker in `$H/season-comparison-c2ac122/both`, the
+extracts in `$H/season-results` and the January control traces
+in `$H/corridor-6036339`. The terrain swap uses the frozen
+station GP, archived 2020 weather and reports, and the national
+terrain in `$H/withhold-97fcc84/grid.npz`. With snapshot
+0376086 on PYTHONPATH, run each module from a separate empty
+directory. Run the terrain pilot before the year. Use one
+BLAS thread. No cluster allocation or new forecast is needed.
+
+```bash
+python3 -m hybrid_wind.season_budget "$H"
+python3 -m hybrid_wind.season_attribution "$H"
+python3 -m hybrid_wind.prominence_screen "$H"
+python3 -m hybrid_wind.terrain_swap "$H" pilot
+python3 -m hybrid_wind.terrain_swap "$H" year
+```
+
+Use components.csv for the available-hour comparison and
+persistence.csv for the common calendar. The paired daily
+contrasts in period.csv and attribution.csv cover only four
+months. See the [results and limitations](terrain_calibration.md#which-part-of-the-speed-distribution-changes-the-mean).
+
 ### Strong-wind diagnostics for the directional pilot
 
 Use the [streaming setup](#streaming-the-directional-targets)
