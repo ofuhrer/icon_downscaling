@@ -2842,3 +2842,15 @@ def test_calibration_guard_respects_all_exclusions_even_outside_scored_sites():
             guard(["A"], ["C"], extra, ["A", "B"])
     with pytest.raises(ValueError):
         guard(["A"], ["C"], ["D"], ["B"])
+
+
+def test_projected_intervals_translate_asymmetry_before_lower_clipping():
+    from hybrid_wind.projected_intervals import translate
+
+    low, high, mean, speed = np.array([[1, 1], [6, 6], [3, 3], [0, 4]])
+    a, b = translate(low, high, mean, speed)
+    np.testing.assert_array_equal(a, [0, 2])
+    np.testing.assert_array_equal(b, [3, 7])
+    for wrong in [np.array([np.nan, 1]), np.array([0]), high + 1]:
+        with pytest.raises(ValueError):
+            translate(low, high, wrong, speed)
