@@ -3738,3 +3738,17 @@ def test_interval_analysis_bins_use_predicted_speed_and_close_at_eight():
     np.testing.assert_array_equal(bins.sum(0), np.ones_like(observed))
     np.testing.assert_array_equal(bins.argmax(0), [[0, 1, 2, 2, 3]])
     np.testing.assert_array_equal(masks["strong"], [[True, False, False, False, False]])
+
+
+def test_storage_probe_bounds_and_roundtrip(tmp_path, monkeypatch):
+    from hybrid_wind.storage_probe import pack, compress
+
+    monkeypatch.chdir(tmp_path)
+    x = np.array([[[1.009, -0.019, 3.205], [1.0001, -0.234, 0]]], dtype="<f4")
+    q = pack(x)
+    assert abs(q.astype(float) * 0.01 - x).max() <= 0.0050001
+    assert compress(x) > 0 and compress(q) > 0
+    assert not list(tmp_path.iterdir())
+    for bad in [327.67, -328.0, np.nan]:
+        with pytest.raises(ValueError):
+            pack(np.array([bad]))
