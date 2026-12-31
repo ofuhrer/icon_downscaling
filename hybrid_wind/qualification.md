@@ -47,6 +47,13 @@ through wind file close. Prefer six CPUs for economical exact
 replays. Test GPU balance for lower latency. Both estimates
 come from two days with private scratch publication.
 
+A [timing check of 12 jobs](terrain_calibration.md#how-much-more-can-the-wind-solver-save)
+found the last wind endpoint ready at least 108 s before the
+last station map in every case. With unchanged producer times,
+faster wind processing alone could save at most about 7–10 s
+on the two GPU balance days. Prioritize station inference and
+test concurrent publication before revising the cost estimate.
+
 The [directional correction](terrain_calibration.md#wind-direction-relative-to-the-terrain)
 reduced point speed error against MLWind and the dated blend in
 2019 and 2023, including with a 10 km exclusion for calibration and
@@ -146,8 +153,15 @@ and actual availability was 0.06956 m/s before projection and
 0.06839 m/s afterwards. At Ricken all 12 projected changes were positive, averaging
 +0.248 m/s. These windows had above-median network sensitivity.
 Do not infer an annual shift. Neither sparse network remedied
-the 13 missed strong valley hours. Test network adjustments before
-projection and check their effects on strong winds and vectors.
+the 13 missed strong valley hours.
+
+The [spatial adjustment](terrain_calibration.md#spatial-transfer-of-the-reporting-adjustment)
+trained at 489 other locations reduced mean absolute shifts
+under the 2005 reporting pattern by 65% and 54% for 2019 and
+2023 before projection. Annual mean error against observations
+decreased in 2019 and increased in 2023. Both changes remain
+uncertain. Strong wind hits fell in both years. Leave the
+adjustment out of the production workflow.
 
 The earlier [conditional correction](#conditional-speed-correction)
 reduced hourly and annual-mean speed error at withheld stations

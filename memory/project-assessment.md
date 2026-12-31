@@ -121,6 +121,11 @@ Peak mass residual was 1.51e-13 kg m⁻² s⁻¹. Station waits and
 reads took 60% through close. Try six CPUs for economical
 exact replays or GPU balance for lower latency. Test durable
 historical publication and contention before revising the budget.
+In the f813670 audit of 12 fresh runs, the final wind endpoint led the
+last station map by 108–414 s. With both producer times fixed,
+faster wind processing alone could save at most about 7–10 s
+on the two GPU balance days or 53 s for the 10 January CPU
+directional run. Prioritize station inference on GPU runs.
 See hybrid_wind/terrain_calibration.md.
 
 At e777d37 a six-worker replay on one CPU node matched all 14
@@ -554,9 +559,13 @@ wind. Across fully supported cells the 2005 network changed speed
 by 0.06956 m/s before projection and 0.06839 after in mean absolute
 terms. At 82f6c27 all 145 station shifts ≥0.1 m/s kept their
 sign. Ricken averaged +0.248 m/s. All windows had above-median
-network sensitivity. Retain actual reports and test adjustments
-before projection. All three networks missed 13/13 strong valley
-reports. Trend use remains unqualified.
+network sensitivity. Retain actual reports. All three networks
+missed 13/13 strong valley reports. At 388b68e and 85be27b,
+training a spatial multiplier at 489 other sites reduced mean
+absolute annual shifts by 65% and 54% under the 2005 pattern
+in 2019 and 2023. Changes in observed annual error were
+uncertain and strong hits fell. Keep the multiplier out of
+production. Trend use remains unqualified.
 See hybrid_wind/terrain_calibration.md.
 
 At 0714140 two Alpine sites accounted for 77–89% of the strong

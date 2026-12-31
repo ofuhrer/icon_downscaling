@@ -1374,6 +1374,51 @@ the upper limit. Keep the actual network. Test adjustments
 upstream of projection against same-weather dense controls
 before applying them to historical winds.
 
+### Spatial transfer of the reporting adjustment
+
+At 388b68e the [2020 atlas](README.md#spatial-reporting-adjustment)
+reproduced the 48 reference sites in both networks for a pilot
+of 24 hours per quarter and then all 8,758 paired hours. GP
+tolerance was 1e−8 m/s and directional speeds matched exactly.
+The 489 calibration locations within the terrain grid exclude
+all 48 evaluation sites. The 121 potential reporters remain
+in the calibration set. The other 368 locations determined
+the tuning score by leave-one-out prediction.
+
+At 85be27b fit the log ratios of actual to sparse annual
+estimates for both speed targets. Of 108 Gaussian kernel fits,
+the lowest directional mean absolute shift in tuning was 0.00826
+versus 0.01799 m/s without adjustment. The selected fit used
+east, north and elevation scales of 10.93 km, 6.11 km and 231 m,
+a diagonal term of 0.25 and no topographic position terms.
+Final predictions were clipped to the training range and revert
+toward unity far from anchors. Directional factors at the 48
+sites ranged from 0.870 to 1.048. No verification observations
+entered the fit. These sites have been used in development.
+
+| Weather | Mean absolute shift from actual availability, before → after | Hourly MAE, before → after | Annual mean MAE, before → after | Hits above 8 m/s, before → after |
+|---|---:|---:|---:|---:|
+| 2019 | 0.02889 → 0.01006 | 1.14372 → 1.13917 | 0.58170 → 0.57245 | 5,414 → 5,402 |
+| 2023 | 0.02572 → 0.01179 | 1.10437 → 1.10254 | 0.57473 → 0.57697 | 5,096 → 5,057 |
+
+Speeds are in m/s. As in the direct multiplier trial, shifts
+use all model hours. Errors use the same 396,835 and 396,519
+paired reports and equal site weights. Even excluding Ricken
+the shifts fell from 0.02299 to 0.01020 and 0.02071 to 0.01096.
+No remaining absolute shift exceeded 0.1 m/s. Ricken changed
+from +0.306 to +0.003 and +0.261 to −0.051 m/s.
+
+For annual mean MAE the 95% paired intervals for the change
+were [−0.0262, +0.0026] and [−0.0055, +0.0128] m/s using
+5,000 resamples of 18 spatial tiles and seven-day blocks.
+False alarms increased by four and two. The adjustment reduces
+sensitivity to observing network changes but has no clear
+annual accuracy benefit. Retain available reports. Keep this
+point experiment out of the production stream pending evidence
+of better observed skill. The 2005 mask was imposed on later
+weather. Actual 2005 performance, projected winds and trend
+fidelity remain untested for this adjustment.
+
 ## Which stations account for the strong winds?
 
 At 0714140 the 13 valley sites split into five at station elevation
@@ -2883,6 +2928,48 @@ equivalence was measured. Six CPUs alone project to only about
 replays, and consider GPU balance when time to solution matters
 and the measured roundoff is acceptable. Test both with durable
 historical publication before selecting an archive workflow.
+
+### How much more can the wind solver save?
+
+The [timestamp audit](README.md#timing-the-last-input) at f813670
+uses 12 fresh runs above, including two of the newer directional
+candidate. Across all runs the last wind endpoint was ready
+108–414 s before the final station map. Individual wind reads
+can still delay the start or a particular interval.
+
+The solver must wait for both producers to finish. The station
+checksum file was written after the last station map and before
+the producer exited. The target ready marker was created **after**
+the wind file closed and both producers exited. Subtract the later
+of station checksum and final wind endpoint time from target ready
+time, plus one second for integer timestamps. This overestimates
+what eliminating all remaining solver time can save, assuming
+unchanged producer rates, shared filesystem clock, and unchanged
+startup and subsequent checks. It includes some work after close.
+It does not bound changes that free CPU resources for inference.
+
+| Mode | Jobs in date order | Job seconds | Approximate upper bound on savings (s) |
+|---|---|---|---|
+| CPU, six Slurm CPUs | 6035871, 6035895 | 582, 584 | 101, 95 |
+| CPU, eight Slurm CPUs | 6035872, 6035782, 6035896 | 547, 642, 546 | 109, 127, 108 |
+| One GPU for remapping | 6035710, 6035783, 6035762 | 526, 526, 526 | 97, 97, 94 |
+| One GPU for remapping and balance | 6035941, 6035943 | 460, 397 | 10, 7 |
+| Directional model, eight Slurm CPUs | 6036230, 6036239 | 884, 565 | 111, 53 |
+
+All dates are in 2019. The first four rows use 8 January and
+7 July, with 9 January included for the three-job rows. The
+directional runs use 9 and 10 January. The first was sharing
+a host with a restart. The independent station timers agree with
+the checkpoint spacing. On GPU balance the first to last maps
+spanned 242 and 207 s, against about 241 and 207 s for steps
+2–24. The corresponding 10 January times were 331 and 331 s.
+
+For the full GPU path the remaining margin was just 1.8–2.2%
+of elapsed time. Optimize station inference first. Even on CPU
+the 10 January directional run could save at most about 9%
+from a faster wind loop in isolation. These bounds use actual
+completion order. GPU speedups for the directional
+version and sustained day-level parallelism remain unmeasured. Recheck with durable publication under shared load.
 
 ## Twelve days preceding the existing windows
 

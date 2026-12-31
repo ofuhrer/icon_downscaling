@@ -2620,3 +2620,60 @@ to effects.csv. In grid.csv, adjusted and projected are mean
 absolute speed changes before and after mass projection. The
 signed column gives the mean signed change after projection.
 See [results and limitations](terrain_calibration.md#station-availability-after-mass-projection).
+
+### Timing the last input
+
+Use f813670 locally. Read existing file metadata and Slurm
+accounting on Balfrin. The script checks all 25 wind markers
+and 24 station maps per day, the producer checksum and the
+target ready marker. Run the following from a clean source
+snapshot in an empty output directory with the snapshot on
+PYTHONPATH. This requires retention of the original scratch
+directories and accounting records.
+
+```bash
+set -e
+ssh -o BatchMode=yes balfrin 'bash -s' > "metadata" <<'REMOTE'
+set -e
+[ -f /etc/profile.d/modules.sh ] && . /etc/profile.d/modules.sh
+module use "${USER_ENV_ROOT:-/mch-environment/v8}/modules"
+cd "$SCRATCH/icon_hicar"
+jobs=6035782,6035783,6035871,6035872,6035710,6035941,6035895,6035896,6035762,6035943,6036230,6036239
+sacct -nX -j "$jobs" -o jobid,partition,state,elapsedraw,alloccpus -P
+for j in ${jobs//,/ }; do
+  state=posterior
+  if [[ $j == 6036230 || $j == 6036239 ]]; then state=candidate; fi
+  stat -c '%Y %n' hybrid/block-$j/2019*T*.npz.ready data/cycle-$j/maps/*.npz.ready data/cycle-$j/$state.sha256 hybrid/block-$j/target.npz.ready
+done
+REMOTE
+grep '|' "metadata" > "jobs"
+grep '^[0-9]* ' "metadata" > "times"
+python3 -m hybrid_wind.stream_tail .
+```
+
+See [timing interpretation](terrain_calibration.md#how-much-more-can-the-wind-solver-save).
+The last two columns give a conservative margin in seconds
+and percent of the allocation at fixed producer speeds.
+
+### Spatial reporting adjustment
+
+Use the annual network inputs and tree snapshots above. Let H
+be the absolute path to the local hybrid data. Set PYTHONPATH
+to the named source snapshot for each block and run in fresh
+directories. The first step tests one day per quarter and the
+second verifies their exact reproduction in the annual run.
+
+```bash
+export VECLIB_MAXIMUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+# 388b68e
+mkdir "$H/atlas-388b68e" && cd "$H/atlas-388b68e"
+python3 -m hybrid_wind.network_atlas "$H" pilot
+python3 -m hybrid_wind.network_atlas "$H" year
+# 85be27b
+mkdir "$H/scale-fit-85be27b" && cd "$H/scale-fit-85be27b"
+python3 -m hybrid_wind.network_scale "$H"
+```
+
+The fit writes tuning.csv and scale.npz before evaluating
+the held-out predictions. Inspect scores.csv, paired.csv and
+sites.csv for the [transfer results](terrain_calibration.md#spatial-transfer-of-the-reporting-adjustment).
