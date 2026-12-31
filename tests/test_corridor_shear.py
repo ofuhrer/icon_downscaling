@@ -68,3 +68,25 @@ def test_probability_gate_changes_only_upward_increments_and_is_continuous():
     np.testing.assert_allclose(release(center, raw, tpi, p), [[2, 2, 6, 10, 4, 6, 2, 12]])
     with pytest.raises(ValueError):
         release(center, raw, tpi, p + 1)
+
+
+def test_convex_speed_ceiling_bound_with_calm_endpoint_and_turn():
+    from hybrid_wind.valley_ceiling import limits
+    from hybrid_wind.hicar_atlas import replay
+
+    uv = np.array([[[0.0, 13.0], [0.0, 0.0]], [[2.0, -8.0], [3.0, 1.0]], [[1.0, 5.0], [-2.0, 2.0]]])
+    args = (
+        uv,
+        np.array([0.25, 0.75]),
+        np.array([[5.0, 7.0], [24.0, 25.0]]),
+        np.array([0.9999999, 1.0]),
+    )
+    lo = np.array([[1.0, 3.0], [2.0, 1.0]])
+    hi = np.array([[4.0, 5.0], [13.0, 6.0]])
+    ref = limits(*args, (lo + hi) / 2, hi, lo, lo)
+    for weight in np.linspace(0, 1, 11):
+        trial = replay(*args, lo + (hi - lo) * weight)
+        assert (trial <= ref["any_target"] + 1e-10).all()
+    assert ref["any_target"][0, 1] == ref["background"][0, 1]
+    with pytest.raises(ValueError):
+        limits(*args, hi + 1, hi, lo, lo)
