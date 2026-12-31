@@ -2088,6 +2088,66 @@ sample, without distinguishing unresolved flow, local exposure or
 sensor effects. The ten neighbours describe the terrain sample.
 The actual tree model uses many other stations and predictors.
 
+### Do typical REA-L winds identify exposed sites?
+
+At 3032bb7 add three predictors to the directional point regression.
+For each site take the root mean square (RMS) length of the hourly
+REA-L 10 m vectors, its ratio to the corresponding level 71 RMS,
+and the current 10 m scalar speed divided by the surface RMS.
+The axis variant also uses the strength of the preferred surface
+axis and the alignment of both current winds with it. Average the
+cosine and sine of twice the wind angle with squared speed weights.
+The length of that pair measures anisotropy. Dot the pair with
+the current doubled-angle unit vector at each level, attenuating
+by squared speed below 1 m/s. Opposite directions score equally.
+
+Estimate each reference from 2020 training weather alone, including
+REA-L at test coordinates. Hold out each 2020 quarter plus a week
+on both sides for the development check. Both transfer years use
+the same 8,590 training hours and 400,000 sampled reports. No
+observations at the 48 test stations enter the fit. The original
+predictions reproduced exactly, as did the first-quarter pilot.
+These are station predictions before the 250 m projection.
+The transfer years have been examined repeatedly during research.
+
+| Year | Added predictors | Hourly MAE | MAE of site means | Valley MAE | Valley hits / false alarms |
+|---|---|---:|---:|---:|---:|
+| 2020 | None | 1.054 | 0.552 | 1.052 | 52 / 248 |
+| 2020 | Scale | 1.049 | 0.530 | 1.074 | 42 / 231 |
+| 2020 | Scale and axis | 1.047 | 0.533 | 1.071 | 43 / 172 |
+| 2019 | None | 1.124 | 0.569 | 1.120 | 90 / 341 |
+| 2019 | Scale | 1.118 | 0.536 | 1.146 | 68 / 244 |
+| 2019 | Scale and axis | 1.121 | 0.545 | 1.144 | 66 / 275 |
+| 2023 | None | 1.086 | 0.570 | 1.035 | 46 / 257 |
+| 2023 | Scale | 1.082 | 0.544 | 1.057 | 40 / 197 |
+| 2023 | Scale and axis | 1.083 | 0.548 | 1.053 | 43 / 216 |
+
+All errors use equal site weights and m/s. Use available hours per
+site here. For scale alone, the 48-site changes in MAE of means
+were −0.033 [−0.071, +0.004] and −0.027 [−0.067, +0.008] m/s in
+2019 and 2023. All hourly and mean changes include zero under the
+same paired 50 km and seven-day resampling as the terrain test.
+
+**Influence of two peaks.** The 4e88457 sensitivity check selected
+Chasseral and Pilatus after inspecting the results. Scale alone
+added 682 and 743 hits above 8 m/s there in 2019 and 2023, with
+238 and 304 additional false alarms. The other 46 sites lost 118
+and 114 hits, avoided 200 and 199 false alarms and had slightly
+higher hourly MAE in both years. Ranking hours with the true event
+count supplied separately at each site changed total hits across
+48 sites by only +30 and −29. The extra threshold crossings at
+two peaks give little evidence for better timing elsewhere.
+
+**Matched means.** On the same 23 sites and 199,838 paired hours
+per year as the pass test, scale alone reduced MAE of means from
+0.538 to 0.472 in 2019 and 0.537 to 0.479 in 2023. Without the
+two peaks the respective changes were 0.449 to 0.417 and 0.450
+to 0.427. MAE of the change between years stayed at 0.107 across
+all 23 sites. The calendar cut excludes Mattmark, Flüela Hospiz
+and Kesch. Retain scale as a candidate for point climatology.
+Keep the national pilot unchanged. Neither variant recovered
+strong valley winds.
+
 ### Twenty reporting networks under fixed weather
 
 At f27be6d, apply the 2005 reporting mask to 2020 inputs and

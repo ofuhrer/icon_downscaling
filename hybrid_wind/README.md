@@ -1556,6 +1556,28 @@ of reports_K for each lower edge K. In held.csv use individual
 site and year rows. In calibration.csv select height ≥2,000 and
 tpi below −50. Empty bands have no estimated response.
 
+### Typical REA-L wind strength and preferred axis
+
+Use the [same pilot and transfer inputs](#two-sided-valley-exposure)
+with 3032bb7, HICAR 0294a983 and scikit-learn 1.9.0. Keep the
+snapshot on PYTHONPATH and H absolute. In an empty private
+`$H/axis-3032bb7` directory run
+
+```bash
+export VECLIB_MAXIMUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+mkdir pilot development transfer
+for mode in pilot development transfer; do
+    (cd "$mode" && python3 -m hybrid_wind.corridor_axis "$H" "$mode") || exit 1
+done
+```
+
+From a new folder with 4e88457 on PYTHONPATH run
+`python3 -m hybrid_wind.pass_means "$H" --axis`. This also needs
+the 3fec7eb transfer files. Check matched.csv for annual means and
+sensitivity-YYYY.csv for the two-peak comparison. The rank_hits
+column supplies observed counts in hindsight. See the
+[verification](terrain_calibration.md#do-typical-rea-l-winds-identify-exposed-sites).
+
 ### Point calibration experiments
 
 At aa19cde use empirical_limits for the direct quantile comparison

@@ -658,6 +658,14 @@ uncertain and strong hits fell. Keep the multiplier out of
 production. Trend use remains unqualified.
 See hybrid_wind/terrain_calibration.md.
 
+At 3032bb7 the training-period REA-L wind scale reduced matched
+point MAE of means at 23 sites from 0.538 to 0.472 m/s in 2019
+and 0.537 to 0.479 in 2023. At 4e88457 the extra strong hits
+were concentrated at Chasseral and Pilatus. The other 46 sites
+lost 118 and 114 hits. Both scale and preferred-axis predictors
+increased valley MAE. Keep the national trial unchanged.
+See [the site comparison](../hybrid_wind/terrain_calibration.md#do-typical-rea-l-winds-identify-exposed-sites).
+
 At 0714140 two Alpine sites accounted for 77–89% of the strong
 negative-TPI winds in 2019, 2020 and 2023. At 93be8a6 the expanded
 calibration lowered point speed MAE by 0.047 m/s in both transfer
