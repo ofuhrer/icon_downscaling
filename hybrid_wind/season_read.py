@@ -14,7 +14,7 @@ from .corridor_stream_sites import extract, PAIR
 from .daily import sealed
 from .produce import digest
 from .publish import write_text
-from .season_sample import WAVES, MONTHLY, REPLICATION, MINIMUM, OPENING
+from .season_sample import WAVES, MONTHLY, REPLICATION, MINIMUM, OPENING, JANUARY_FILL
 
 PRODUCER = (
     "28f837200e4a802bca498477b3ae28991f1a091f",
@@ -43,7 +43,15 @@ FIRST_WEEK = (
 )
 
 
+WINTER = (
+    "f5df63c953a615387dd959a49442f93f8ac8d79d",
+    "b17d1a15b6ca3eb5247993a12366367d23ed3c309e38485735149b503e2c7803",
+)
+
+
 def producer(day):
+    if day in JANUARY_FILL:
+        return WINTER
     if day in OPENING:
         return FIRST_WEEK
     if day == MINIMUM:
@@ -121,10 +129,12 @@ def read(root, archive, day, job):
         os.chdir(work)
     if day in PRIOR_TRACES and trace != PRIOR_TRACES[day]:
         raise ValueError("January trace changed")
-    if day in OPENING or day in ARCHIVED:
+    if day in OPENING or day in ARCHIVED or day in JANUARY_FILL:
         boundary(archive, day, job, checked)
         if day == "2019-01-03":
             boundary(archive, "2019-01-04", 6036602)
+        if day == "2019-01-14":
+            boundary(archive, "2019-01-15", 6036610)
     print("checked forecast and stages", day, job, sha, trace, flush=True)
 
 

@@ -19,6 +19,7 @@ from .score_pair import spatial_difference
 from .season_read import CONTROL, source, ARCHIVED
 from .season_sample import (
     CONTINUOUS,
+    WINTER_WINDOWS,
     OPENING,
     WAVES,
     EXTENSION,
@@ -193,6 +194,7 @@ def point_series(h, year):
 def run(h, folder, mode):
     days = {
         **CONTINUOUS,
+        **WINTER_WINDOWS,
         "ten": CONTINUOUS["week"] + tuple(sorted(ARCHIVED)),
         "pilot": (CONTROL,),
         "first": WAVES[0],
@@ -207,7 +209,7 @@ def run(h, folder, mode):
         "replica_sixteen": REPLICA_INTERIM,
         "replica": REPLICATION,
     }[mode]
-    if mode in CONTINUOUS or mode == "ten":
+    if mode in CONTINUOUS or mode in WINTER_WINDOWS or mode == "ten":
         from .season_chain import verify
 
         verify(folder, days)

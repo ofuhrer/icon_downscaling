@@ -39,6 +39,7 @@ CONTINUOUS = {
 # Reuse the verified first ten days and both existing January draws.
 JANUARY = tuple(date(2019, 1, i).isoformat() for i in range(1, 32))
 JANUARY_FILL = frozenset(JANUARY[10:]) - MONTHLY
+WINTER_WINDOWS = {"half": JANUARY[:15], "through23": JANUARY[:23], "january": JANUARY}
 PILOTS = MONTHLY | REPLICATION | OPENING | JANUARY_FILL | {"2019-01-10", MINIMUM}
 
 

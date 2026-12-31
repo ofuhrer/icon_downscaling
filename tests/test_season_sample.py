@@ -626,3 +626,17 @@ def test_grid_warning_uses_nearest_parent_tiles_and_strict_boundaries():
     u[0, 0] = np.nan
     with pytest.raises(ValueError):
         warning(u, v, east, north)
+
+
+def test_january_extension_reuses_verified_dates_and_keeps_control_pins():
+    from hybrid_wind.season_sample import JANUARY_FILL, WINTER_WINDOWS
+    from hybrid_wind.season_read import WINTER, ADDITIONAL, source
+
+    assert source("2019-01-15") == ADDITIONAL
+    assert source("2019-01-04") == ADDITIONAL
+    for name, n in [("half", 15), ("through23", 23), ("january", 31)]:
+        days = WINTER_WINDOWS[name]
+        assert days == tuple(f"2019-01-{i:02}" for i in range(1, n + 1))
+        assert [source(day) == WINTER for day in days] == [day in JANUARY_FILL for day in days]
+    with pytest.raises(ValueError):
+        source("2019-02-01")
