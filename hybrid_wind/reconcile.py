@@ -44,7 +44,7 @@ def calendar(path):
     return rows
 
 
-def status(folder, plan, model, coord, hicar, *required_receipts):
+def status(folder, plan, model, coord, hicar, *required_receipts, month=None):
     rows = calendar(plan)
     accepted = set()
     exceptions = []
@@ -107,7 +107,14 @@ def status(folder, plan, model, coord, hicar, *required_receipts):
                 raise ValueError("reporting counts")
             accepted.add(i)
 
-    report = audit(folder, visit=check)
+    start, stop = START, STOP
+    if month is not None:
+        from .archive_month import days, scope
+
+        selected = days(month)
+        start, stop = selected[0], selected[-1] + 24 * HOUR
+        folder = scope(folder, month)
+    report = audit(folder, start, stop, visit=check)
     if set(required_receipts) - receipts:
         raise ValueError("missing required preparation receipt")
     if (
@@ -117,7 +124,8 @@ def status(folder, plan, model, coord, hicar, *required_receipts):
         or len(grids) > 1
     ):
         raise ValueError("mixed runs or conflicting inputs")
-    pending = [r for i, r in enumerate(rows) if i not in accepted]
+    indices = range((start - START) // (24 * HOUR), (stop - START) // (24 * HOUR))
+    pending = [rows[i] for i in indices if i not in accepted]
     print("archive coverage", report)
     print(
         "logical netcdf bytes",

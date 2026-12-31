@@ -3561,3 +3561,69 @@ def test_quarter_contrasts_keep_midnight_pairs_and_equal_station_weights():
     assert q.loc["vector", "mae_change"] == pytest.approx(np.sqrt(18))
     with pytest.raises(ValueError, match="invalid loss"):
         paired(data["e"], data["n"], np.isfinite(one), obs, one)
+
+
+def test_monthly_restart_uses_utc_calendar_and_bounds_the_gaps(tmp_path, monkeypatch):
+    from hybrid_wind import archive_month as m, reconcile as r
+
+    assert len(m.days("2024-02")) == 29
+    assert len(m.days("2019-02")) == 28
+    for month in ("2019-1", "2004-12", "2025-01", "2020-13"):
+        with pytest.raises(ValueError):
+            m.days(month)
+    rows = list(range(7305))
+    monkeypatch.setattr(r, "calendar", lambda path: rows)
+    assert r.status(tmp_path, None, None, None, None, month="2024-12") == rows[-31:]
+    assert r.status(tmp_path, None, None, None, None, month="2005-01") == rows[:31]
+    (tmp_path / "2024").symlink_to(tmp_path)
+    with pytest.raises(ValueError, match="monthly archive"):
+        m.scope(tmp_path, "2024-01")
+
+
+def test_monthly_restart_checks_incoming_and_outgoing_joins(tmp_path, monkeypatch):
+    from hybrid_wind import archive_month as m
+
+    dates = m.days("2019-04")
+    first, last = dates[0], dates[-1]
+    assert m.joins(tmp_path, "2019-04", set(dates)) == 0
+    with pytest.raises(ValueError, match="outside"):
+        m.joins(tmp_path, "2019-04", {last + m.DAY})
+    calls = []
+    monkeypatch.setattr(m, "inspect", lambda path: path.name)
+    monkeypatch.setattr(m, "common", lambda a, b, day: calls.append((a, b, day)))
+
+    def read(path, day):
+        return dict(opening=day, closing=day + m.DAY)
+
+    monkeypatch.setattr(m, "read", read)
+    for d in [first - m.DAY, last + m.DAY]:
+        path = m.product(tmp_path, d)
+        path.parent.mkdir(parents=True)
+        path.touch()
+        with pytest.raises(ValueError, match="partial"):
+            m.joins(tmp_path, "2019-04", {first, last})
+        for ext in (".nc.ready", ".json", ".edges.json", ".edges.json.ready"):
+            path.with_suffix(ext).touch()
+    calls.clear()
+    assert m.joins(tmp_path, "2019-04", {first, last}) == 2
+    assert [i[-1] for i in calls] == [first, last + m.DAY]
+    assert m.joins(tmp_path, "2019-04", {first + m.DAY, last - m.DAY}) == 0
+    monkeypatch.setattr(m, "read", lambda path, day: dict(opening=day, closing=day))
+    with pytest.raises(ValueError, match="midnight"):
+        m.joins(tmp_path, "2019-04", {last})
+
+
+def test_monthly_layout_ignores_other_months_only(tmp_path):
+    from hybrid_wind import joint_inventory as j, restart_check as r
+
+    (tmp_path / "2005/02").mkdir(parents=True)
+    (tmp_path / "2005/02/partial").touch()
+    assert j.layout(tmp_path, set(), month="2005-01") == set()
+    assert r.check_layout(tmp_path, set(), month="2005-01") == 0
+    for month in ["2005-02", None]:
+        with pytest.raises(ValueError, match="unexpected"):
+            j.layout(tmp_path, set(), month=month)
+        with pytest.raises(ValueError, match="unexpected"):
+            r.check_layout(tmp_path, set(), month=month)
+    with pytest.raises(ValueError, match="wrong interval"):
+        j.layout(tmp_path, {j.START}, month="2005-02")

@@ -8,6 +8,7 @@ import re
 
 import numpy as np
 
+from . import archive_month
 from .audit import inspect, spans
 from .daily import sealed
 from .edges import compare, product, read
@@ -44,7 +45,7 @@ def present(grid, sample):
     return False
 
 
-def inventory(root, plan, *, joint=False):
+def inventory(root, plan, *, joint=False, month=None):
     if digest(plan) != CALENDAR:
         raise ValueError("wrong calendar")
     rows = {r["begin"]: r for r in calendar(plan)}
@@ -53,7 +54,14 @@ def inventory(root, plan, *, joint=False):
     previous = None
     identity = None
     joins = 0
-    for day in DATES:
+    dates = DATES if month is None else archive_month.days(month)
+    if dates[0].year != 2019:
+        raise ValueError("expected a 2019 month")
+    grid_scope, sample_scope = (
+        folder / "2019" if month is None else archive_month.scope(folder, month)
+        for folder in (grids, samples)
+    )
+    for day in dates:
         grid, folder = product(grids, day), samples / key(day)
         if not present(grid, folder):
             previous = None
@@ -91,30 +99,32 @@ def inventory(root, plan, *, joint=False):
             check_binding(day, src, sample, record, meta)
             readback(grid, sample)
         found[key(day)] = [digest(path), record["sha256"]]
-    for pattern, expected in [
+    accepted = {day for day in dates if key(day) in found}
+    for pattern, marker, expected in [
         (
-            grids / "2019",
-            {product(grids, d).with_suffix(".nc.ready") for d in DATES if key(d) in found},
+            grid_scope,
+            "*.nc.ready",
+            {product(grids, d).with_suffix(".nc.ready") for d in accepted},
         ),
         (
-            samples / "2019",
-            {samples / key(d) / "sample.npz.ready" for d in DATES if key(d) in found},
+            sample_scope,
+            "sample.npz.ready",
+            {samples / key(d) / "sample.npz.ready" for d in accepted},
         ),
     ]:
-        if (
-            set(pattern.rglob("*.nc.ready" if pattern.parent == grids else "sample.npz.ready"))
-            != expected
-        ):
+        if set(pattern.rglob(marker)) != expected:
             raise ValueError("unexpected publication outside daily layout")
     if not found:
         raise ValueError("no verified products")
+    if month is not None:
+        print("month only, adjacent joins", month, archive_month.joins(grids, month, accepted))
     if joint:
         from .joint_inventory import VERIFY, reconcile_limits
 
-        reconcile_limits(root, VERIFY, {d for d in DATES if key(d) in found})
+        reconcile_limits(root, VERIFY, accepted, month=month)
     print("days, joins, matched grid values", len(found), joins, 3456 * len(found))
-    missing = np.repeat([key(d) not in found for d in DATES], 24)
-    print("missing UTC intervals", spans(missing, START))
+    missing = np.repeat([key(d) not in found for d in dates], 24)
+    print("missing UTC intervals", spans(missing, dates[0]))
     out = Path("selection.json")
     write_text(out, json.dumps(found, sort_keys=True, indent=2) + "\n")
     write_text(out.with_suffix(".json.ready"), digest(out) + "\n")
@@ -306,6 +316,7 @@ if __name__ == "__main__":
     a = sub.add_parser("inventory")
     a.add_argument("root", type=Path)
     a.add_argument("calendar", type=Path)
+    a.add_argument("--month", help="check one 2019 month and joins to adjacent months")
     a.add_argument("--joint", action="store_true", help="audit limits and report legacy gaps")
     b = sub.add_parser("verify")
     b.add_argument("root", type=Path)
@@ -324,7 +335,7 @@ if __name__ == "__main__":
     d.add_argument("samples", type=Path)
     args = p.parse_args()
     if args.mode == "inventory":
-        inventory(args.root, args.calendar, joint=args.joint)
+        inventory(args.root, args.calendar, joint=args.joint, month=args.month)
     elif args.mode == "available":
         verify(args.root, args.samples, available(args.selection))
     elif args.mode == "quarter":
