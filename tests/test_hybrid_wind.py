@@ -2828,3 +2828,14 @@ def test_calibration_subset_is_ordered_by_input_ids_not_metadata_order():
     out = standard(dict(mean=x, raw=x, residual=x, tpi=x[0]), np.array(["A", "B", "C"]), meta)
     for k in ("mean", "raw", "residual", "tpi"):
         assert out[k].item() == 2
+
+
+def test_calibration_guard_respects_all_exclusions_even_outside_scored_sites():
+    from hybrid_wind.mast_transfer import guard
+
+    guard(["A"], ["C"], ["D"], ["A", "B"])
+    for extra in (["A"], ["B"], ["C"], ["D", "D"]):
+        with pytest.raises(ValueError):
+            guard(["A"], ["C"], extra, ["A", "B"])
+    with pytest.raises(ValueError):
+        guard(["A"], ["C"], ["D"], ["B"])
