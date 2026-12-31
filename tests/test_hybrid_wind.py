@@ -2016,7 +2016,7 @@ def test_daily_monthly_roundoff_only_applies_to_observed_vector_components():
 
 
 def test_year_selection_checks_gaps_months_and_checksum(tmp_path):
-    from hybrid_wind.year_samples import select, key, DATES, digest, quarters, hour_rows
+    from hybrid_wind.year_samples import select, key, DATES, digest, quarters, hour_rows, available
     import json
 
     file = tmp_path / "selection.json"
@@ -2052,6 +2052,9 @@ def test_year_selection_checks_gaps_months_and_checksum(tmp_path):
     marker.write_text(digest(file))
     assert len(select(file, DATES[89], 2)) == 2
     assert quarters(file, "first") == first
+    np.testing.assert_array_equal(
+        hour_rows(available(file)), np.delete(np.arange(8760), np.s_[91 * 24 : 92 * 24])
+    )
     with pytest.raises(ValueError, match="missing daily"):
         quarters(file, "both")
     with pytest.raises(ValueError, match="missing daily"):

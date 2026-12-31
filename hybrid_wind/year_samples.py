@@ -117,7 +117,7 @@ def inventory(root, plan):
     print(out.name, digest(out))
 
 
-def select(file, start, days):
+def manifest(file):
     if file.with_suffix(".json.ready").read_text().strip() != digest(file):
         raise ValueError("damaged selection")
     found = json.loads(file.read_text())
@@ -130,6 +130,17 @@ def select(file, start, days):
             or not all(re.fullmatch("[a-f0-9]{64}", k) for k in pair)
         ):
             raise ValueError("invalid digests")
+    return found
+
+
+def available(file):
+    """Describe every verified day once, including disjoint windows."""
+    found = manifest(file)
+    return [(d, *found[key(d)]) for d in DATES if key(d) in found]
+
+
+def select(file, start, days):
+    found = manifest(file)
     if start not in DATES or not 1 <= days <= 365:
         raise ValueError("invalid 2019 window")
     result = DATES[DATES.index(start) :][:days]
@@ -138,12 +149,13 @@ def select(file, start, days):
     return [(d, *found[key(d)]) for d in result]
 
 
+OFFSETS = {"first": (0,), "second": (1,), "both": (0, 1), "third": (2,), "three": (0, 1, 2)}
+
+
 def quarters(file, part):
     """Use fixed, disjoint daily offsets from the first day of each quarter."""
     starts = [datetime(2019, month, 1) for month in (1, 4, 7, 10)]
-    offsets = {"first": (0,), "second": (1,), "both": (0, 1), "third": (2,), "three": (0, 1, 2)}[
-        part
-    ]
+    offsets = OFFSETS[part]
     return [select(file, day + i * 24 * HOUR, 1)[0] for day in starts for i in offsets]
 
 
@@ -264,10 +276,16 @@ if __name__ == "__main__":
     c.add_argument("root", type=Path)
     c.add_argument("selection", type=Path)
     c.add_argument("samples", type=Path)
-    c.add_argument("part", choices=["first", "second", "both"])
+    c.add_argument("part", choices=OFFSETS)
+    d = sub.add_parser("available", help="descriptive comparison of all verified days")
+    d.add_argument("root", type=Path)
+    d.add_argument("selection", type=Path)
+    d.add_argument("samples", type=Path)
     args = p.parse_args()
     if args.mode == "inventory":
         inventory(args.root, args.calendar)
+    elif args.mode == "available":
+        verify(args.root, args.samples, available(args.selection))
     elif args.mode == "quarter":
         verify(args.root, args.samples, quarters(args.selection, args.part), quarterly=True)
     else:
