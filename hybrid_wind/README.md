@@ -1479,11 +1479,37 @@ At 3ac5b4f or later the year_samples quarter selector also accepts
 `fourth` and `four`. The latter checks the earlier 12 days against
 q72-6034987-three-f6a1824/paired.npz.
 
-For the 2005 masts use ccc2162 with the original checked coords.npz
+### Restart with gridded uncertainty
+
+Use the current reader on closed archives, in a fresh private
+directory on a validated CPU allocation. These are full readbacks
+of the pilot files. Size the allocation for the archived volume.
+
+```sh
+python -m hybrid_wind.restart_check ROOT DAYS.jsonl --joint
+python -m hybrid_wind.year_samples inventory ROOT DAYS.jsonl --joint
+```
+
+The historical check requires verified speed limits for every
+accepted wind day before reporting the next gap. The 2019 reader
+reports any remaining wind-only days from the original pilots
+separately. It requires the 1 January control and all new wind
+days to have limits. Both checks require exactly one publication
+per paired day in the expected archive. They reject interrupted
+transfers, orphan limits and conflicting pins. Each validates the
+packed cells, coverage mask, source signature, time, grid and
+wind containment. A missing pair of limits on a closed wind
+day needs the original cycle. Use the bounds stage above for
+joint days. For 1–2 January 2005 and the early verification
+pilots, use the separate and joint replay procedure. Preserve
+the wind grid and its receipt. The selection file still describes
+only the verified station extracts and winds.
+
+For the 2005 masts use the current reader with the original checked coords.npz
 from opening-9d1a037. On a CPU allocation use
 `python -m hybrid_wind.opening_joint extract ROOT SCRATCH_ROOT COORDS DAY`
-where SCRATCH_ROOT ends in icon_hicar. Check DAY=1 against the
-opening control before DAY=3. Copy sample.npz with the checksum and
+where SCRATCH_ROOT ends in icon_hicar. Check DAY=1 and DAY=2 against the
+opening controls before DAY=3. Copy sample.npz with the checksum and
 marker. The local command is
 `python3 -m hybrid_wind.opening_joint score TMP/hybrid EXTRACT DAY`.
 Use the archived two-hour and 24-hour SMN samples from jobs

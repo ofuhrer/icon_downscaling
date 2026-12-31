@@ -44,7 +44,7 @@ def present(grid, sample):
     return False
 
 
-def inventory(root, plan):
+def inventory(root, plan, *, joint=False):
     if digest(plan) != CALENDAR:
         raise ValueError("wrong calendar")
     rows = {r["begin"]: r for r in calendar(plan)}
@@ -108,6 +108,10 @@ def inventory(root, plan):
             raise ValueError("unexpected publication outside daily layout")
     if not found:
         raise ValueError("no verified products")
+    if joint:
+        from .joint_inventory import VERIFY, reconcile_limits
+
+        reconcile_limits(root, VERIFY, {d for d in DATES if key(d) in found})
     print("days, joins, matched grid values", len(found), joins, 3456 * len(found))
     missing = np.repeat([key(d) not in found for d in DATES], 24)
     print("missing UTC intervals", spans(missing, START))
@@ -285,6 +289,7 @@ if __name__ == "__main__":
     a = sub.add_parser("inventory")
     a.add_argument("root", type=Path)
     a.add_argument("calendar", type=Path)
+    a.add_argument("--joint", action="store_true", help="audit limits and report legacy gaps")
     b = sub.add_parser("verify")
     b.add_argument("root", type=Path)
     b.add_argument("selection", type=Path)
@@ -302,7 +307,7 @@ if __name__ == "__main__":
     d.add_argument("samples", type=Path)
     args = p.parse_args()
     if args.mode == "inventory":
-        inventory(args.root, args.calendar)
+        inventory(args.root, args.calendar, joint=args.joint)
     elif args.mode == "available":
         verify(args.root, args.samples, available(args.selection))
     elif args.mode == "quarter":

@@ -3273,3 +3273,79 @@ def test_altitude_pools_unrepresented_sites_and_excludes_test_hours():
     assert (sd > 0).all() and (mu[:, 0] < 0).all() and (mu[:, 2] > 0).all()
     with pytest.raises(AssertionError):
         fit(d, ~mask, w, base)
+
+
+def test_interval_inventory_requires_complete_bound_days(tmp_path, monkeypatch):
+    from hybrid_wind import joint_inventory as j
+
+    dates = [j.START + j.timedelta(days=i) for i in range(3)]
+    a, b, c = dates
+    monkeypatch.setattr(j, "binding", lambda p, d: {"cycle": "cycle-45"})
+    checked = []
+    monkeypatch.setattr(j, "retain", lambda root, archive, day: checked.append(day))
+    monkeypatch.setattr(j, "process", lambda root, archive, day, *pins: checked.append((day, pins)))
+
+    def folder(day, version):
+        path = tmp_path / version / j.HISTORY / day.strftime("%Y/%m/%Y%m%dT00")
+        path.mkdir(parents=True)
+        for ext in ("nc", "nc.ready", "json", "lock"):
+            (path / ("envelope." + ext)).touch()
+        return path
+
+    def verify():
+        return j.reconcile_limits(tmp_path, j.HISTORY, set(dates))
+
+    folder(a, "envelope_8979f58")
+    with pytest.raises(ValueError, match="2005-01-02 needs replay from cycle-45"):
+        verify()
+    folder(b, "envelope_8979f58")
+    with pytest.raises(ValueError, match="2005-01-03 needs bounds from cycle-45"):
+        verify()
+    p = folder(c, "envelope_window_v1")
+    assert verify() == set(dates)
+    assert checked == [a, b, (c, (j.DRIVER, j.MANIFEST, j.DRIVER))]
+    (p / "envelope.nc.ready").unlink()
+    with pytest.raises(ValueError, match="partial"):
+        verify()
+    (p / "envelope.nc.ready").touch()
+    extra = p / ".transfer-incomplete"
+    extra.touch()
+    with pytest.raises(ValueError, match="unexpected"):
+        verify()
+    extra.unlink()
+    extra.symlink_to(p / "envelope.nc")
+    with pytest.raises(ValueError, match="link"):
+        verify()
+    extra.unlink()
+    with pytest.raises(ValueError, match="unexpected"):
+        j.reconcile_limits(tmp_path, j.HISTORY, {a, b})
+    folder(a, "envelope_window_v1")
+    with pytest.raises(ValueError, match="unexpected"):
+        verify()
+
+
+def test_interval_inventory_verification_scope_and_transition(tmp_path, monkeypatch, capsys):
+    from datetime import datetime
+    from hybrid_wind import joint_inventory as j
+
+    legacy = datetime(2019, 1, 2)
+    transition = datetime(2019, 4, 4)
+    current = datetime(2019, 4, 5)
+    assert len(j.OPTIONAL) == 18
+    monkeypatch.setattr(j, "binding", lambda p, d: {"cycle": "cycle-5"})
+    calls = []
+    monkeypatch.setattr(j, "process", lambda root, arc, d, *pins: calls.append((d, pins)))
+    for day in [transition, datetime(2020, 2, 11)]:
+        folder = tmp_path / "envelope_window_v1" / j.VERIFY / day.strftime("%Y/%m/%Y%m%dT00")
+        folder.mkdir(parents=True)
+        for ext in ("nc", "nc.ready", "json"):
+            (folder / ("envelope." + ext)).touch()
+    assert j.reconcile_limits(tmp_path, j.VERIFY, {legacy, transition}) == {transition}
+    assert calls == [(transition, (*j.TRANSITION, j.DRIVER))]
+    assert "earlier wind-only verification days 1" in capsys.readouterr().out
+    with pytest.raises(ValueError, match="2019-04-05 needs bounds"):
+        j.reconcile_limits(tmp_path, j.VERIFY, {legacy, transition, current})
+    with pytest.raises(ValueError, match="wrong verification year"):
+        j.reconcile_limits(tmp_path, j.VERIFY, {datetime(2020, 2, 11)})
+    with pytest.raises(ValueError, match="2019-01-01 needs replay"):
+        j.reconcile_limits(tmp_path, j.VERIFY, {datetime(2019, 1, 1), transition})

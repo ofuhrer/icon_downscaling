@@ -13,21 +13,19 @@ from .daily_product import indices, sample_cycle
 from .edges import binding, product, read
 from .envelope import NAMES
 from .envelope_archive import audit, signature
+from .joint_inventory import DRIVER, MANIFEST, HISTORY as ARCHIVE
 from .joint_product import process
 from .produce import digest, START, HOUR
 from .publish import write_text
 from .replay import save
 
-DRIVER = "f65469e637ff37d6060df680b86202393123ecb6"
-MANIFEST = "8db92f62499ff7ef6b4ac08b8608eb80702bcfe5021460ae5ebef7c04aeab43d"
 COORDS = "4574b2611ce319b1bb39035e6862a9ff588b52f7c35541d45508a3541299a76b"
 MONTH = "8cdb3a5232b29bc1afdfece634aa82568597830b7023a1944e377f0d234a2424"
-ARCHIVE = "calendar_pilot_27e992e"
 
 
 def extract(root, scratch, coords, day):
     if (
-        day not in (1, 3)
+        day not in (1, 2, 3)
         or digest(coords) != COORDS
         or not coords.with_suffix(".npz.ready").is_file()
     ):
@@ -36,12 +34,12 @@ def extract(root, scratch, coords, day):
     ends = np.datetime64(start, "s") + np.arange(1, 25) * np.timedelta64(1, "h")
     wind = product(root / ARCHIVE, start)
     read(wind, start)
-    if day == 1:
-        path = root / "envelope_8979f58" / ARCHIVE / "2005/01/20050101T00/envelope.nc"
+    if day <= 2:
+        path = root / "envelope_8979f58" / ARCHIVE / start.strftime("%Y/%m/%Y%m%dT00/envelope.nc")
         if audit(path, wind, signature(wind, start)) != json.loads(
             path.with_suffix(".json").read_text()
         ):
-            raise ValueError("unverified first-day limits")
+            raise ValueError("unverified replayed limits")
     else:
         path = process(root, ARCHIVE, start, DRIVER, MANIFEST, DRIVER)
     link = binding(wind, start)
@@ -177,7 +175,7 @@ def score(h, folder, day):
     with np.load(sealed(folder, "sample")) as d, np.load(obs) as o, np.load(month) as m:
         ends = d["ending_utc"]
         if (
-            day not in (1, 3)
+            day not in (1, 2, 3)
             or d["coords"] != COORDS
             or set(d["ids"]) & set(m["ids"])
             or not set(d["ids"]) <= set(m["excluded"])
@@ -187,11 +185,11 @@ def score(h, folder, day):
         np.testing.assert_array_equal(ends, m["ending_utc"][ix])
         np.testing.assert_array_equal(d["counts"], np.isfinite(m["y"][ix]).sum(1))
         np.testing.assert_array_equal(d["ids"], o["ids"])
-        if day == 1:
+        if day <= 2:
             with np.load(prior) as old:
                 for k in ("hybrid", "hybrid_u", "hybrid_v", "gp", "rea", "rea_u", "rea_v"):
-                    np.testing.assert_array_equal(d[k], old[k][:24, 0])
-            y, z = o["hourly"][:24], o["measured"][:24]
+                    np.testing.assert_array_equal(d[k], old[k][ix, 0])
+            y, z = o["hourly"][ix], o["measured"][ix]
         else:
             y, z = measurements(h, d["ids"], ends)
         print("report range", d["counts"].min(), d["counts"].max(), "speed pairs", y.size)
