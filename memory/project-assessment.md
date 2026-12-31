@@ -545,6 +545,15 @@ scales to 956 individual GPU-hours plus 7,646 host CPU-hours.
 Keep the planning budget pending sustained historical tests.
 These repeats add no new verification dates.
 
+In the four simultaneous fresh replays 6036506–09 on one
+normal-shared node, the same driver ran 8 and 9 January twice
+in 718 s total. Readbacks 6036511/12 verified the two joins.
+At fa4ef01 the measured rate implies 364 elapsed node-hours,
+1,455 individual GPU-hours and 11,639 allocated host CPU-hours.
+Both the wind loop and station encoder slowed compared with
+6036435. Retain the staged budget. Compare placement and
+shared load on distinct dates before extrapolating further.
+
 At 4313d4a the new 10 January run 6036239 took 565 s on eight
 CPUs through durable publication, with 2.05 s total wait and
 read time for maps 2–24. Job 6036246 checked the 9–10 January

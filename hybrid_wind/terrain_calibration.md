@@ -1057,6 +1057,77 @@ The latter calculation charges only host CPU time. Record GPU
 time, queue delays and readback costs separately. Neither figure
 is a measurement of multi-job capacity.
 
+### Four simultaneous directional replays
+
+All [four fresh replays](README.md#four-simultaneous-directional-replays)
+started at 13:58:26 UTC on 31 December 2026 on normal-shared,
+node nid001065. Slurm assigned GPU indices 0–3 respectively
+and disjoint groups of eight CPUs, IDs 0–31. These jobs used
+bdfb2e0, preparation 27e992e and HICAR 0294a983, as in the
+earlier pair. They fetched inputs independently. Repeating
+each date allows reproducibility checks and may favor caches.
+
+| Job | January 2019 | Through close (s) | Full allocation (s) | First station wait and read (s) | Other 23 total (s) | Warm station step (s/h) |
+|---|---|---:|---:|---:|---:|---:|
+| 6036506 | 8 | 607.6 | 718 | 63.55 | 5.20 | 18.23 |
+| 6036507 | 9 | 607.6 | 716 | 63.96 | 5.62 | 18.61 |
+| 6036508 | 8 | 609.6 | 717 | 63.65 | 5.67 | 18.88 |
+| 6036509 | 9 | 609.4 | 717 | 63.65 | 5.47 | 18.31 |
+
+At fa4ef01, the common overlap was 716 s, elapsed time 718 s
+and total allocation 2,868 GPU-seconds and 22,944 CPU-seconds.
+This is **481 simulated days per wall day** averaged over the
+batch. Against 6036435 at 471 s this gives 2.62 times the
+throughput or 66% of ideal four-way scaling. That earlier run
+overlapped a recovery. It was not an isolated hardware baseline.
+The two 9 January jobs averaged 716.5 s each, 52% longer than
+6036435 and 15% longer than the 623 s CPU job.
+
+The warm station steps in 6036507 and 6036509 averaged 18.46 s
+against 9.93 s in 6036435. The encoder alone rose from 5.92 to
+11.89 s. Device distribution and moments together rose from 0.39
+to 0.79 s. The wind loop also slowed. For hours 2–24 its step
+timer minus the nested station wait and read rose from 5.75 to
+17.93 s per hour on 9 January. This includes input waits, target
+adjustment and writing. These timers overlap across processes.
+
+The last 3D endpoint was available 257–276 s before the last
+station map. All four wind loops spent less than six seconds
+waiting for and reading maps 2–24 together. At fixed producer
+rates, the [timestamp bound](#how-much-more-can-the-wind-solver-save)
+leaves 46–49 s for further wind-only savings. At this concurrency
+the earlier inference bottleneck no longer explains throughput
+by itself. Test CPU placement and resource contention across
+both processes before assuming gains from more GPU kernels.
+
+Scaling the measured batch rate to 7,305 days gives **364 elapsed
+node-hours** (15.2 days on one four-GPU node without gaps),
+**1,455 individual GPU-hours** and **11,639 allocated host CPU-hours**.
+The first uses the last finish, the other two sum allocations.
+This is a capacity projection and says nothing about billing.
+Host CPU time exceeds the staged estimate of 9,408 hours by
+24%. Keep the existing budget until different dates and repeated
+batches quantify throughput. Include queueing, staging, separate
+readback and retries in an operational cost study.
+
+**Verification.** Both independent readbacks on pp-long at
+878795d (6036511 and 6036512, 64 s each) verified CPU references,
+wind and packed limits, weather halos and the midnight forcing
+join. Both pairs reproduced every speed and packed value. For
+each pair, 13 vector components differed from CPU by at most
+5.97 × 10⁻⁸ m/s. Peak residual was below 1.64 × 10⁻¹³ kg m⁻² s⁻¹.
+All five station fields matched the references during production.
+
+At da07b3b job 6036513 (44 s on two pp-long CPUs) checked
+the different wind and limit file digests against the receipts.
+For both dates all 14 wind variables and all nine variables
+in the limits files matched bit for bit between GPU repetitions,
+including fill codes. Variable metadata matched. Only the global
+stream_library digest of the compiled remapper and the linked
+limit signature changed. Whole-file digests remain necessary
+for integrity checks within each run. No new validation dates
+were added.
+
 ### Verification on 10 January 2019
 
 This day is new to the projected comparison. It is adjacent to

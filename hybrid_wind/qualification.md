@@ -128,6 +128,17 @@ single fresh pair does not establish sustained throughput.
 favor reducing station startup and measuring concurrent fresh
 days before adding a separate writer.
 
+[Four simultaneous fresh jobs](terrain_calibration.md#four-simultaneous-directional-replays)
+on one normal-shared node completed in 718 s, or 481 simulated
+days per wall day. Each date was run twice. On 9 January the
+station and wind loops both slowed. At this batch rate, 7,305
+days project to 364 elapsed node-hours, 1,455 individual GPU-hours
+and 11,639 allocated host CPU-hours. Use this for four-way
+capacity planning in place of the idealized 239 node-hours.
+The GPU repetitions agreed bit for bit on every stored variable.
+Only provenance attributes changed. The short trial cannot
+establish sustained throughput.
+
 The [live directional pilot](terrain_calibration.md#streaming-the-directional-correction-through-publication)
 restarted 8 January 2019 and reproduced both 8 and 9 January
 exactly. A new day, 10 January, took 565 s on eight CPUs

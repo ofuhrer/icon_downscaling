@@ -2531,6 +2531,42 @@ the live partition check with two CPUs. Supply "$rev" "$manifest"
 followed by the fresh CPU job alone (6036431), or both GPU
 jobs in date order (6036434 and 6036435). See [coupled timings](terrain_calibration.md#sharing-one-gpu-between-inference-and-projection).
 
+### Four simultaneous directional replays
+
+Use [the coupled GPU driver](#coupled-station-and-wind-replay-on-one-gpu)
+at bdfb2e0 and HICAR 0294a983. Submit four independent direction-fresh
+jobs on normal-shared in order 8, 9, 8, 9 January 2019 with one GPU
+and eight CPUs each. Recheck the partition before each submission.
+Record node and GPU placement with `scontrol show job -dd JOB` while
+running. For each consecutive pair run the 878795d durable reader
+above on pp-long, with both jobs required to have succeeded.
+
+For timing, collect the following metadata from the remote project
+scratch directory in a private local folder. Set ids to the four
+comma-separated job IDs, and j to each job in turn. Save the
+accounting output as jobs. Concatenate stat output as times.
+Copy each day-JOB.log and the selected inference lines as
+weather-JOB.log. Run the calculation locally with fa4ef01 on
+PYTHONPATH.
+
+```bash
+TZ=UTC sacct -X -j "$ids" -nP -o JobID,Partition,State,ExitCode,NodeList,Start,End,ElapsedRaw,AllocTRES%85
+# For each j
+stat -c '%Y %n' hybrid/block-$j/2019*T*.npz.ready data/cycle-$j/maps/*.npz.ready data/cycle-$j/candidate.sha256 hybrid/block-$j/target.npz.ready
+LC_ALL=C grep -aE '^GP substeps | GP mean max seconds | prep GP taper features trees store seconds ' "hybrid/block-$j/weather.log"
+# Local after transfer
+python3 -m hybrid_wind.stream_capacity .
+```
+
+Report rates only with the two passed readbacks. Compare the two
+GPU wind and limit digests for each date. At da07b3b use the
+same coupled_audit.sbatch with the updated reader manifest. Pass
+the production revision and manifest as before and all four
+jobs in submission order. This compares raw NetCDF arrays and
+variable metadata for the two runs of each date.
+The [four-way test](terrain_calibration.md#four-simultaneous-directional-replays)
+repeated two dates to distinguish throughput from run-to-run variation.
+
 ### Streaming the directional targets
 
 The CPU reference test at 2a1b371 is limited to 8 and 9 January
