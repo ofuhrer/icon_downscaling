@@ -2404,3 +2404,29 @@ def test_network_history_matches_nonleap_interval_starts():
     ending[rows[3, 12]] += np.timedelta64(1, "h")
     with pytest.raises(AssertionError):
         align(ending)
+
+
+def test_local_loo_evidence_is_clipped_and_shrinks_without_support():
+    from hybrid_wind.residual_screen import evidence
+
+    near = np.array([[0.0, 0.0, 0.0]])
+    query = np.array([[0.0, 0.0, 0.0], [0.0, 0.0, 100.0], [30000.0, 0.0, 0.0], [1e6, 0.0, 0.0]])
+    v = evidence(near, query, np.array([15.0]))
+    assert v[0] == 0.8 and v[0] > v[1] > v[-1]
+    assert v[1] == v[2]
+    np.testing.assert_array_equal(evidence(near, query, np.array([-4.0])), -v)
+    with pytest.raises(ValueError):
+        evidence(near, query, np.array([np.nan]))
+
+
+def test_residual_screen_preserves_light_upward_and_unsupported_corrections():
+    from hybrid_wind.residual_screen import fraction
+
+    wind = np.array([6.0, 8.0, 10.0, 10.0, 10.0, 10.0, 10.0])
+    target = np.array([0.0, 6.0, 8.0, 11.0, 10.0, 5.0, 5.0])
+    support = np.array([2.0, 2.0, 2.0, 2.0, 2.0, -1.0, 0.25])
+    np.testing.assert_allclose(
+        fraction(wind, target, support), [0.75, 0.625, 0.5, 0.75, 0.75, 0.75, 0.70]
+    )
+    with pytest.raises(ValueError):
+        fraction(wind, target, support[:1])
