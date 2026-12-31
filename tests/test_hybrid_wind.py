@@ -3752,3 +3752,22 @@ def test_storage_probe_bounds_and_roundtrip(tmp_path, monkeypatch):
     for bad in [327.67, -328.0, np.nan]:
         with pytest.raises(ValueError):
             pack(np.array([bad]))
+
+
+def test_packed_wind_keeps_vector_inside_speed_and_bounds():
+    from hybrid_wind.storage_probe import pack_vector, STEP
+
+    rng = np.random.default_rng(183)
+    u, v = rng.normal(0, 7, (2, 10000)).astype("f4")
+    u[:4] = [0.0, 0.0026, 0.0049, 0.0]
+    v[:4] = [0.0, 0.0026, 0.0025, 0.001]
+    s = np.hypot(u, v)
+    s[50:100] += 1.0
+    a, b, c = pack_vector(s, u, v)
+    assert np.all(np.hypot(b.astype(float), c.astype(float)) <= a)
+    assert np.max(abs(a * STEP - s)) <= STEP / 2 + 1e-12
+    for q, y in [(b, u), (c, v)]:
+        assert np.max(abs(q * STEP - y)) <= 1.5 * STEP + 2e-5
+    for bad in [s * 0, s + 170, s * np.nan]:
+        with pytest.raises(ValueError):
+            pack_vector(bad, u, v)
