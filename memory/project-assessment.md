@@ -80,13 +80,16 @@ winds and limits on 1–4 January 2005 and 31 December 2024.
 All 14 variables in hour 175,320 matched the independent pilot.
 The historical stream lacks 7,300 days starting 5 January 2005.
 
-The three two-CPU solves averaged 1,527 s. Eleven joint weather
-stages averaged 468 s and three historical finishes averaged
-85 s on four CPUs. Plan around 10,700 allocated shared CPU-hours,
-zero GPU node-hours and 3.6 TB with limits, plus validation
-and retries. Only one new day ran with this configuration.
-Test a short two-CPU verification chain and sustained throughput
-before a production decision.
+At d6f271c jobs 6035326–6035346 added seven verification days
+with up to four parallel chains in 55 min 25 s and 8.13 allocated
+CPU-hours. Ten two-CPU solves averaged 1,231 s, 18 weather stages
+447 s and three historical finishes 85 s on four CPUs. Plan around
+9,300 allocated shared CPU-hours, zero GPU node-hours and 3.56 TB
+with limits, plus staging, independent validation and retries.
+Sustained throughput remains untested. At 14b78f4 job 6035355
+reproduced the historical coverage by month, including 29 missing
+days in February 2008. Monthly job 6035356 reproduced all 35
+2019 wind and sample hashes and the March–April join.
 
 At e777d37 a six-worker replay on one CPU node matched all 14
 February variables exactly. At a795396 job 6033706 repeated July
@@ -324,15 +327,20 @@ each 48-hour window. Mean vector error fell from 2.135 to
 1.964 m/s but direction MAE was 40.79° vs 40.67°. High-site
 90% coverage was 64.2%.
 
-At 1f73ae7 inventory 6035149 verified 96,768 values and
-23 joins across 28 distinct days of 2019. At d6f271c the
-quarterly comparison preserved all previous 16 days. Across the
-first six days per quarter the hybrid scored 1.313 m/s speed
-MAE against 1.374 gridded blend and 1.296 point MLWind on 26,119
-pairs. Vector error was 1.937 vs 2.121 m/s blend. It detected
-8/199 strong valley winds. The 337 missing verification days
-would take about 504 allocated CPU-hours and 164 GB with limits
-at the projected two-CPU rate.
+At 1f73ae7 inventory 6035354 verified 120,960 wind values and
+30 joins across 35 distinct days of 2019. At 14b78f4 the first
+eight days per quarter reproduced all 24 preceding days. On
+34,866 speed reports the hybrid scored 1.290 m/s MAE against
+1.351 gridded blend and 1.277 point MLWind. Pooled vector
+error was 1.903 vs 2.089 m/s gridded blend. All 19 sites
+improved. Regional resampling left the direction gain uncertain.
+The hybrid detected 14/262 strong valley winds.
+
+At a21e296 sampled station means differed from observed annual
+means by 0.254 m/s in mean absolute terms. Point MLWind beat
+its point blend on the sample but trailed it on annual hourly
+MAE. The 330 missing verification days would take about 426
+allocated CPU-hours and 161 GB plus validation.
 
 At 0ca3ede jobs 6035185 and 6035186 held 2020 weather fixed
 and retained reports only at sites also reporting at the matched
@@ -378,11 +386,11 @@ calibration lowered point speed MAE by 0.047 m/s in both transfer
 years but missed over 1,400 more strong winds each year. Keep
 the additional sites out of the central estimate.
 
-Across 28 days station reconstructions of the speed limits
-covered 90.7% overall and 85.8% at high sites. At aa19cde
-empirical residual quantiles increased upper misses in both
-transfer years. Across the 28 days changing only the lower
-endpoint left 503 of 1,393 strong winds above the upper limit.
+Across 35 days station reconstructions of the speed limits
+covered 90.9% overall and 86.0% at high sites. Of 1,687 strong
+winds, 665 exceeded the upper limit. The archive includes
+17 days of gridded limits. At aa19cde empirical residual
+quantiles increased upper misses in both transfer years.
 At 9426e48 elevation lowered MAE at five upper valley sites
 but added false alarms overall and worsened the Mattmark bias
 in both transfer years. Retain the joint workflow with the

@@ -806,8 +806,8 @@ Multiply mean elapsed seconds by CPUs and 7,305/3,600.
 | Alternative solve, eight CPUs | 1,163 | 18,882 |
 | Total, eight-CPU solve | 1,716 | 23,367 |
 
-Plan on **about 10,700 allocated shared CPU-hours, zero GPU
-node-hours and 3.6 TB** with the smaller solver. Serial elapsed
+This initial estimate gave 10,700 allocated shared CPU-hours,
+zero GPU node-hours and 3.6 TB. See the [revised estimate](#revised-resource-estimate). Serial elapsed
 time would be about 176 days before queueing, compared with
 145 days for the larger solver. Both use 24 GiB per solve.
 No throughput, charging or node-equivalent savings can be inferred
@@ -822,5 +822,181 @@ for scratch, packaging, validation, preparation and retries.
 With eight measured uninterrupted verification finishes averaging
 115 s on four CPUs, the 337 missing 2019 days alone imply
 about 504 allocated CPU-hours and 164 GB using the two-CPU
-solver. Verify a short two-CPU verification chain and measure
-sustained throughput before extending the run.
+solver. The next pilot tested two-day verification chains.
+
+## Seven new days with two solver CPUs
+
+Use d6f271c for the two-CPU launcher, 27e992e for the solver,
+0294a983 for HICAR and f65469e for joint weather and finish.
+One chain continued January. Three more chained day eight to
+day seven automatically. Each day required the previous day
+as an anchor. Slurm elapsed times are in seconds.
+
+| UTC day | Weather job / s | Solve job / s | Finish job / s | Independent limits check |
+|---|---|---|---|---|
+| 2019-01-08 | 6035326 / 430 | 6035327 / 1,113 | 6035328 / 54 | 6035347 |
+| 2019-04-07 | 6035329 / 430 | 6035330 / 1,087 | 6035331 / 83 | 6035348 |
+| 2019-04-08 | 6035332 / 390 | 6035333 / 899 | 6035334 / 102 | 6035349 |
+| 2019-07-07 | 6035335 / 445 | 6035336 / 1,080 | 6035337 / 86 | 6035350 |
+| 2019-07-08 | 6035338 / 388 | 6035339 / 1,214 | 6035340 / 84 | 6035351 |
+| 2019-10-07 | 6035341 / 445 | 6035342 / 1,105 | 6035343 / 54 | 6035352 |
+| 2019-10-08 | 6035344 / 377 | 6035345 / 1,230 | 6035346 / 84 | 6035353 |
+
+The 21 primary jobs took 55 min 25 s from first start to last
+finish with up to four chains in parallel. Weather and finish
+each used four CPUs. The two-CPU solves requested 24 GiB each
+and peaked at 13.68 GiB batch RSS. The seven days used
+8.13 allocated CPU-hours plus 0.13 for the seven separate
+bounds checks. The 1.16 CPU-hours per simulated day depends
+on concurrent load. This short test gives no sustained queue
+or file system throughput guarantee.
+
+### Revised resource estimate
+
+Retain both slower two-CPU replays in the planning average.
+Using only the eight fresh solves lowers the estimate to 8,969
+allocated CPU-hours. Extrapolating the seven new verification
+chains alone gives 8,483. The historical finish omits station
+extracts. Multiplying each stage mean by its CPU count and
+7,305 / 3,600 gives the following planning values.
+
+| Stage | Days | Mean elapsed seconds | Allocated CPU-hours over 20 years |
+|---|---:|---:|---:|
+| Weather and GP | 18 | 447 | 3,630 |
+| Two-CPU solve | 10 | 1,231 | 4,995 |
+| Historical finish | 3 | 85 | 687 |
+| Total from unrounded inputs | | 1,763 | 9,313 |
+
+Plan for **about 9,300 shared CPU-hours, zero GPU node-hours and
+3.56 TB**, or 149 days serially before queueing. The storage
+basis is 17,442,483,216 bytes in 42 distinct daily wind files
+and 1,378,210,610 bytes in 19 joint interval files. Scaled
+separately these give 3.03 TB for speed and components and
+0.53 TB for the two limits. Include separate budgets for
+staging, scratch, training, independent audits and retries.
+Neither CPU node-hours nor charging rates follow directly
+from shared CPU-hours. With 15 verification finishes averaging
+98 s, the remaining 330 days of 2019 would use about 426
+allocated CPU-hours and 161 GB plus validation.
+
+### Independent verification over 32 days
+
+At 1f73ae7 inventory 6035354 verified 120,960 station/grid
+values on 35 distinct 2019 days, including 30 adjacent joins.
+All 28 earlier pairs of daily hashes matched. The inventory digest
+was `658ee5837f21b888ec7ebb99e6cba9cb87f6a1fe37b96eba11d61ef255becdd2`.
+At 14b78f4 the first eight days per quarter reproduced all fields
+of the earlier 24-day sample. The SHA-256 of paired.npz was
+`4ff5f169d7b682bc46fe0991fd6c4f91a1d8d1a829c65ce108892544611c1a1f`.
+January 7 was already available. March 31 and December 30–31
+are outside the balanced sample.
+
+Use equal weight per site for speed MAE. Pool individual reports
+for mean vector error and angular error in this table. The point
+controls use the full network with test IDs withheld. The gridded
+blend uses the dated GP at 75% and remapped REA-L at 25%, with
+REA-L direction. Speeds and vector errors are in m/s.
+
+| Sample | Speed pairs | MLWind | Point blend | Grid blend | Hybrid | Vectors | Grid blend → hybrid | Direction ≥2.5 m/s |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Days 7–8 each quarter | 8,747 | 1.223 | 1.222 | 1.283 | 1.220 | 3,646 | 1.993 → 1.798 | 24.12° → 23.53° |
+| Days 1–8 each quarter | 34,866 | 1.277 | 1.282 | 1.351 | 1.290 | 14,558 | 2.089 → 1.903 | 27.07° → 25.96° |
+| All 35 days | 38,133 | 1.265 | 1.262 | 1.331 | 1.271 | 15,926 | 2.066 → 1.879 | 27.09° → 26.04° |
+
+For the 32-day comparison below, average each loss within
+site, then average sites equally, including for vectors and
+angles. Draw 5,000 paired resamples of the occupied LV95
+50 km tiles with replacement, keeping all dates in every
+draw. The intervals are the 2.5 and 97.5 percentiles of
+hybrid minus control. They describe sensitivity to location
+on these dates. They do not cover weather or year selection.
+
+| Metric and control | Sites improved | Tiles | Change | Spatial interval |
+|---|---:|---:|---:|---:|
+| Speed vs gridded blend | 36/48 | 18 | −0.061 m/s | −0.095 to −0.030 |
+| Speed vs point blend | 27/48 | 18 | +0.007 m/s | −0.059 to +0.078 |
+| Speed vs MLWind | 30/48 | 18 | +0.013 m/s | −0.050 to +0.084 |
+| Vector vs gridded blend | 19/19 | 15 | −0.186 m/s | −0.247 to −0.137 |
+| Direction ≥2.5 m/s vs gridded blend | 14/19 | 15 | −0.68° | −1.41° to +0.05° |
+
+Equal-site vector error fell by 0.235, 0.165, 0.147 and
+0.198 m/s in the January, April, July and October windows.
+All four spatial intervals excluded zero. Equal-site speed
+MAE fell by 0.024, 0.093, 0.055 and 0.078 m/s, respectively.
+The January speed interval included zero. For the pooled
+vector improvement of 0.186 m/s, averaging over the six
+orders of replacing the vector factors attributes 0.107 to
+speed, 0.056 to within-hour cancellation and 0.023 to
+direction. No individual window resolved a direction gain.
+
+Across the 32 days, the hybrid detected 362 of 1,617 speeds
+above 8 m/s with 358 false alarms, against 203 hits and
+281 false alarms for the grid blend. The 12 high sites
+(TPI >50 m) accounted for 340 hybrid hits on 1,275 events.
+There the hybrid scored 2.076 m/s speed MAE against 2.144
+for the gridded blend and 1.912 for point MLWind. For 13
+valley sites (TPI <−50 m), hybrid speed MAE fell from
+1.290 to 1.220 m/s against the grid blend, yet it detected
+only 14/262 events versus 24/262 for the blend. False
+alarms fell from 135 to 97. Neither model reliably identified
+strong valley winds.
+
+The seven new daily readbacks checked 8,064 pairs of limits.
+The largest outward rounding change was below 0.005 m/s.
+Coverage on 7,686 valid reports was 91.62% before packing
+and 91.75% after packing. Across all 35 days, 17 have archived
+interval grids. Use the unrounded reconstruction for all
+38,133 reports to include the other 18 days. Nominal 90%
+station intervals covered 90.87% overall, 86.03% at high sites,
+92.58% in valleys and 60.58% above 8 m/s. All 665 strong-wind
+misses were above the upper limit. Mean widths were 5.04 m/s
+overall and 9.61 m/s for strong events. Conditioning on observed
+speed is a stress test. It does not imply 90% conditional
+coverage is guaranteed. Do not use these limits as warnings.
+
+The dates still exclude 330 days and provide no annual mean
+verification of the projected hybrid. The independent HICAR
+overlap remains the two December spin-up days. Keep the
+frozen solver and existing checks on the verification stream.
+
+### How representative are the sampled means?
+
+At a21e296 the same 32-day paired file and scores reproduced
+byte for byte. The station summary sites.csv had SHA-256
+`00d90dac2ae519acdd321f3891b1436f346c0e1fe568f7f29e0828245265c520`.
+Compare each observed station mean over the sample with the
+same station's mean using all its valid 2019 reports. Across
+48 sites the signed difference averaged +0.001 m/s, yet the
+mean absolute difference was 0.254 m/s. Seven sites differed
+by more than 0.5 m/s and one by 1.047 m/s. Restricting to
+31 sites with ≥90% reporting every month still gave 0.277 m/s
+mean absolute difference.
+
+Hourly speed MAE also changed rank. Across all 48 sites the
+point MLWind replay led its 75/25 point blend on the 32 days
+(1.277 vs 1.282 m/s), while the point blend led over 396,835
+reports for the year (1.236 vs 1.261 m/s). Errors of site means
+over the 32 days were 0.733 m/s for MLWind, 0.801 for the
+point blend, 0.868 for the gridded blend and 0.790 for the
+hybrid. The full-year point errors were 0.740 and 0.748 m/s
+respectively. The projected model's annual ranking is unknown.
+
+### Monthly recovery test
+
+With 14b78f4 and HICAR 0294a983, job 6035355 independently
+checked January 2005, December 2024 and empty February 2008.
+The first two months accounted for all five published historical
+days and three joins. The leap month returned 29 missing days.
+The unscoped historical readback agreed on 120 covered hours
+and the first gap at 5 January 2005. Total time was 58 s on
+two CPUs including the unscoped repeat.
+
+Job 6035356 checked January, March, April, July, October and
+December 2019 in separate directories. Their union reproduced
+the 35 unique daily wind and station hash pairs from 6035354
+exactly. There were 29 within-month joins and one shared
+March–April join verified from both sides. All 17 published
+interval days passed the monthly checks. The six checks took
+264 s together versus 170 s for the unscoped inventory, both
+on two CPUs. A monthly restart bounds the volume reread for
+one affected month. Keep the unscoped audit for global release.

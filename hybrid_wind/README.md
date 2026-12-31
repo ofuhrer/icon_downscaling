@@ -13,8 +13,8 @@ The national pilot runs on shared CPUs. The tested archive unit
 is a complete UTC day. The first four days of 2005 and last day
 of 2024 passed verification of winds and limits. The [joint workflow](#joint-weather-and-uncertainty-workflow)
 computes speed and interval maps together and passed a two-hour
-interruption and restart. See the [two-CPU estimate](terrain_calibration.md#cost-with-two-solver-cpus)
-and [independent comparison](terrain_calibration.md#independent-holdouts-in-2019).
+interruption and restart. See the [two-CPU estimate](terrain_calibration.md#revised-resource-estimate)
+and [independent comparison](terrain_calibration.md#independent-verification-over-32-days).
 Keep the analysis experimental. Strong valley winds, high-site
 uncertainty and full-year performance remain unresolved.
 
@@ -1636,3 +1636,44 @@ For independent 2019 verification use the existing quarter
 command at d7fe2e0 or later with `fifth_sixth` or `six`.
 The latter checks the first four days in each quarter against
 the pinned q96-6035102-four-9426e48/paired.npz.
+
+For eight days per quarter use the same command at 4640f14 or
+later with `seventh_eighth` and then `eight`. Keep the pinned
+q144-6035149-six-d6f271c/paired.npz in the local hybrid folder.
+The eight-day command requires exact agreement on all 24 previous
+days. The new contrasts.csv gives equal-site changes in error
+for each opening window and for the combined sample. Negative
+changes favour the hybrid. The vector and direction summaries in
+vectors.csv still pool reports. The 5,000 resamples of 50 km
+tiles quantify site sensitivity for these dates only.
+At a21e296 or later sites.csv reports means and hourly speed
+MAE in m/s. The sample columns use the selected dates and the
+year columns use all eligible 2019 hours for observations and
+point controls. The point blend uses full-network MLWind with
+25% station REA-L. The grid blend uses dated inputs. The
+monthly90 flag requires ≥90% eligible hours in each month.
+
+### Monthly restart checks
+
+At 14b78f4 or later, with publishers idle, run the following
+commands in private, separate work directories on a live-checked
+CPU partition. Use the same pins and calendar as for the full
+[archive check](#restart-with-gridded-uncertainty).
+
+```sh
+python -m hybrid_wind.restart_check ROOT DAYS.jsonl --joint --month 2005-01
+python -m hybrid_wind.year_samples inventory ROOT DAYS.jsonl --joint --month 2019-04
+```
+
+Dates refer to the interval start in UTC. Include the last hour
+ending at midnight. Check the count of within-month joins and
+the separate count of joins across month boundaries. When a day
+on the other side is present, both the shifted predictors and
+the shared forcing endpoint must agree. The adjacent day does
+not enter the coverage count. An empty historical month returns
+all days missing. The verification command needs at least one
+closed day in that month and produces a local selection.json.
+Use separate directories for separate months. A missing date
+can be a gap without an adjacent anchor, so check the window
+start before resuming. Use unscoped checks for global layout,
+consistency across gaps and the final release decision.
