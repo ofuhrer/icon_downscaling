@@ -45,3 +45,23 @@ def test_split_rejects_bad_hours_and_partial_forecasts():
     pred[1, 0] = np.nan
     with pytest.raises(ValueError):
         split(t, obs, pred)
+
+
+def test_spatial_contrasts_use_squared_losses_and_common_sites():
+    from hybrid_wind.wind_timescales import contrasts
+
+    t = np.arange("2019-01-01T01", "2019-01-01T03", dtype="datetime64[h]")
+    y = np.zeros((2, 4))
+    pred = np.array([[1, 1, 2, 2], [1, 1, 2, 2]])
+    ids = np.array(["a", "b", "c", "d"])
+    _, sites = summarize(
+        "national", t, ids, np.zeros(4), {"speed": (y, {"projected": pred, "grid": y})}
+    )
+    patch = dict(ids=ids, e=np.arange(4) * 100000, n=np.zeros(4))
+    rows = contrasts(sites, patch, np.array([True, True, False, False]))
+    r = rows[(rows.group == "all") & (rows.component == "total")].iloc[0]
+    assert (r.mse, r.control, r.change, r.better, r.omit_min, r.omit_max) == (2.5, 0, 2.5, 0, 2, 3)
+    assert rows.loc[rows.group.eq("10m") & rows.component.eq("station"), "change"].item() == 1.0
+    sites.loc[sites.method == "grid", "hours"] += 1
+    with pytest.raises(AssertionError):
+        contrasts(sites, patch, np.ones(4, bool))

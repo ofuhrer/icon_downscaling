@@ -9,6 +9,10 @@ import pandas as pd
 from .corridor_events import PREDICTIONS
 from .monthly_sensitivity import SHA
 from .season_budget import groups, read
+from .turning_proxy import apply, fit
+from .point_year import PLANS
+from .subcell import PATCH
+from .score_pair import spatial_difference
 from .season_sample import MONTHLY, REPLICA_BATCHES, REPLICATION
 
 
@@ -131,7 +135,7 @@ def validate(p, s, dates):
     np.testing.assert_array_equal(s["point_blend"], 0.75 * p["mlwind"][ix] + 0.25 * p["rea"][ix])
 
 
-def grid(label, p, s, mask=None, paired=None):
+def grid(label, p, s, table, mask=None, paired=None):
     model_names = ("rea", "background", "adjusted", "projected", "grid_blend", "corrected_blend")
     if mask is None:
         mask = slice(None)
@@ -145,17 +149,67 @@ def grid(label, p, s, mask=None, paired=None):
         {k: s[k][mask] for k in ("mlwind", "point_blend", "directional_point", "directional_cell")}
     )
     uv = {k: s[k][mask, :, 1:] for k in model_names}
+    uv["corrected_turn"] = apply(table, s["corrected_blend"][mask], s["rea"][mask, :, 0])[..., 1:]
     return summarize(
         label, s["ending"][mask], s["ids"], p["tpi"], dict(speed=(y, speed), vector=(v, uv))
     )
 
 
+def contrasts(sites, patch, ground):
+    """Spatial sensitivity of equal-site differences on the same UTC intervals."""
+    rows = []
+    for (period, metric), frame in sites.groupby(["period", "metric"], sort=False):
+        target = "projected" if "projected" in set(frame.method) else "directional"
+        a = frame[frame.method == target].set_index("site")
+        ix = pd.Index(patch["ids"]).get_indexer(a.index)
+        if min(ix) < 0 or len(set(ix)) != len(ix):
+            raise ValueError("missing or duplicated sites")
+        for name, other in frame.groupby("method", sort=False):
+            if name == target:
+                continue
+            b = other.set_index("site")
+            pd.testing.assert_frame_equal(
+                a[["hours", "days", "obs_var"]], b[["hours", "days", "obs_var"]]
+            )
+            for group, use in (("all", np.ones(len(ix), bool)), ("10m", ground[ix])):
+                loc = ix[use]
+                for key in ("total", "station", "daily", "within"):
+                    x, y = a[key].to_numpy()[use], b[key].to_numpy()[use]
+                    diff = x - y
+                    omit = (diff.sum() - diff) / (len(x) - 1)
+                    check = spatial_difference(
+                        patch["e"][loc], patch["n"][loc], np.zeros_like(x), x, y
+                    )
+                    rows.append(
+                        dict(
+                            period=period,
+                            metric=metric,
+                            group=group,
+                            component=key,
+                            method=target,
+                            reference=name,
+                            sites=len(x),
+                            hours=a.hours.to_numpy()[use].sum(),
+                            mse=x.mean(),
+                            control=y.mean(),
+                            change=diff.mean(),
+                            low=check["low"],
+                            high=check["high"],
+                            better=check["sites_better"],
+                            omit_min=omit.min(),
+                            omit_max=omit.max(),
+                        )
+                    )
+    return pd.DataFrame(rows)
+
+
 def run(h, old, replica=None):
+    table = fit(h)
     tables = [annual(h, y) for y in (2019, 2020, 2023)]
     a = point(h, 2019)
     s = read(old, SHA)
     validate(a, s, MONTHLY)
-    tables.append(grid("national19", a, s))
+    tables.append(grid("national19", a, s, table))
     if replica:
         path, sha, which = replica
         days = {
@@ -173,15 +227,22 @@ def run(h, old, replica=None):
         np.testing.assert_array_equal(s["ending"][ix], hrs)
         tables.extend(
             [
-                grid("national23", b, r),
-                grid("paired19", a, s, ix, (r["obs"], r["measured"][..., 1:])),
-                grid("paired23", b, r, None, (s["obs"][ix], s["measured"][ix, ..., 1:])),
+                grid("national23", b, r, table),
+                grid("paired19", a, s, table, ix, (r["obs"], r["measured"][..., 1:])),
+                grid("paired23", b, r, table, None, (s["obs"][ix], s["measured"][ix, ..., 1:])),
             ]
         )
+    patch = read(h / "terrain-6036595/patch.npz", PATCH)
+    plan = read(h / "quality-reserved-747e56d/plan-2019.npz", PLANS[2019])
+    for f in (patch, plan):
+        np.testing.assert_array_equal(f["ids"], a["ids"])
     for name, frames in zip(
         ("timescales", "station_timescales"), zip(*tables, strict=True), strict=True
     ):
-        pd.concat(frames, ignore_index=True).to_csv(name + ".csv", index=False, mode="x")
+        frame = pd.concat(frames, ignore_index=True)
+        frame.to_csv(name + ".csv", index=False, mode="x")
+        if name == "station_timescales":
+            contrasts(frame, patch, plan["ground"]).to_csv("contrasts.csv", index=False, mode="x")
 
 
 if __name__ == "__main__":
