@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 import os
 import hashlib
+from functools import partial
 from time import monotonic
 
 import numpy as np
@@ -137,7 +138,10 @@ def predict(
         from .corridor_maps import DirectionalMaps, checked_maps
         from .corridor_national import interpolate
 
-        weather_grid = interpolate
+        workers = int(os.environ.get("DIRECTIONAL_WORKERS", "1"))
+        if workers not in {1, 4}:
+            raise ValueError("use one or four directional workers")
+        weather_grid = partial(interpolate, workers=workers)
     from analysis.wind2020.extract import B, chunk
     from .exposure import select
     from .checkpoint import restore, store
@@ -209,7 +213,7 @@ def predict(
             extra = np.empty((len(FIELDS) - 1, *out.shape[1:]), dtype="f4")
             shadows = {name: extra[j : j + 1] for j, name in enumerate(FIELDS[1:])}
             if directional_trees is not None:
-                candidate = DirectionalMaps(directional_trees, save_key, g, c)
+                candidate = DirectionalMaps(directional_trees, save_key, g, c, workers=workers)
                 save_key = candidate.key
                 map_shape = (len(FIELDS) + 1, *out.shape[1:])
         if correction is not None:
@@ -258,6 +262,7 @@ def predict(
                     raise ValueError("incomplete interpolated weather")
             if np.max(abs(terrain[sx_col])) > 90:
                 raise ValueError("terrain")
+            ready = monotonic()
             for row in range(0, len(y), 32):
                 sl = slice(row, row + 32)
                 shape = out[h, sl].shape
@@ -302,8 +307,20 @@ def predict(
                         payload, gp, context, terrain, coarse, fine, sx_col, table, az[h, n:], h
                     )
                     out[h] = payload[0]
+                saving = monotonic()
                 store(Path("maps"), t[h], save_key, payload)
-                checkpoint_time += monotonic() - tick
+                stored = monotonic()
+                checkpoint_time += stored - tick
+                if directional_trees is not None:
+                    print(
+                        t[h],
+                        "prep GP taper features trees store seconds",
+                        ready - start,
+                        tick - ready,
+                        *candidate.times,
+                        stored - saving,
+                        flush=True,
+                    )
             print(
                 t[h],
                 "GP mean max seconds",

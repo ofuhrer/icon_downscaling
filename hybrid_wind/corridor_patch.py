@@ -1,6 +1,7 @@
 """Isolate replicated GP inputs in matched 17 by 17 patches around evaluation sites."""
 
 import os
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import sys
 
@@ -62,9 +63,21 @@ def jumps(a):
     )
 
 
-def smooth(data, coords):
+def smooth(data, coords, *, workers=1):
     """Use wind components where available. The archived lag and lead contain only speed."""
-    values = {k: map_coordinates(v, coords, order=1, cval=np.nan) for k, v in data.items()}
+    if workers == 1:
+        values = {k: map_coordinates(v, coords, order=1, cval=np.nan) for k, v in data.items()}
+    else:
+        # Share one coordinate array. Six speeds are replaced by vector magnitudes below.
+        grid = np.asarray(coords)
+        derived = {"WSPEED_" + level for level in LEVELS}
+        keys = [k for k in data if k not in derived]
+
+        def sample(k):
+            return k, map_coordinates(data[k], grid, order=1, cval=np.nan)
+
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            values = dict(pool.map(sample, keys))
     for level in LEVELS:
         values["WSPEED_" + level] = np.hypot(values["U_" + level], values["V_" + level])
     if not all(np.isfinite(v).all() for v in values.values()):

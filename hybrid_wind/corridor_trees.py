@@ -1,5 +1,7 @@
 """Portable shallow residual trees for a 250 m trial. No pickles or fitting on the cluster."""
 
+from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from pathlib import Path
 import sys
 import numpy as np
@@ -24,7 +26,7 @@ def pack(model):
     return np.array([model._baseline_prediction.item()]), trees
 
 
-@njit(boundscheck=True)
+@njit(boundscheck=True, nogil=True)
 def apply(offset, trees, x):
     out = np.empty(len(x), dtype=np.float64)
     for i in range(len(x)):
@@ -43,7 +45,7 @@ def apply(offset, trees, x):
     return out
 
 
-def evaluate(model, x):
+def evaluate(model, x, *, workers=1):
     offset, trees = model
     if (
         offset.shape != (1,)
@@ -52,9 +54,13 @@ def evaluate(model, x):
         or not all(np.isfinite(v).all() for v in (offset, trees, x))
     ):
         raise ValueError("invalid portable inputs")
-    return apply(offset, trees, np.ascontiguousarray(x, dtype="f4").reshape(-1, 11)).reshape(
-        x.shape[:-1]
-    )
+    values = np.ascontiguousarray(x, dtype="f4").reshape(-1, 11)
+    if workers == 1:
+        return apply(offset, trees, values).reshape(x.shape[:-1])
+    # Independent rows keep the fitted order of all 48 additions per cell.
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        parts = pool.map(partial(apply, offset, trees), np.array_split(values, workers))
+        return np.concatenate(list(parts)).reshape(x.shape[:-1])
 
 
 def export(h):

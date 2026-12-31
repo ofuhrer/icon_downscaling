@@ -26,7 +26,9 @@ from .produce import digest
 from .retain_holdout import HICAR
 
 
-def run(root, day):
+def run(root, day, *, check_serial=False):
+    if check_serial and day != "2023-01-01":
+        raise ValueError("serial checkpoint reference covers only 1 January 2023")
     cycle = root / f"data/cycle-{CASES[day][0]}"
     src = (cycle / "sources").read_text().splitlines()
     if len(src) != 6 or src[:4] != [SOURCE, HICAR, day + "T00", "24"] or src[5] != MODEL:
@@ -92,6 +94,11 @@ def run(root, day):
             if block is None:
                 raise ValueError("missing directional map")
             gp, center, lo, hi, trial = checked_maps(block)
+            if check_serial:
+                original = [*key[:-1], "a265701741ec797ad615dfe8f13bce37b3fecf8f"]
+                baseline = restore(root / "hybrid/check-6036143/maps", when, original, block.shape)
+                if baseline is None or not np.array_equal(checked_maps(baseline), block):
+                    raise ValueError(f"different serial checkpoint at {when}")
             speed = field(w["speed"], h)
             bounds = envelope(lo.astype(float), hi.astype(float), center.astype(float), speed)
             codes = pack_bounds(*bounds, speed, native)
@@ -118,7 +125,9 @@ def run(root, day):
                 errors,
                 flush=True,
             )
+        if check_serial:
+            print("matched all five serial checkpoint fields", stop or len(times), flush=True)
 
 
 if __name__ == "__main__":
-    run(Path(sys.argv[1]), sys.argv[2])
+    run(Path(sys.argv[1]), sys.argv[2], check_serial=os.environ.get("CHECK_SERIAL") == "1")

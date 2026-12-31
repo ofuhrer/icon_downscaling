@@ -74,9 +74,13 @@ def test_portable_tree():
     x = np.ones((1, 2, 11))
     x[0, :, 2] = [5.0, 5.1]
     np.testing.assert_array_equal(evaluate(model, x), [[0.0, 1.375]])
+    rows = np.tile(x, (7, 5, 1))
+    np.testing.assert_array_equal(evaluate(model, rows, workers=4), evaluate(model, rows))
     trees[0, 0, 2] = 0
     with pytest.raises(ValueError):
         evaluate(model, x)
+    with pytest.raises(ValueError, match="bad tree depth"):
+        evaluate(model, rows, workers=4)
 
 
 def test_grid_rim_and_station_match():
@@ -218,6 +222,25 @@ def test_full_weather_preserves_time_and_recomputes_sector():
     np.testing.assert_array_equal(az[0, [0, 11]], [18, 54])
     with pytest.raises(ValueError, match="isolated"):
         predict(None, None, None, None, weather_grid=interpolate)
+
+
+def test_concurrent_weather_matches_serial_including_corners_and_lags():
+    from hybrid_wind.corridor_national import interpolate
+    from hybrid_wind.corridor_patch import VECTORS
+
+    rng = np.random.default_rng(145)
+    names = ["NWP_" + k for k in sorted(VECTORS | {"WSPEED_m1h_10M_AV", "CAPE_ML"})]
+    data = {j: rng.normal(size=(2, 7, 9)).astype("f4") for j in range(len(names))}
+    sx = rng.normal(size=(72, 28, 36)).astype("f4")
+    reference, expected = interpolate(names, data, sx, 1)
+    actual, exposure = interpolate(names, data, sx, 1, workers=4)
+    np.testing.assert_array_equal(expected, exposure)
+    assert reference.keys() == actual.keys()
+    for j in reference:
+        np.testing.assert_array_equal(reference[j], actual[j])
+    data[names.index("NWP_CAPE_ML")][1, -1, -1] = np.nan
+    with pytest.raises(ValueError, match="missing interpolated"):
+        interpolate(names, data, sx, 1, workers=4)
 
 
 def test_trial_limits_round_trip(tmp_path):

@@ -2,6 +2,7 @@
 
 import os
 import re
+from time import monotonic
 
 import numpy as np
 
@@ -68,7 +69,8 @@ def rim_prediction(gp, context, features, rows, cols, shape):
 class DirectionalMaps:
     """Derive the taper directly from parent inputs, without an archived control run."""
 
-    def __init__(self, trees, key, grid, stations):
+    def __init__(self, trees, key, grid, stations, *, workers=1):
+        self.workers = workers
         self.key = identity(key, os.environ["COORDINATOR_COMMIT"])
         if not trees.with_suffix(".npz.ready").is_file() or digest(trees) != TREES:
             raise ValueError("invalid directional tree file")
@@ -108,7 +110,9 @@ class DirectionalMaps:
 
     def update(self, block, gp, context, terrain, coarse, fine, sx_col, table, az, h):
         base = block[0]
+        start = monotonic()
         self.taper(base, gp, context, terrain, coarse, sx_col, table, az, h)
+        tapered = monotonic()
         pos = self.cells
         weather = {
             name: fine[gp.names.index("NWP_" + name)][pos][None, :]
@@ -116,7 +120,10 @@ class DirectionalMaps:
         }
         weather["SX_500M_10M"] = terrain[sx_col][pos][None, :]
         X = features(base[pos][None, :], weather, *self.terrain)
-        corrected = evaluate(self.model, X)[0]
+        prepared = monotonic()
+        corrected = evaluate(self.model, X, workers=self.workers)[0]
+        evaluated = monotonic()
+        self.times = (tapered - start, prepared - tapered, evaluated - prepared)
         target = base.copy()
         target[pos] = base[pos] + self.weight * (corrected - base[pos])
         return checked_maps(np.concatenate([block, target[None]]))

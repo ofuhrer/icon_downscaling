@@ -25,7 +25,7 @@ from .retain_holdout import HICAR
 from .spread import STEP
 
 
-def interpolate(names, coarse, sx, h):
+def interpolate(names, coarse, sx, h, *, workers=1):
     """Clamp the outer two child rows/columns, inside the unsupported rim."""
     y, x = np.indices(sx.shape[1:])
     data = {names[k][4:]: v[h] for k, v in coarse.items() if v.shape[1] != 1}
@@ -33,7 +33,7 @@ def interpolate(names, coarse, sx, h):
     if sx.shape != (72, 4 * shape[0], 4 * shape[1]) or any(a.shape != shape for a in data.values()):
         raise ValueError("unexpected coarse and fine grid layout")
     coords = [(a - 1.5).clip(0, 4 * (n - 1)) / 4 for a, n in zip((y, x), shape)]
-    fields = smooth(data, coords)
+    fields = smooth(data, coords, workers=workers)
     result = {names.index("NWP_" + k): v for k, v in fields.items()}
     az = sector({"NWP_U_10M": fields["U_10M"], "NWP_V_10M": fields["V_10M"]})
     return result, sx[az, y, x]
