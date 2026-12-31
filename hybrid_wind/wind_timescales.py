@@ -248,6 +248,7 @@ def run(h, old, replica=None):
     if replica:
         path, sha, which = replica
         days = {
+            "eight": REPLICA_BATCHES[0] + REPLICA_BATCHES[1],
             "all": REPLICATION,
             **{str(i): batch for i, batch in enumerate(REPLICA_BATCHES, 1)},
         }[which]

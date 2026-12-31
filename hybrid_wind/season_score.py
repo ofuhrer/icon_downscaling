@@ -192,6 +192,7 @@ def run(h, folder, mode):
         "monthly": MONTHLY,
         "replica_pilot": (min(REPLICATION),),
         **{f"replica_batch{i}": batch for i, batch in enumerate(REPLICA_BATCHES, 1)},
+        "replica_eight": REPLICA_BATCHES[0] + REPLICA_BATCHES[1],
         "replica": REPLICATION,
     }[mode]
     (year,) = {int(day[:4]) for day in days}
