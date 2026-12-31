@@ -2703,3 +2703,31 @@ def test_bounded_trial_matches_screen_and_caps_nominal_change():
     )
     with pytest.raises(ValueError):
         bounded_target(base, old, -center)
+
+
+def test_bounded_verification_rejects_bad_closure_and_changed_overlap():
+    from hybrid_wind.bounded_score import REV, validate, check_overlap
+
+    ids = np.array(["A", "B"])
+    times = np.arange(24)
+    v = np.ones((24, 2))
+    b = dict(
+        ids=ids,
+        revision=REV,
+        source_sha="sha",
+        ending_utc=times,
+        speed=2 * v,
+        u=v,
+        v=v,
+        summary=np.ones((24, 3)) * 3,
+        residual=np.zeros(24),
+    )
+    validate(b, ids, times, "sha")
+    with pytest.raises(ValueError):
+        validate(dict(b, residual=np.ones(24)), ids, times, "sha")
+    with pytest.raises(ValueError):
+        validate(dict(b, speed=v), ids, times, "sha")
+    p = {k: (x[1:2] if k not in ("ids", "revision", "source_sha") else x) for k, x in b.items()}
+    check_overlap(b, p)
+    with pytest.raises(AssertionError):
+        check_overlap(b, dict(p, u=p["u"] + 0.01))
