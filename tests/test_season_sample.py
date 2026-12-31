@@ -542,3 +542,29 @@ def test_midnight_checks_both_shifted_fields_and_remapped_vectors():
     second[3][1, 31] = 0.01
     with pytest.raises(AssertionError):
         link(first, second)
+
+
+def test_direction_warning_is_based_on_models_only_and_excludes_calm_vectors():
+    import numpy as np
+    from hybrid_wind.direction_warning import errors, score
+
+    obs = np.array([[[3, 3, 0], [4, 0, 4], [3, -3, 0], [4, 0, 0], [2, 1, 0], [3, 1, 0]]], float)
+    rea = np.tile([3, 3, 0], (1, 6, 1))
+    pred = np.array([[[2, -2, 0], [2, 2, 2], [3, -3, 0], [2, 2, 0], [2, 0, 2], [1, 0, 0]]])
+    models = dict(rea=rea, projected=pred)
+    eligible, good, flag, err = errors(obs, models, 2.5)
+    assert eligible.sum() == 5 and good.sum() == 3
+    np.testing.assert_array_equal(flag[0], [True, False, True, False, False, False])
+    np.testing.assert_allclose(err["projected"][good], [180, 45, 0])
+    rows = score("test", dict(measured=obs), np.ones(6, bool), models)
+    (total,) = [
+        r
+        for r in rows
+        if r["method"] == "projected" and r["turn"] == r["masts"] == "all" and r["threshold"] == 2.5
+    ]
+    assert total["reversed"] == total["misses_added"] == total["misses_fixed"] == 1
+    assert total["dropped"] == 2
+    pred = pred.astype(float)
+    pred[0, 1, 2] = np.nan
+    with pytest.raises(ValueError):
+        errors(obs, dict(rea=rea, projected=pred), 2.5)
