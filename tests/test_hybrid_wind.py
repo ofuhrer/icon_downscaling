@@ -2611,3 +2611,22 @@ def test_calibration_mask_is_applied_during_fitting_and_prediction(tmp_path, mon
     np.savez("plan.npz", **dict(plan, buffered=[False, True]))
     with pytest.raises(AssertionError):
         cb.verify_fit("m", "plan.npz")
+
+
+def test_conditional_surface_controls_hold_direction_fixed():
+    from hybrid_wind.conditional_grid_score import surface_controls
+
+    a = np.ones((2, 3))
+    d = dict(rea=5 * a, rea_u=3 * a, rea_v=-4 * a, blend=6 * a)
+    b = {k + "_" + v: a for k in ("control", "trial") for v in ("speed", "u", "v")}
+    b["conditional"] = 9 * a
+    result = surface_controls(d, b, np.arange(2))
+    for name, factor in [("blend", 6), ("target", 9), ("target_blend", 8)]:
+        speed, u, v = result[name]
+        np.testing.assert_allclose(speed, factor * a)
+        np.testing.assert_allclose(np.hypot(u, v), speed)
+        np.testing.assert_allclose(u, factor * 0.6)
+        np.testing.assert_allclose(v, factor * -0.8)
+    d["rea"][0, 0] = 4.0
+    with pytest.raises(AssertionError):
+        surface_controls(d, b, np.arange(2))

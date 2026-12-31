@@ -17,6 +17,8 @@ from .produce import digest
 from .residual_screen import REFERENCES
 from .retain_holdout import HICAR
 from .score_directions import angle_error
+from .score_pair import spatial_difference
+from .vector_control import controls
 from .spread import CASES as INTERVALS
 from .variance import intervals
 
@@ -71,6 +73,57 @@ def overlap(test, pilot):
     print("matched second hour")
 
 
+def surface_controls(d, b, ix):
+    """Keep the 1 km direction fixed and change the scalar speed only."""
+    u, v = d["rea_u"][ix], d["rea_v"][ix]
+    raw = d["rea"][ix]
+    np.testing.assert_allclose(raw, np.hypot(u, v), atol=1e-5, rtol=0)
+    gp = b["conditional"]
+    result = {}
+    for name, speed in [
+        ("target", gp),
+        ("target_blend", 0.75 * gp + 0.25 * raw),
+        ("blend", d["blend"][ix]),
+    ]:
+        x, y = controls(speed, u, v)["gp_speed"]
+        result[name] = (speed, x, y)
+    for key in ("control", "trial"):
+        result[key] = tuple(b[key + "_" + k] for k in ("speed", "u", "v"))
+    return result
+
+
+def paired_daily(d, obs, u, v, vec, models):
+    rows = []
+    for metric, valid in [("speed", np.isfinite(obs)), ("vector", vec)]:
+        sites = valid.any(0)
+
+        def losses_for_site(key):
+            mid, x, y = models[key]
+            err = abs(mid - obs) if metric == "speed" else np.hypot(x - u, y - v)
+            if not np.isfinite(err[valid]).all():
+                raise ValueError("incomplete daily comparison")
+            return np.nanmean(np.where(valid, err, np.nan)[:, sites], 0)
+
+        trial = losses_for_site("trial")
+        for key in models:
+            if key == "trial":
+                continue
+            base = losses_for_site(key)
+            result = spatial_difference(
+                d["e"][sites], d["n"][sites], np.zeros_like(trial), trial, base
+            )
+            rows.append(
+                dict(
+                    metric=metric,
+                    control=key,
+                    trial_error=trial.mean(),
+                    base_error=base.mean(),
+                    **result,
+                )
+            )
+    return pd.DataFrame(rows)
+
+
 def run(h, folder, pilot=None):
     source = (folder / "sources").read_text().splitlines()
     day, mode = source[2:4]
@@ -123,11 +176,14 @@ def run(h, folder, pilot=None):
     speed, u, v = np.moveaxis(d["measured"][ix], -1, 0)
     vec = np.isfinite(u + v) & d["smn"]
     angle = vec & (speed >= 1) & (np.hypot(u, v) > 1e-6)
-    for key in ("control", "trial"):
-        angle &= np.hypot(b[key + "_u"], b[key + "_v"]) > 1e-6
+    models = surface_controls(d, b, ix)
+    for _, x, y in models.values():
+        angle &= np.hypot(x, y) > 1e-6
+    if mode == "day":
+        paired_daily(d, obs, u, v, vec, models).to_csv("daily.csv", mode="x", index=False)
     rows = []
-    for label, m, s in [("control", mu, sd), ("trial", a, c)]:
-        mid, x, y = [b[label + "_" + k] for k in ("speed", "u", "v")]
+    for label, (mid, x, y) in models.items():
+        m, s = (mu, sd) if label in ("control", "blend") else (a, c)
         baseline = gp.moments(m, s)[0]
         shift = mid - baseline
         lower, upper = intervals(gp, m, s)
