@@ -391,15 +391,16 @@ def test_trace_bounded_update_uses_endpoint_speeds():
         targets,
         np.zeros(2),
         np.array([[10.0, 10.0], [25.0, 25.0]]),
-        lambda uv: average(uv, np.zeros(2), np.ones(2)),
+        lambda uv: average(uv, np.zeros(2), np.full(2, 0.99)),
+        np.full(2, 0.99),
     )
-    np.testing.assert_allclose(initial[:, 0], [7.5, 0])
+    np.testing.assert_allclose(initial[:, 0] * 0.99, [7.5, 0])
     np.testing.assert_allclose(target, [1.5, 6.0])
     np.testing.assert_allclose(updated[1], 0)
     s = np.array([5.0, 10.0])
     expected = s * (1 - 0.75 * 0.8 * s / np.hypot(s, 0.5))
-    assert updated[0, 0] == pytest.approx(expected.mean())
-    assert np.hypot(*updated[0, 1:]) == pytest.approx(np.diff(expected)[0] / 2)
+    assert updated[0, 0] * 0.99 == pytest.approx(expected.mean())
+    assert np.hypot(*updated[0, 1:]) * 0.99 == pytest.approx(np.diff(expected)[0] / 2)
 
 
 def test_protect_background_only_when_both_support_it():

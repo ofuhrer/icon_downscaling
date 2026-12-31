@@ -30,12 +30,13 @@ CASES = {
 }
 
 
-def trace(pair, targets, mix, agl, hourly):
+def trace(pair, targets, mix, agl, hourly, scale):
     """Keep the model's endpoint quadrature, calm damping and vertical decay."""
     base = np.hypot(pair[:, 0], pair[:, 1]).mean(0)
     target = bounded_target(base, *targets)
     initial = hourly(pair)
-    np.testing.assert_allclose(initial[:, 0], base, atol=1e-9, rtol=0)
+    # The solver applies the target before undoing the smoothed grid rotation.
+    np.testing.assert_allclose(initial[:, 0] * scale, base, atol=1e-9, rtol=0)
     adjusted = hourly(increment(pair, target, mix, agl))
     return initial, target, adjusted
 
@@ -78,6 +79,7 @@ def run(root, archive, day):
         raise ValueError("sites outside full support")
     read, hourly = columns(dom, j, i)
     mix, agl = dom.mesh.mix[j, i], dom.mesh.agl[:2, j, i]
+    scale = np.hypot(*(a[j, i] for a in dom.rotation))
     uv = []
     for h, (file, date) in enumerate(zip(files, dates, strict=True)):
         wind = read(file, date)
@@ -91,7 +93,9 @@ def run(root, archive, day):
     uv = np.stack(uv)
     initial, target, adjusted = map(
         np.stack,
-        zip(*(trace(uv[h : h + 2], sites["targets"][h], mix, agl, hourly) for h in range(24))),
+        zip(
+            *(trace(uv[h : h + 2], sites["targets"][h], mix, agl, hourly, scale) for h in range(24))
+        ),
     )
     if not np.isfinite(initial + adjusted + target[..., None]).all():
         raise ValueError("nonfinite stage")
@@ -100,6 +104,7 @@ def run(root, archive, day):
         site_sha=expected,
         ids=sites["ids"],
         ending_utc=sites["ending_utc"],
+        scale=scale,
         initial=initial,
         target=target,
         adjusted=adjusted,
