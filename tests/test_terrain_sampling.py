@@ -29,6 +29,14 @@ def test_missing_weather_misaligned_cells_and_empty_references():
         sample_at_masts(np.ones((2, 3, 3)), np.ones(2), a, a)
 
 
+def test_packed_cell_and_vector_copy_have_identical_ratios():
+    cell = np.array([[1.9999999]], dtype="f4")
+    point = np.ones((1, 1))
+    np.testing.assert_array_equal(
+        ratio(point, cell, fixed=False), ratio(point, cell.astype(float), fixed=False)
+    )
+
+
 def test_mast_limits_scale_endpoints_and_use_observed_threshold():
     from hybrid_wind.terrain_sampling import limits
 

@@ -30,7 +30,7 @@ def ratio(point, cell, *, fixed):
         raise ValueError("invalid speed pair")
     if fixed:
         point, cell = (v.mean(0, dtype=float) for v in (point, cell))
-    return (point + 0.5) / (cell + 0.5)
+    return (point.astype(float) + 0.5) / (cell.astype(float) + 0.5)
 
 
 def sample_at_masts(wind, fixed, point, cell):
