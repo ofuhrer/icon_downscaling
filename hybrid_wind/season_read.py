@@ -11,7 +11,7 @@ from .corridor_stream_sites import extract
 from .daily import sealed
 from .produce import digest
 from .publish import write_text
-from .season_sample import WAVES, MONTHLY
+from .season_sample import WAVES, MONTHLY, REPLICATION
 
 PRODUCER = (
     "28f837200e4a802bca498477b3ae28991f1a091f",
@@ -22,8 +22,15 @@ ADDITIONAL = (
     "0b188a7b5ca32f5b94af8246e103b1c9c28e6cd6b10bf3d068499d59547dbe17",
 )
 
+REPLICA = (
+    "1bbd54a8d3f792445b82653010308b7ecd3b528d",
+    "9ef9d3e8b74826ee5af5eb64573df4b2a0f2744c8d55d8dae2c6ed11d3136aa6",
+)
+
 
 def producer(day):
+    if day in REPLICATION:
+        return REPLICA
     if day not in MONTHLY:
         raise ValueError("outside the monthly sample")
     return PRODUCER if day in WAVES[0] + WAVES[1] else ADDITIONAL
