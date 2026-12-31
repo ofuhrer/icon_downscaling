@@ -2749,7 +2749,11 @@ def test_third_quarter_days_preserve_all_eight_earlier_days():
     data = dict(ending_utc=hours, ids=np.array(["A", "B"]), vector=np.ones((288, 2, 3)))
     ix = hours % 72 < 48
     old = {k: v if k == "ids" else v[ix] for k, v in data.items()}
+    data["plan_sha"] = "a" * 64
+    old["plan_sha"] = np.asarray(data["plan_sha"])
     compare_eight_days(old, data)
+    with pytest.raises(AssertionError):
+        compare_eight_days(old, dict(data, plan_sha="b" * 64))
     data["vector"][48, 0, 1] = 2
     compare_eight_days(old, data)
     data["vector"][72, 0, 1] = 2

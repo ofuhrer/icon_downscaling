@@ -176,6 +176,7 @@ def compare_eight_days(previous, joined):
         raise ValueError("wrong coverage")
     take = np.arange(288).reshape(4, 72)[:, :48].ravel()
     for name, values in joined.items():
+        values = np.asarray(values)  # plan_sha is a scalar string until serialized.
         expected = values[take] if values.ndim and len(values) == 288 else values
         np.testing.assert_array_equal(previous[name], expected)
 
