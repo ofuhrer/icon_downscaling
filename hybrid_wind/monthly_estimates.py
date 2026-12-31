@@ -8,7 +8,14 @@ import pandas as pd
 
 from .corridor_events import PREDICTIONS
 from .season_budget import SAMPLE, components, expand, groups, read
-from .season_sample import MONTHLY, WAVES, EIGHT_MONTHS, REPLICATION, REPLICA_BATCHES
+from .season_sample import (
+    MONTHLY,
+    WAVES,
+    EIGHT_MONTHS,
+    REPLICATION,
+    REPLICA_BATCHES,
+    REPLICA_INTERIM,
+)
 from .season_sampling import daily
 from .verification_plan import annual_sets
 
@@ -151,6 +158,8 @@ def run(root, sample, sha, *, interim=False, replica=False, first_eight=False):
     s = read(sample, sha)
     if replica:
         days = REPLICA_BATCHES[0] + REPLICA_BATCHES[1] if first_eight else REPLICATION
+        if interim:
+            days = REPLICA_INTERIM
     else:
         days = WAVES[0] + WAVES[1] if sha == SAMPLE else MONTHLY
         if interim:
@@ -174,6 +183,7 @@ if __name__ == "__main__":
             (): {},
             ("--eight-months",): dict(interim=True),
             ("--replica-eight-days",): dict(replica=True, first_eight=True),
+            ("--replica-sixteen-days",): dict(replica=True, interim=True),
             ("--replica",): dict(replica=True),
         }[tuple(sys.argv[4:])],
     )

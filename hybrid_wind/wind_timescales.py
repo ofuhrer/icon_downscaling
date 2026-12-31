@@ -13,7 +13,7 @@ from .turning_proxy import apply, fit
 from .point_year import PLANS
 from .subcell import PATCH
 from .score_pair import spatial_difference
-from .season_sample import MONTHLY, REPLICA_BATCHES, REPLICATION
+from .season_sample import MONTHLY, REPLICA_BATCHES, REPLICATION, REPLICA_INTERIM
 
 
 def split(ending, obs, pred):
@@ -249,6 +249,7 @@ def run(h, old, replica=None):
         path, sha, which = replica
         days = {
             "eight": REPLICA_BATCHES[0] + REPLICA_BATCHES[1],
+            "sixteen": REPLICA_INTERIM,
             "all": REPLICATION,
             **{str(i): batch for i, batch in enumerate(REPLICA_BATCHES, 1)},
         }[which]

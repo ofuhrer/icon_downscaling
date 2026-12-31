@@ -13,6 +13,9 @@ def test_frozen_draws_and_cpu_control():
     from hybrid_wind.season_sample import REPLICATION, REPLICA_BATCHES
 
     assert REPLICA_BATCHES[0] == ("2023-01-04", "2023-04-19", "2023-07-22", "2023-10-27")
+    from hybrid_wind.season_sample import EIGHT_MONTHS, REPLICA_INTERIM
+
+    assert REPLICA_INTERIM == {"2023" + day[4:] for day in EIGHT_MONTHS}
     assert len(REPLICA_BATCHES) == 6
     for batch in REPLICA_BATCHES:
         assert [(int(d[5:7]) - 1) // 3 for d in batch] == list(range(4))
