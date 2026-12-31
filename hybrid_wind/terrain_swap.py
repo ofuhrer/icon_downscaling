@@ -114,7 +114,7 @@ def predict(gp, fields, reports, positions, interpolated):
     return out
 
 
-def run(h, pilot):
+def setup(h, pilot):
     net = h / "network20-ba07284"
     model = h / "portable-be2fa5e/frozen.npz"
     terrain = h / "withhold-97fcc84/grid.npz"
@@ -150,7 +150,14 @@ def run(h, pilot):
                 terrain_data["TPI_500M"],
             )
         )
-    all_values = predict(gp, fields[:m], y[:m], pos, terrain_data["bilinear"])
+    return ref, gp, fields[:m], y[:m], pos, terrain_data
+
+
+def run(h, pilot):
+    ref, gp, fields, y, pos, terrain_data = setup(h, pilot)
+    m, ids, tpi = len(fields), ref["ids"], ref["tpi"]
+    valid = np.isfinite(ref["obs"][:m])
+    all_values = predict(gp, fields, y, pos, terrain_data["bilinear"])
     values = all_values[:, :-1]
     np.testing.assert_allclose(values[:, 0], ref["gp"][:m], atol=2e-5, rtol=0)
     print("hours, max control difference", m, abs(values[:, 0] - ref["gp"][:m]).max())
