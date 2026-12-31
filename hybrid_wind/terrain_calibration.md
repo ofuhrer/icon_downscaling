@@ -475,8 +475,105 @@ took 197–206 s per day and the solve with retry and audit took
 611–613 s. These private trials reused prepared inputs and omitted
 archive retrieval and durable transfer. They cannot update the
 end-to-end streaming estimate. Keep the original verification
-series fixed. Next isolate the effect of the bounded correction
-by repeating the storm with the same interpolated GP alone.
+series fixed.
+
+### Separating interpolation from the bounded correction
+
+At 8c56058 with HICAR 0294a983, [repeat the national solve](README.md#isolating-the-directional-correction-after-projection)
+using the identical saved interpolated GP field and removing
+only the bounded correction. Retain the 75% speed increment,
+support taper, hourly forcing and pressure projection. The
+01–02 UTC storm pilot 6036057 passed, and job 6036059 reproduced
+all 14 pilot variables exactly. Jobs 6036059–61 passed restart
+and readback with peak mass residual 1.68 × 10⁻¹³ kg m⁻² s⁻¹ or
+less. They took 688, 684 and 684 s on eight pp-long CPUs each
+(4.57 allocated CPU-hours together). The jobs reused the GP
+fields and did not produce new national uncertainty files.
+
+At 1dbd422, compare the same matched reports with and without
+the correction. Speed MAE weights stations equally. Intervals
+are paired 95% spatial intervals for corrected minus uncorrected
+MAE. Vector error and direction MAE pool individual reports.
+
+| Day | Original speed MAE | Interpolated GP only | With correction | Interval for correction | Vector error, GP → corrected | Direction MAE, GP → corrected |
+|---|---:|---:|---:|---:|---:|---:|
+| 11 Feb 2020 | 2.527 | 2.530 | 2.526 | [−0.031, +0.024] | 3.066 → 3.060 | 27.50° → 27.53° |
+| 15 Jul 2020 | 0.887 | 0.881 | 0.810 | [−0.105, −0.037] | 1.438 → 1.361 | 37.81° → 37.79° |
+| 1 Jan 2023 | 1.493 | 1.498 | 1.428 | [−0.115, −0.031] | 1.969 → 1.853 | 42.25° → 42.16° |
+
+Units are m/s except for direction. Interpolation alone reduced
+mean absolute hourly boundary excess by 96%, 87% and 86% for
+speed and 97%, 85% and 88% for vectors relative to the original.
+Both diagnostics improved in all 72 hours. The bounded correction
+accounts for most of the station gain in July and January. It
+lowered speed error at 36 and 30 sites respectively. Both days
+also showed lower equal-site vector error at 15 of 19 sites.
+
+The storm exposed two different errors. Interpolation alone
+reduced valley hits from 10 to 8 of 49, with both lost hits at
+Flüela Hospiz (8.16 → 7.91 and 8.12 → 7.74 m/s). It also raised
+false alarms from 22 to 25. The bounded correction left the
+eight hits unchanged and added two false alarms at Kesch.
+Valley speed MAE rose from 2.660 to 2.684 to 2.725 m/s.
+All three variants missed 24 of 24 events at Mattmark. The
+reconstructed GP-only limits and the packed corrected limits
+both covered just 20 of 54 strong valley winds across all days.
+Removing the correction would sacrifice seasonal accuracy with
+little benefit for event detection.
+
+### Statistical targets on 47 days in 2019
+
+At f689a2c with HICAR 0294a983, [job 6036067](README.md#testing-the-statistical-targets-on-the-47-selected-2019-days)
+repeated the earlier storm patch byte for byte and tested 1 January
+2019. Job 6036068 repeated that day exactly and reconstructed the
+targets on the [same five periods](#independent-comparison-over-47-days)
+as the original verification. The replay took 345 s on four
+pp-long CPUs using retained weather. At all 48 cells and 1,128
+hours, the replicated GP matched the archived control within
+0.00002 m/s. Keep the dated conditioning, 2020 transfer trees,
+site coordinates and interpolated tree inputs fixed. No fitting
+used the 2019 observations at these sites.
+
+Results at 1dbd422 use 51,383 matched reports. Equal-site hourly
+speed MAE in m/s is shown below. Only the original hybrid has been
+projected. The corrected targets are the direct tree predictions
+before bounding, blending or pressure adjustment. The 17 ground
+masts are at 10 m. This subset overlaps both terrain groups.
+
+| Prediction | All 48 | High TPI, 12 | Valleys, 13 | Ground, 17 |
+|---|---:|---:|---:|---:|
+| Point MLWind | 1.259 | 1.913 | 1.246 | 1.145 |
+| Point blend | 1.250 | 1.948 | 1.194 | 1.063 |
+| Grid blend | 1.324 | 2.153 | 1.211 | 1.089 |
+| Original projected hybrid | 1.264 | 2.075 | 1.160 | 1.014 |
+| Interpolated GP | 1.355 | 2.188 | 1.254 | 1.182 |
+| Corrected, replicated GP weather | 1.210 | 2.166 | 1.104 | 0.919 |
+| Corrected, GP vectors interpolated | 1.206 | 2.157 | 1.100 | 0.917 |
+| Corrected, all GP weather interpolated | 1.201 | 2.143 | 1.094 | 0.922 |
+
+At fixed interpolation, the correction reduced error at 39 of
+48 sites. The change was −0.153 m/s with a paired 95% spatial
+interval of [−0.209, −0.101] using 5,000 resamples of 50 km tiles.
+Omitting each period in turn gave −0.163 to −0.147 m/s. Interpolating
+all GP weather in the corrected prediction contributed a smaller
+−0.0090 [−0.0182, −0.0003] m/s relative to replicated inputs.
+Against point MLWind the corrected target improved at 36 sites,
+but the spatial interval for the change included zero
+(−0.057 [−0.147, +0.054] m/s). The same holds against the
+original projected hybrid (−0.063 [−0.124, +0.024] m/s).
+These exploratory comparisons reuse previously examined dates.
+
+The fully interpolated, corrected target had a high-site bias of
+−1.116 m/s and detected 396 of 1,860 high-site events above 8 m/s.
+It detected **4 of 302** valley events with nine false alarms.
+On those events the mean observed speed was 10.94 m/s, compared
+with 4.12 for the interpolated GP and 4.95 after correction.
+Even supplying the true number of events per site and ranking
+reporting hours in hindsight gave 155 hits, versus 157 for the
+GP and 160 for the grid blend. Mattmark had zero actual hits
+out of 133 and 78 by hindsight rank. All four actual valley hits
+were at Flüela Hospiz. The high-site loss and valley misses
+limit what can be inferred from the overall MAE gain.
 
 ## Which stations account for the strong winds?
 

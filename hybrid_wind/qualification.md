@@ -67,11 +67,24 @@ hybrid. Only July showed a clear additional station benefit from
 interpolating the GP inputs. The trial detected 8 of 49 strong
 valley winds during the storm, with 27 false alarms. Its nominal
 90% limits covered 2,975 of 3,302 reports overall and only 20 of
-54 strong valley winds. Test the interpolated GP without the
-directional correction on the storm before selecting a candidate.
-Keep the verification series and archived limits on the original
-model. These private replays used prepared inputs, so the streaming
-timings above still refer to the original workflow.
+54 strong valley winds. [Repeating the solve without the correction](terrain_calibration.md#separating-interpolation-from-the-bounded-correction)
+showed that GP interpolation alone reduced the speed discontinuity
+by 86–96%. Adding the bounded correction reduced speed MAE by
+about 0.071 m/s in both July and January. It left the eight storm
+valley hits unchanged and added two false alarms. These private
+replays used prepared inputs, so the streaming timings above still
+refer to the original workflow.
+
+On the [47 selected 2019 days](terrain_calibration.md#statistical-targets-on-47-days-in-2019),
+the corrected statistical target improved over the interpolated GP
+at 39 of 48 sites before projection. The overall MAE was 1.201
+versus 1.355 m/s. Differences against point MLWind and the original
+projected hybrid remain uncertain. The corrected target missed
+298 of 302 strong valley winds. Keep full interpolation and the
+bounded correction as an experimental candidate. Next test a
+complete projected 2019 storm with frozen coefficients and
+matched limits, starting with a single hour on 9 January.
+Keep the original verification and its archived bounds separate.
 
 The earlier [conditional correction](#conditional-speed-correction)
 reduced hourly and annual-mean speed error at withheld stations

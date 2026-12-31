@@ -468,9 +468,28 @@ valley score worsened from 10 hits and 22 false alarms to 8
 and 27 for 49 events. Packed limits covered 2,975 of 3,302
 reports but only 20 of 54 strong valley winds. The three days
 used 6.43 allocated CPU-hours with prepared inputs. Keep the
-original verification and bounds frozen. Isolate the effect of
-the directional correction on the storm with interpolated GP
-inputs fixed. See hybrid_wind/terrain_calibration.md.
+original verification and bounds frozen.
+
+At 8c56058 (HICAR 0294a983), pilot 6036057 and 6036059–61
+projected the same interpolated GP without the directional
+correction. At 1dbd422, interpolation alone removed 86–96%
+of the excess speed jump. The bounded correction reduced MAE
+by 0.071 m/s in July and January. On the storm day it left
+valley hits at 8/49 and added two false alarms at Kesch.
+Interpolation accounted for the two lost hits at Flüela Hospiz.
+All three versions missed every strong hour at Mattmark.
+
+At f689a2c jobs 6036067–68 replayed statistical targets at
+the 48 held-out cells on the 47 selected 2019 days. At 1dbd422,
+before bounding or projection, the correction lowered GP speed
+MAE from 1.355 to 1.201 m/s. The gain survived omitting any
+period. Differences against point MLWind and the projected
+hybrid remained spatially uncertain. Only 4 of 302 strong
+valley hours were detected. Keep the candidate experimental.
+Test the frozen correction and intervals after projection on
+9 January 2019, one hour first. This date is outside the 47-day
+selection but has already been scored for the original model.
+See hybrid_wind/terrain_calibration.md.
 
 At 0714140 two Alpine sites accounted for 77–89% of the strong
 negative-TPI winds in 2019, 2020 and 2023. At 93be8a6 the expanded

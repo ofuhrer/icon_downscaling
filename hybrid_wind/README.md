@@ -2120,3 +2120,72 @@ new input identities and update the audit pins before running it.
 Keep the daily audit arrays and markers in corridor-6036049.
 Use `corridor_compare.jumps` on each daily `edges` and `vector`
 array for the original and trial hourly excesses.
+
+### Isolating the directional correction after projection
+
+The bounded run above stores both its interpolated GP field and
+its corrected field. Use the exact first field from each run
+and repeat only the solver with the original 75% increment.
+Use 8c56058 with HICAR 0294a983 on eight pp-long CPUs and the
+same private scratch environment as the national replays. Set
+COORDINATOR_COMMIT to 8c5605838704d9b424e93624455091dcbcc6035c.
+Use the same four-line sources file and checksum loop, changing
+the two names to sample and spatial. Run each line separately
+with the corresponding DAY and MODE set for the sources file.
+
+```bash
+python -u -m hybrid_wind.corridor_baseline "$SCRATCH/icon_hicar" 2020-02-11 pilot
+python -u -m hybrid_wind.corridor_baseline "$SCRATCH/icon_hicar" 2020-02-11 day 6036057
+python -u -m hybrid_wind.corridor_baseline "$SCRATCH/icon_hicar" 2020-07-15 day
+python -u -m hybrid_wind.corridor_baseline "$SCRATCH/icon_hicar" 2023-01-01 day
+```
+
+Check pilot 6036057 first. When repeating, pass the actual pilot
+job ID to the February daily run to verify all 14 wind variables.
+Transfer each pair of sealed NPZ files with sources into
+`$H/corridor-$JOB`. At 4dfb545 or 1dbd422 in a fresh directory for each run,
+execute `python3 -m hybrid_wind.corridor_baseline_score "$H" "$H/corridor-$JOB"`.
+This uses the earlier national trials and audit 6036049. In
+scores.csv, gp denotes the projected interpolated GP and bounded
+includes the directional correction. In pairs.csv read the
+candidate and control columns together. The bounds are station
+reconstructions with outward rounding and a check against the
+previously archived trial limits. No new limit grids are written.
+
+### Testing the statistical targets on the 47 selected 2019 days
+
+Use f689a2c with HICAR 0294a983 and the national replay environment
+on four pp-long CPUs. Set both BLAS and OpenMP to four threads.
+Keep the original selection from hybrid/check-6035650, its daily
+weather cycles, the monthly observation files and the transfer
+trees. Set COORDINATOR_COMMIT to f689a2cb2c75a4b851e8d8d5ec661ff0ea4f629f.
+Use the following commands in a fresh scratch directory.
+
+```bash
+s="$SCRATCH/icon_hicar"
+root=/store_new/mch/msopr/olifu/icon_downscaling/hybrid_wind
+python -u -m hybrid_wind.corridor_patch "$s" pilot
+python -u -m hybrid_wind.corridor_transfer "$s" "$root" pilot
+```
+
+Job 6036067 repeated the archived 2020 storm patch byte for byte
+and replayed 1 January 2019. Verify against corridor-6036023 and
+check the first day locally before running corridor_transfer with
+selection in a separate allocation. For each run use the checksum
+loop on transfer.npz and retain that file, its ready marker and
+transfer.sha256 under corridor-JOB. Locally at 1dbd422, keep the
+2019 selection in readback-6035650 and the frozen matched series
+in series-6035650-4fca3cc under H. Use a fresh output directory for
+each call.
+
+```bash
+python3 -m hybrid_wind.corridor_transfer_score "$H" "$H/corridor-6036067"
+python3 -m hybrid_wind.corridor_transfer_score "$H" "$H/corridor-6036067" "$H/corridor-$JOB"
+```
+
+The GP weather variants are replicated, vectors and all. The
+directional correction uses interpolated tree inputs throughout.
+The corrected series precede blending, bounding and projection.
+Only hybrid is a projected wind in this comparison.
+The hindsight_hits column uses the observed number of events per
+site and the reporting mask. Use it only to diagnose ranking.
