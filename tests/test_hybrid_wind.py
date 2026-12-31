@@ -2034,6 +2034,12 @@ def test_year_selection_checks_gaps_months_and_checksum(tmp_path):
     np.testing.assert_array_equal(
         hour_rows(quarters(file, "both")), np.union1d(hour_rows(first), hour_rows(second))
     )
+    third = quarters(file, "third")
+    np.testing.assert_array_equal(hour_rows(third), hour_rows(first) + 48)
+    np.testing.assert_array_equal(
+        hour_rows(quarters(file, "three")),
+        np.union1d(hour_rows(quarters(file, "both")), hour_rows(third)),
+    )
     with pytest.raises(ValueError, match="ordered unique"):
         hour_rows(first + first)
     assert [r[0].month for r in select(file, DATES[89], 2)] == [3, 4]
@@ -2731,3 +2737,20 @@ def test_bounded_verification_rejects_bad_closure_and_changed_overlap():
     check_overlap(b, p)
     with pytest.raises(AssertionError):
         check_overlap(b, dict(p, u=p["u"] + 0.01))
+
+
+def test_third_quarter_days_preserve_all_eight_earlier_days():
+    from hybrid_wind.year_samples import compare_eight_days
+
+    hours = np.arange(288)
+    data = dict(ending_utc=hours, ids=np.array(["A", "B"]), vector=np.ones((288, 2, 3)))
+    ix = hours % 72 < 48
+    old = {k: v if k == "ids" else v[ix] for k, v in data.items()}
+    compare_eight_days(old, data)
+    data["vector"][48, 0, 1] = 2
+    compare_eight_days(old, data)
+    data["vector"][72, 0, 1] = 2
+    with pytest.raises(AssertionError):
+        compare_eight_days(old, data)
+    with pytest.raises(ValueError):
+        compare_eight_days(old, dict(data, extra=hours))

@@ -139,9 +139,11 @@ def select(file, start, days):
 
 
 def quarters(file, part):
-    """The first and second days are disjoint. Never substitute another available day."""
+    """Use fixed, disjoint daily offsets from the first day of each quarter."""
     starts = [datetime(2019, month, 1) for month in (1, 4, 7, 10)]
-    offsets = {"first": (0,), "second": (1,), "both": (0, 1)}[part]
+    offsets = {"first": (0,), "second": (1,), "both": (0, 1), "third": (2,), "three": (0, 1, 2)}[
+        part
+    ]
     return [select(file, day + i * 24 * HOUR, 1)[0] for day in starts for i in offsets]
 
 
@@ -150,6 +152,20 @@ def hour_rows(selected):
     if not dates or dates != sorted(set(dates)) or any(d not in DATES for d in dates):
         raise ValueError("expected ordered unique 2019 days")
     return np.concatenate([(d - START) // HOUR + np.arange(24) for d in dates])
+
+
+def compare_eight_days(previous, joined):
+    """Require all archived fields to agree before interpreting the new third days."""
+    if (
+        set(previous) != set(joined)
+        or len(previous["ending_utc"]) != 192
+        or len(joined["ending_utc"]) != 288
+    ):
+        raise ValueError("wrong coverage")
+    take = np.arange(288).reshape(4, 72)[:, :48].ravel()
+    for name, values in joined.items():
+        expected = values[take] if values.ndim and len(values) == 288 else values
+        np.testing.assert_array_equal(previous[name], expected)
 
 
 def verify(root, samples, selected, *, quarterly=False):
@@ -194,9 +210,22 @@ def verify(root, samples, selected, *, quarterly=False):
         for k in ["mlwind", "station_rea"]:
             np.testing.assert_array_equal(joined[k], g[k][sl])
         np.testing.assert_array_equal(joined["obs"], np.where(p["good"][sl], g["obs"][sl], np.nan))
+        if quarterly and len(selected) == 12:
+            overlap = h / "quarter-6034739-both-be98844/paired.npz"
+            if (
+                digest(overlap)
+                != "c9bef7aa6af99c0e339ed15badfdf54703272c56ff7a2bb950cd28c30f6a68e2"
+            ):
+                raise ValueError("wrong quarterly baseline")
+            with np.load(overlap) as previous:
+                compare_eight_days(previous, joined)
+            print("exact eight-day overlap")
         if quarterly and selected[0][0] == START:
             original = h / "quarter-a7e3f15/quarter.npz"
-            if digest(original) != "d16c4c2cebf7586ff46b1d97eeceecd45613026899903c7e7c4f8188ed5a3a6b":
+            if (
+                digest(original)
+                != "d16c4c2cebf7586ff46b1d97eeceecd45613026899903c7e7c4f8188ed5a3a6b"
+            ):
                 raise ValueError("wrong first-day reference")
             first = [d for d, (date, _, _) in zip(data, selected) if date.day == 1]
             ix = hour_rows([r for r in selected if r[0].day == 1])
