@@ -6,6 +6,7 @@ import sys
 import numpy as np
 import pandas as pd
 from . import corridor_window_score, corridor_national_score
+from .conditional_grid_score import surface_controls
 from .corridor_check import assess
 from .daily import sealed
 from .interval_transfer import evaluate
@@ -77,7 +78,11 @@ def check(h, folder):
             flux = sample[name + "_flux"]
             if not (np.isfinite(flux) & (flux >= 0) & (flux <= 1e-8)).all():
                 raise ValueError("bad closure")
-    sample.update({k: d[k][ix] for k in ("obs", "measured", "blend", "mlwind", "rea")})
+    sample.update({k: d[k][ix] for k in ("obs", "measured", "mlwind")})
+    # Same 1 km wind direction as the original projected comparison.
+    controls = surface_controls(d, s, hours)
+    sample["blend"] = np.stack(controls["blend"], axis=-1)[ix]
+    sample["rea"] = np.stack([d[k][ix] for k in ("rea", "rea_u", "rea_v")], axis=-1)
     sample["tpi"] = d["tpi"]
     return day, sample
 
