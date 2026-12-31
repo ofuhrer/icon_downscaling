@@ -611,22 +611,30 @@ over MLWind. Keep the projected trial focused on hourly and terrain
 diagnostics. Avoid close rankings of estimated interannual changes.
 See [the matched comparison](../hybrid_wind/terrain_calibration.md#matched-annual-changes-in-2019-and-2023).
 
-At 150c7ee the [16 matched dates](../hybrid_wind/terrain_calibration.md#sixteen-matched-dates-across-eight-months)
-passed readback through 6036851. On 17,306 reports at 48 sites
-in 2023, speed MAE was 1.139 vs 1.279 m/s for the grid blend
-and 1.188 for MLWind. Only the first difference was clear.
-The background detected 12/83 strong valley reports with 86
-false alarms. Station adjustment removed all of these hits
-and false alarms. Final limits covered 8/75 events at Mattmark
-and Flüela Hospiz and 8/8 at ROE and COM. Eight dates remain
-(6036852–67). The two excluded hours at the end of 2023 count
-against monthly completeness.
+At 631e906 the [24 matched national dates in 2023](../hybrid_wind/terrain_calibration.md#verified-24-day-replication-in-2023)
+passed readback through 6036867. On 25,796 reports at 48 sites,
+speed MAE was 1.115 vs 1.257 m/s for the grid blend and 1.180
+for MLWind. Only the grid contrast was clear. The directional
+point MAE was 1.049. The station update removed all 21 hits
+and 103 false alarms in 120 strong valley hours. Projection
+recovered none. Provisional limits covered 21/120. At 31 sites
+the estimated MAE of annual means was 0.709 vs 0.793 for MLWind,
+reversing the 2019 order. Changing the control reversed the
+ranking of estimated interannual changes at 23 common sites.
+
+On 24,634 matched station-hours per year, station means explained
+0.263 and 0.311 of the 0.307 and 0.349 m²/s² speed MSE reductions
+in 2019 and 2023. In 2023 the estimated annual vector improvement
+against the corrected blend with cancellation was 0.004 ± 0.008
+m/s at 12 standard masts. The 24 dates scaled to 9,229 allocated
+CPU-hours for production and 1,168 for independent readback,
+3.56 TB for the two products. Keep the candidate in pilot use.
 
 At ef86a1f the [fixed HICAR exposure](../hybrid_wind/terrain_calibration.md#does-the-2020-hicar-wind-climatology-transfer)
 reduced directional point MAE of station means by 0.032 and
 0.026 m/s in 2019 and 2023. It lost strong valley hits. The
 static 250 m variant at 7a8bb89 reduced speed MAE after station
-adjustment by 0.006 and 0.008 m/s before projection. At 4562e9b
+adjustment by 0.006 and 0.008 m/s before projection on 23 and 24 dates at 631e906. At 4562e9b
 jobs 6036947–50 reproduced all control fields and mass residuals
 for four hours with varying seasons. At 150c7ee projected MAE
 fell by 0.009 m/s on 180 reports. Three of four changes exceeding

@@ -22,8 +22,13 @@ winds and uncertainty at exposed sites remain unresolved.
   covers two days in every month. Across 48 sites, hourly speed
   MAE was 1.130 m/s vs 1.259 for the gridded blend and 1.210 for
   MLWind. At 31 well-covered sites the estimated MAE of annual
-  means was 0.682 m/s vs 0.674 for MLWind. Only one of 80 strong valley
-  reports was detected. A [20-year holdout panel](qualification.md#historical-verification-coverage-and-changes-of-installation)
+  means was 0.682 m/s vs 0.674 for MLWind. In the [24 matched 2023
+  days](terrain_calibration.md#verified-24-day-replication-in-2023)
+  hourly MAE was 1.115 vs 1.257 and 1.180 m/s. The corresponding
+  estimated MAE of annual means was 0.709 vs 0.793 for MLWind.
+  Across both samples the hybrid detected one of 200 strong valley
+  reports. The annual samples have different reporting populations.
+  A [20-year holdout panel](qualification.md#historical-verification-coverage-and-changes-of-installation)
   is available for independent station checks. Its coverage changes
   markedly over time. On the [sparsest day](terrain_calibration.md#a-national-day-at-minimum-historical-support)
   the directional pilot passed national readback. Four stations
@@ -40,7 +45,8 @@ winds and uncertainty at exposed sites remain unresolved.
   short rate holds. The [national CPU audit](terrain_calibration.md#national-cpu-cost-including-readback)
   implies about 9,463 allocated CPU-hours plus 1,054 for independent
   readback with one producer per host. The 24-day mix of placements
-  implies 11,411 plus 1,048. The same 24 pairs scale to 3.56 TB for
+  implies 11,411 plus 1,048. The 24 days in 2023 with one producer per host
+  give 9,229 plus 1,168. Both samples scale to 3.56 TB each for
   archived surface winds and provisional limits. Allow separately
   for staging and retries.
 
@@ -2918,7 +2924,11 @@ These cover January, April, July and October only. At 150c7ee
 use the corresponding options `replica_sixteen`, `sixteen` and
 `--replica-sixteen-days` for [eight months](terrain_calibration.md#sixteen-matched-dates-across-eight-months).
 For all 24 days,
-set SAMPLE and SAMPLE_SHA to the verified 2023 `replica` sample and digest.
+set SAMPLE and SAMPLE_SHA to the [verified 2023 sample](terrain_calibration.md#verified-24-day-replication-in-2023)
+and its digest. Use `replica` in the seasonal scorer and `all` in
+`wind_timescales`. In separate output directories, run
+`python3 -m hybrid_wind.vector_period "$H" "$SAMPLE" "$SAMPLE_SHA"`
+and the commands below.
 
 ```bash
 python3 -m hybrid_wind.monthly_estimates "$H" "$SAMPLE" "$SAMPLE_SHA" --replica

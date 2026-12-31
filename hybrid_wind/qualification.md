@@ -15,13 +15,24 @@ limits. Budget separately for staging, validation and retries.
 See the [storage comparison with MLWind](terrain_calibration.md#hourly-storage-and-the-mlwind-comparison).
 
 The [directional pilot audit](terrain_calibration.md#national-cpu-cost-including-readback)
-uses the 24 sampled national days of 2019. The projected archive
-size is 3.56 TB. With one producer per host the rate scales to
+uses 24 national days per year in 2019 and 2023. Both samples
+scale to 3.56 TB. The 2023 rate implies 9,229 CPU-hours for
+production and 1,168 for verification. With one producer per
+host the 2019 rate scales to
 9,463 allocated CPU-hours for production plus 1,054 for independent
 verification. Including the four days that shared a host raises
 the mixed estimate to 11,411 plus 1,048. These alternative costs
 apply to the streamed research workflow. Keep the original staged
 estimate separate.
+
+The [matched 2023 sample](terrain_calibration.md#verified-24-day-replication-in-2023)
+confirmed lower hourly speed error than the grid blend. Most
+of the reduction in mean square error came from station means.
+The hybrid missed all 120 strong valley reports. The advantage
+over MLWind in estimated annual means changed sign across years.
+A [forcing recovery test](README.md#recovering-an-interior-forcing-endpoint)
+reproduced both affected hours of a previously verified day
+from a fresh archive request. Permanent gaps remain unresolved.
 
 Keep the 250 m cell as the primary forecast for verification.
 The [within-cell station estimate](terrain_calibration.md#sampling-the-wind-inside-a-250-m-cell)

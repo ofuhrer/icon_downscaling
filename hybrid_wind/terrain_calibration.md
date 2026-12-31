@@ -1,10 +1,10 @@
 # Wind corrections over complex terrain
 
-**Continue the matched 2023 verification with the frozen model.**
+**Keep the directional model in pilot use.**
 The [24 national days in 2019](#verified-24-day-sample-and-2019-estimates)
-and [16 matched dates in 2023](#sixteen-matched-dates-across-eight-months)
+and [24 matched dates in 2023](#verified-24-day-replication-in-2023)
 show lower hourly speed MAE than the grid blend. The advantage over
-MLWind is uncertain. Both years expose large errors for strong winds
+MLWind on those days is uncertain. Both years expose large errors for strong winds
 at specific valley sites. No variant has a verified annual projected
 field. Treat station uncertainty and climatological trends separately
 from hourly speed skill.
@@ -15,7 +15,8 @@ and [conditional GP](qualification.md#conditional-speed-correction). The
 and 2023 samples are outside the calibration period, but earlier results
 were available when designing these experiments. The new comparisons are
 retrospective. Speed errors in m/s weight reporting sites equally.
-Vector errors average Euclidean distances over paired reports. Count
+Vector errors average paired Euclidean distances within each site
+and give the reporting sites equal weight. Count
 events where hourly mean speed exceeds 8 m/s. High and valley refer to
 2 km topographic position index (TPI) above +50 and below −50 m at the
 station. Neither class establishes instrument exposure.
@@ -1664,7 +1665,7 @@ No job in this comparison used a GPU.
 | 2019, all | 24 | 703.0 | 129.2 | 37.49 | 3.44 |
 | 2019, one producer per host | 20 | 583.0 | 129.9 | 25.91 | 2.89 |
 | 2019, four simultaneous producers on one host | 4 | 1,303.0 | 125.8 | 11.58 | 0.56 |
-| 2023, first eight matched dates | 8 | 578.1 | 132.8 | 10.28 | 1.18 |
+| 2023, one producer per host | 24 | 568.5 | 143.9 | 30.32 | 3.84 |
 
 One producer per host refers to overlapping jobs in the sample.
 Other loads are unknown. At the 20-day rate the 7,305 days would
@@ -1675,12 +1676,14 @@ At the one-host four-producer rate the producer alone would use
 and load vary together. The totals omit the failed reader 6036519,
 queueing, retries, static preparation and any extra archive management.
 
-The 24 wind and limit pairs used 9,961,025,635 and 1,731,199,005
+The 24 wind and limit pairs in 2019 used 9,961,025,635 and 1,731,199,005
 bytes respectively. Scaling the daily means gives 3.032 TB for
 the hourly surface winds and 0.527 TB for limits, **3.56 TB total**
 before staging or replication. The 24-level diagnostic state is
-transient. The first eight matched 2023 pairs used 3,894,477,230
-bytes. Maximum mass residual was below 1.44 × 10⁻¹³ kg m⁻² s⁻¹
+transient. At 631e906 the 24 matched 2023 pairs scale to
+3.031 TB for winds and 0.524 TB for limits. Production and
+readback scale to 9,229 and 1,168 allocated CPU-hours. The
+maximum mass residual was below 1.44 × 10⁻¹³ kg m⁻² s⁻¹
 over both sets. This audit supports the storage budget and makes
 placement a material assumption in CPU estimates.
 
@@ -1767,6 +1770,89 @@ and 0.675 versus 0.675 m/s. The errors use 179,534 and 179,671
 reported hours in 2023 and 2019 respectively. The uncertainties are
 day sampling SEs. Different station sets qualify, so these figures
 cannot diagnose year-to-year change.
+
+#### Verified 24-day replication in 2023
+
+At 631e906 all 24 dates passed independent readback. Jobs
+6036852–67 finished the eight dates in March, June, September
+and December. Producer 1bbd54a, reader 89f8d61 and HICAR 0294a983
+were unchanged. Run [the matched protocol](README.md#matched-2023-replication)
+with `replica` and sample SHA-256
+`80866377ccf7298972f1c5038229f6f6124881f11e94e25cae60b06fc7d2d283`.
+The two years now have two corresponding dates per month. Neither
+national series covers a whole year. The samples are retrospective.
+
+**Direct comparison on 25,796 reports at 48 sites.** All speed
+errors are in m/s. For each reference, the interval concerns
+projected minus reference hourly MAE, resampling spatial blocks
+with these dates fixed. A negative difference favours projection.
+
+| Reference | MAE | Difference and spatial 95% interval |
+|---|---:|---:|
+| Grid blend | 1.257 | −0.142 [−0.180, −0.103] |
+| MLWind point | 1.180 | −0.065 [−0.149, +0.016] |
+| Corrected grid blend | 1.144 | −0.029 [−0.064, +0.006] |
+| Directional point | 1.049 | +0.066 [+0.020, +0.129] |
+| Station update before projection | 1.115 | +0.0001 [−0.019, +0.022] |
+| Projected 250 m wind | 1.115 | — |
+
+The projected gain over the grid blend is clear. The directional
+point estimate had smaller error than the projected cell in both
+years. They use different terrain and weather sampling. Comparing
+the same cells immediately before and after projection gives
+little evidence of an hourly speed gain from the pressure solve.
+At 12 high-TPI sites MLWind led with 1.712 versus 1.961.
+
+**Strong winds.** The projected field detected 221/995 reports
+above 8 m/s, with 54 false alarms. Provisional 90% limits covered
+92.45% overall, 61.71% for strong reports and 21/120 for strong
+valley hours. At the 13 valley sites the remapped background had
+21 hits and 103 false alarms. The station update removed both
+the hits and the false alarms. Projection recovered none.
+Mattmark and Flüela Hospiz
+contributed 82 and 30 of the 120 strong hours. Neither MLWind
+nor the grid blend detected any of the 120. The sampled 2019
+and 2023 results together give one projected hit in 200 valley
+hours, heavily concentrated at a few sites.
+
+**Timescales and vectors.** On 24,634 common station-hours per
+year, speed MSE fell by 0.307 and 0.349 m²/s² against the grid
+blend in 2019 and 2023. Station mean errors accounted for 0.263
+and 0.311 of those reductions. Within-day changes of +0.008 and
+−0.010 were spatially uncertain. Across 10,867 paired vectors
+at 19 sites in 2023, mean vector error was 1.660 versus 1.957
+for the grid blend. Direction MAE changed by −0.32° [−1.81°,
++1.38°] for measured speeds ≥1 m/s and −1.24° [−2.54°, −0.12°]
+for speeds ≥2.5 m/s.
+
+Against the corrected surface blend with within-hour cancellation,
+vector error fell by 0.079 m/s. The gain was 0.367 at the four
+sites identified in 2019 (BUF, COV, PIL, ROE) and 0.003 across
+the remaining 15. At 12 standard masts the projected estimate
+of annual mean vector error was 1.499 versus 1.503 m/s, a paired
+change of −0.004 ± 0.008 m/s. Against the same cell immediately
+before projection the corresponding change was −0.010 ± 0.002.
+These uncertainties are standard errors from date sampling only.
+
+**Estimated annual scalar scores.** Pair the national sample with the
+full dated blend on 269,625 reports at 31 sites meeting the monthly
+coverage criterion. The two excluded hours at the end of December
+count against completeness. Estimated hourly MAE was 1.122 ± 0.010
+versus 1.229 for MLWind. MAE of station means was 0.709 versus 0.793,
+compared with 0.682 versus 0.674 in 2019. The 2023 mean signed
+error was −0.306 m/s. The complete directional point series gave
+0.613 MAE of means in 2023. Changing the full-year control gave
+projected estimates of 0.709–0.724. All 4,096 subsets selecting
+one date per month beat MLWind for 2023 hourly and annual mean
+MAE under all three controls. The subsets overlap and only test
+sensitivity to these dates.
+
+Each year has its own eligible sites. At the 23 common sites the
+estimated MAE of the 2023 minus 2019 change in annual means was
+0.088 using the dated blend as control and 0.142 using MLWind.
+The exact MLWind MAE was 0.109. This reversal precludes ranking
+the projected change. Retain the daily pilots for verification
+and require further qualification before a climatological run.
 
 ### Vector skill at standard masts
 
@@ -2362,8 +2448,8 @@ were −0.079 and +0.089. The atlas has a national boundary, so
 check changes at its edge separately.
 
 Use 23 of the 24 sampled 2019 dates, omitting 26 December to leave
-seven days before HICAR initialization on 30 December. Include the
-first 12 verified 2023 dates. The archived station update reproduced
+seven days before HICAR initialization on 30 December. At 631e906 include all
+24 verified 2023 dates. The archived station update reproduced
 to 1e−9 m/s before changing the target. The point experiment and
 this test differ in climate period, spatial sampling and direction
 dependence. For each year the following changes are paired against
@@ -2372,11 +2458,11 @@ the original at the same stage and dates.
 | Sample | Reports | Centre MAE change | MAE change after update, spatial 95% interval | Sites improved after update | Strong hits / false alarms before → after change |
 |---|---:|---:|---:|---:|---:|
 | 2019 | 25,175 | −0.0196 | −0.0061 [−0.0112, −0.0019] | 34/48 | 319 / 121 → 323 / 120 |
-| 2023 | 12,928 | −0.0227 | −0.0083 [−0.0148, −0.0036] | 35/48 | 182 / 72 → 187 / 71 |
+| 2023 | 25,796 | −0.0212 | −0.0076 [−0.0138, −0.0032] | 35/48 | 254 / 82 → 268 / 81 |
 
 The bounded station update retains only part of the improvement
 at the statistical centre. Strong valley hit counts were unchanged
-at 2/75 and 0/74. Pressure projection is excluded from these rows.
+at 2/75 and 0/120. Pressure projection is excluded from these rows.
 
 #### What survives mass projection?
 
