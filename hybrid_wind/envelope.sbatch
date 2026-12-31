@@ -42,6 +42,24 @@ if [[ $mode == joint ]]; then
         export CYCLE_RESTART_DIR=$s/hybrid/envelope-$MAP_JOB
         test -d "$CYCLE_RESTART_DIR/maps"
         cmp "$CYCLE_RESTART_DIR/sources" <(printf '%s\n' "$COORDINATOR_COMMIT" "$HICAR_COMMIT" "$DAY" 0 2 "$ARCHIVE")
+    elif [[ -n ${RECOVER_MAP_JOB:-} ]]; then
+        # The initial joint replay sealed all maps before daily serialization failed.
+        # Recompute hour 24 to exercise serialization after a fresh inference.
+        [[ $RECOVER_MAP_JOB =~ ^[0-9]+$ ]]
+        prior=$s/hybrid/envelope-$RECOVER_MAP_JOB
+        prior_rev=f58bd664e14f008acd6887d71560df336651a214
+        cmp "$prior/sources" <(printf '%s\n' "$prior_rev" "$HICAR_COMMIT" "$DAY" 0 24 "$ARCHIVE")
+        test ! -e "$prior/posterior.npz"
+        export CYCLE_RESTART_DIR=$work/recovery
+        mkdir -p "$CYCLE_RESTART_DIR/maps"
+        for hour in {01..23}; do
+            name=${DAY}T${hour}0000.npz
+            for suffix in "" .ready; do
+                test -f "$prior/maps/$name$suffix"
+                ln -s "$prior/maps/$name$suffix" "$CYCLE_RESTART_DIR/maps/$name$suffix"
+            done
+        done
+        printf '%s %s %s\n' "$prior_rev" "$RECOVER_MAP_JOB" 23 > recovered
     fi
 fi
 "$py" -u -m hybrid_wind.envelope_replay "$s" "$dest" "$DAY" "$FIRST" "$COUNT" "$mode"

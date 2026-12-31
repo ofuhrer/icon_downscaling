@@ -228,10 +228,10 @@ def predict(file, stations, model, grid, *, width_hours=None, correction=None, j
                     tick = monotonic()
                     rea = mat[..., gp.names.index("NWP_WSPEED_10M_AV")].ravel()
                     tpi = mat[..., gp.names.index("TOPO_TPI_2000M")].ravel()
-                    a, b = correct(correction, speed, rea, tpi, mu, sd)
+                    location, spread = correct(correction, speed, rea, tpi, mu, sd)
                     for k, vals in zip(
                         ("conditional", "lower", "upper"),
-                        (gp.moments(a, b)[0], *intervals(gp, a, b)),
+                        (gp.moments(location, spread)[0], *intervals(gp, location, spread)),
                         strict=True,
                     ):
                         shadows[k][index if joint_table is None else 0, sl] = vals.reshape(shape)
