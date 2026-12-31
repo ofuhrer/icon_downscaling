@@ -650,6 +650,10 @@ MLWind. Complete the month before changing the annual estimates.
 [24–31 January](../hybrid_wind/README.md#completing-january-2019)
 producers 6037268–75 and readers 6037276–83 need a Slurm status
 check and retrieval after a connection timeout. Preserve these jobs.
+At f2938f0 [readback recovery](../hybrid_wind/README.md#recovering-the-interrupted-january-readback)
+reproduced the 15- and 23-day samples and all ten tables exactly.
+Truncated and corrupted transfers failed before publication. Use
+mode january to retrieve the eight outstanding job pairs only.
 
 The [experimental direction warning](../hybrid_wind/terrain_calibration.md#direction-errors-and-weak-horizontal-vectors)
 flags weak vectors or turns above 45° relative to REA-L. Across

@@ -3090,6 +3090,50 @@ ends at 24 January 00 UTC. The final eight producer and reader
 pairs were submitted. Recheck Slurm and retrieve their verified
 outputs before scoring the month.
 
+### Recovering the interrupted January readback
+
+Use f2938f0 for local recovery. Keep the original HICAR pin
+0294a983. The [January job table](#completing-january-2019) is
+fixed in winter_recover.JOBS. This command has no submission or
+cancellation path. It requests only the eight remaining pairs
+from Slurm for mode january. Missing accounting, an unfinished
+job or a connection failure leaves the run unconfirmed. Inspect
+the same jobs before deciding how to proceed.
+
+Keep the earlier extracts under opening-results and season-results,
+and the cumulative accounting and extracts under cost-data-through23.
+Use an absolute H and a new private output directory with the
+coordinator snapshot on PYTHONPATH.
+
+```sh
+set -e
+umask 077
+OUT="$PWD/recovered"
+python3 -m hybrid_wind.winter_recover "$H" january "$OUT"
+test "$(shasum -a 256 "$OUT/logs/jobs.txt" | cut -d' ' -f1)" = "$(cat "$OUT/jobs.ready")"
+python3 -m hybrid_wind.season_cost "$OUT" "$OUT/logs" january
+python3 -m hybrid_wind.season_score "$H" "$OUT/winter-results" january
+SHA=$(shasum -a 256 sample.npz | cut -d' ' -f1)
+python3 -m hybrid_wind.winter_estimates "$H" sample.npz "$SHA" january
+python3 -m hybrid_wind.full_months "$H" sample.npz "$SHA"
+```
+
+For an offline replay of the first 15 or 23 days, use mode half
+or through23 in the first four Python commands and add
+`--local "$H/cost-data-$MODE"` to winter_recover. Omit full_months.
+Each replay checks the producer and reader identity, allocation,
+station calendar, product and extract hashes, mass residual and
+midnight joins before publishing the recovered directory. A
+failed transfer can be retried with the same missing destination.
+
+Both replays reproduced sample.npz and all ten CSV tables byte
+for byte. In a separate local simulation of the 16–23 January
+transfer, truncating the tar stream and flipping one byte in
+the 20 January station extract each left no published directory.
+A subsequent intact transfer reproduced all 210 files including
+the marker. These checks use archived inputs. Retrieval of the
+24–31 January jobs still requires Balfrin connectivity.
+
 ### Annual station selection
 
 At b21f4e6 use the pinned samples from terrain_support.SAMPLES,
