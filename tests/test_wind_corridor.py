@@ -321,3 +321,15 @@ def test_gp_only_uses_identical_interpolated_field_and_taper():
     np.testing.assert_array_equal(bounded_target(x * 2, x, x), x)
     with pytest.raises(ValueError):
         plain_target(dict(source, weather="linear"), np.arange(3))
+
+
+def test_compare_gp_edges_on_same_side_of_boundary():
+    from hybrid_wind.corridor_baseline_score import boundaries
+
+    audit = np.array([[[6, 3, 6, 0, 0], [2, 1, 3, 0, 1]]], float)
+    trial = audit.copy()
+    trial[0, 0, 1] = 5.25
+    np.testing.assert_array_equal(boundaries(trial, audit), [[-0.375, 0.5]])
+    trial[0, 0, 2] += 1
+    with pytest.raises(AssertionError):
+        boundaries(trial, audit)
