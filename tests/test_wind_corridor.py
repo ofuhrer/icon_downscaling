@@ -60,3 +60,20 @@ def test_buffer_applies_to_every_target():
     np.testing.assert_array_equal(distant(xy, target), [False, True, False])
     with pytest.raises(ValueError):
         distant(xy, target * float("nan"))
+
+
+def test_portable_tree():
+    from hybrid_wind.corridor_trees import evaluate
+
+    trees = np.zeros((48, 13, 6))
+    trees[:, 0, 4] = 1
+    trees[0, 0] = [2, 5.0, 1, 2, 0, 0]
+    trees[0, 1] = [0, 0, 0, 0, 1, -3.0]
+    trees[0, 2] = [0, 0, 0, 0, 1, 0.125]
+    model = np.array([0.25]), trees
+    x = np.ones((1, 2, 11))
+    x[0, :, 2] = [5.0, 5.1]
+    np.testing.assert_array_equal(evaluate(model, x), [[0.0, 1.375]])
+    trees[0, 0, 2] = 0
+    with pytest.raises(ValueError):
+        evaluate(model, x)
