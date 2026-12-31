@@ -51,3 +51,32 @@ def test_identical_sample_and_standard_height_control():
     common["sensor"][0, 0, 0] = 1
     with pytest.raises(AssertionError):
         check(common, expected, mast)
+
+
+def test_calendar_uses_start_month_and_counts_missing_hours():
+    from hybrid_wind.corridor_exposure_score import calendar
+
+    dates = np.arange("2020-01-01T01", "2021-01-01T01", dtype="datetime64[h]")
+    keep = (dates > dates[71]) & (dates <= dates[-3])
+    y = np.zeros((keep.sum(), 2))
+    y[:3, 1] = np.nan
+    good, restore = calendar(2020, dates[keep], y)
+    np.testing.assert_array_equal(good, [True, False])
+    assert np.isnan(restore(y)[-2:]).all()
+    assert restore(y).shape == (8784, 2)
+    with pytest.raises(ValueError, match="misaligned"):
+        calendar(2020, dates[keep][::-1], y)
+
+
+def test_early_mask_changes_use_all_modelled_hours():
+    from hybrid_wind.corridor_exposure_sparse import shifts
+
+    orig = np.zeros((2, 3, 2))
+    early = np.array([[[2.0, 0.1], [0.0, 0.3], [0.0, 0.5]], [[0.0, 0.5], [2.0, 0.4], [0.0, 0.1]]])
+    keep = np.array([True, False, True])
+    v = shifts(orig, early, keep)
+    assert v["over01"] == 1 and v["mean_abs"] == 0.5
+    assert v["freq_abs_pp"] == pytest.approx(30.0)
+    assert shifts(early, orig, keep)["mean"] == -0.5
+    with pytest.raises(ValueError, match="invalid paired"):
+        shifts(orig, early[:1], keep)
