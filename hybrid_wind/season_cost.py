@@ -9,10 +9,14 @@ import pandas as pd
 from .daily import sealed
 from .produce import START, STOP, digest
 from .retain_holdout import HICAR
-from .season_read import ADDITIONAL, PRODUCER, REPLICA, SPARSE, producer
-from .season_sample import MINIMUM, MONTHLY, REPLICATION, REPLICA_BATCHES
+from .season_read import ADDITIONAL, PRODUCER, REPLICA, SPARSE, FIRST_WEEK, producer
+from .season_sample import MINIMUM, MONTHLY, REPLICATION, REPLICA_BATCHES, CONTINUOUS, OPENING
 
 READERS = {
+    FIRST_WEEK: (
+        "857646f4025284ef18d3b68084ae38ca507cd1cb",
+        "a278f35a248d1f17248e24e845adee1af22a3ad625aac64683b483d19dbee713",
+    ),
     PRODUCER: (
         "5c30018000e48d9a2d9f4e4e99fa7178435a459e",
         "fad449977ea63ba49b2f30085ab474abdd50046b0ef926a788d68909066adc84",
@@ -127,6 +131,7 @@ def report(d):
 
 def run(h, logs, mode):
     folder, dates = {
+        **{key: ("opening", OPENING.intersection(days)) for key, days in CONTINUOUS.items()},
         "2019": ("season", MONTHLY),
         "2023": ("replica", REPLICATION),
         "eight": ("replica", REPLICA_BATCHES[0] + REPLICA_BATCHES[1]),
@@ -156,7 +161,7 @@ def run(h, logs, mode):
     if d.concurrent.nunique() > 1:
         groups.update({f"overlap_{k}": report(a) for k, a in d.groupby("concurrent")})
     table = pd.DataFrame(groups)
-    if mode in ("minimum", "eight"):
+    if mode in ("minimum", "eight") or mode in CONTINUOUS:
         table = table.loc[~table.index.str.startswith("archive_")]
     table.to_csv("cost.csv", mode="x")
     print(table.to_string(float_format=lambda x: f"{x:.6g}"))

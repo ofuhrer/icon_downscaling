@@ -33,12 +33,12 @@ NEW = (
 )
 
 
-def join(prior, current):
+def join(prior, current, *, revisions=(PAIR[0], NEW[0])):
     """Allow a driver change between the checked replay and the new forecast."""
     (old, a), past = prior
     (new, b), future = current
     if (
-        (a[0], b[0]) != (PAIR[0], NEW[0])
+        (a[0], b[0]) != revisions
         or a[1:] != b[1:]
         or (
             old["first_hour"] + 24 != new["first_hour"]

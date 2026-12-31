@@ -439,11 +439,11 @@ def test_replication_rejects_unplanned_window(tmp_path, date, n, historical):
         request(tmp_path, datetime.fromisoformat(date), n, replication=True, historical=historical)
 
 
-def test_reference_checks_2023_date_station_order_and_support(monkeypatch):
+@pytest.mark.parametrize("day", ["2023-01-04", "2019-01-01", "2019-01-04"])
+def test_reference_checks_date_station_order_and_support(monkeypatch, day):
     from hybrid_wind import season_score
     import numpy as np
 
-    day = "2023-01-04"
     t = np.datetime64(day, "h") + np.arange(1, 25)
     d = dict(
         ending_utc=t,
@@ -456,8 +456,10 @@ def test_reference_checks_2023_date_station_order_and_support(monkeypatch):
     d["obs"][5, 0] = np.nan
     point = dict(ending=t, **{k: d[k].copy() for k in ("ids", "obs", "mlwind", "tpi")})
 
-    def request(h, start, n, *, replication):
-        assert replication and n == 1 and start.isoformat(timespec="hours") == day + "T00"
+    def request(h, start, n, *, replication, opening):
+        assert replication == (day == "2023-01-04")
+        assert opening == (day == "2019-01-01")
+        assert n == 1 and start.isoformat(timespec="hours") == day + "T00"
         return "A,B", [(day + "T00", "sha", ",".join(["1"] * 24))]
 
     monkeypatch.setattr(season_score, "observations", lambda h, day: d)
@@ -475,3 +477,53 @@ def test_reference_checks_2023_date_station_order_and_support(monkeypatch):
     d["counts"][0] = 2
     with pytest.raises(AssertionError):
         season_score.reference(None, day, point)
+
+
+def test_continuous_draw_requires_every_day_of_the_interval():
+    import numpy as np
+    from hybrid_wind.monthly_overlap import match
+    from hybrid_wind.season_sample import CONTINUOUS
+
+    ends = np.arange("2019-01-01T01", "2019-01-09T01", dtype="datetime64[h]")
+    for days in CONTINUOUS.values():
+        got, mask = match(ends, days, continuous=True)
+        assert got == list(days)
+        np.testing.assert_array_equal(ends[mask], ends[: 24 * len(days)])
+        with pytest.raises(ValueError):
+            match(ends[24:], days, continuous=True)
+        with pytest.raises(ValueError):
+            match(ends, days[::-1], continuous=True)
+
+
+def test_midnight_checks_both_shifted_fields_and_remapped_vectors():
+    import numpy as np
+    from copy import deepcopy
+    from hybrid_wind.season_chain import link
+
+    def sample(hour, rev):
+        meta = dict(
+            first_hour=hour, inputs=["a"] * 30, hours=24, kind="bounded_trial", forcing="direct"
+        )
+        edges = dict(opening="e", closing="e")
+        checked = [[meta, [rev, "hicar", "grid", "method"]], edges]
+        return checked, rev, np.arange(48), np.zeros((2, 48)), np.zeros((2, 48))
+
+    first, second = sample(1, "new"), sample(25, "old")
+    link(first, second)
+    for i in (0, 1, 27, 28, 29):
+        bad = deepcopy(second)
+        bad[0][0][0]["inputs"][i] = "b"
+        with pytest.raises(ValueError):
+            link(first, bad)
+    for name in ("first_hour", "hours", "kind", "forcing"):
+        bad = deepcopy(second)
+        bad[0][0][0][name] = 0
+        with pytest.raises(ValueError):
+            link(first, bad)
+    bad = deepcopy(second)
+    bad[0][1]["opening"] = "different"
+    with pytest.raises(ValueError):
+        link(first, bad)
+    second[3][1, 31] = 0.01
+    with pytest.raises(AssertionError):
+        link(first, second)

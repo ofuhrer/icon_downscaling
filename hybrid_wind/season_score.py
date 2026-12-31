@@ -19,6 +19,8 @@ from .score_directions import angle_error
 from .score_pair import spatial_difference
 from .season_read import CONTROL, producer
 from .season_sample import (
+    CONTINUOUS,
+    OPENING,
     WAVES,
     EXTENSION,
     EIGHT_MONTHS,
@@ -34,7 +36,7 @@ from .window_plan import request
 def reference(h, day, point):
     d = observations(h, day)
     names, [(start, sha, counts)] = request(
-        h, datetime.fromisoformat(day), 1, replication=day in REPLICATION
+        h, datetime.fromisoformat(day), 1, replication=day in REPLICATION, opening=day in OPENING
     )
     if start != day + "T00":
         raise ValueError("wrong date")
@@ -191,6 +193,7 @@ def point_series(h, year):
 
 def run(h, folder, mode):
     days = {
+        **CONTINUOUS,
         "pilot": (CONTROL,),
         "first": WAVES[0],
         "second": WAVES[1],
@@ -204,6 +207,10 @@ def run(h, folder, mode):
         "replica_sixteen": REPLICA_INTERIM,
         "replica": REPLICATION,
     }[mode]
+    if mode in CONTINUOUS:
+        from .season_chain import verify
+
+        verify(folder, days)
     (year,) = {int(day[:4]) for day in days}
     point = point_series(h, year)
     cases = {day: read(h, folder, day, point) for day in sorted(days)}

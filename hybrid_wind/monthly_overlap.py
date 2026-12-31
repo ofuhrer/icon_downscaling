@@ -11,16 +11,21 @@ from .corridor_events import PREDICTIONS
 from .corridor_transfer_score import PAIRS
 from .interval_transfer import evaluate
 from .season_budget import read
-from .season_sample import MONTHLY, EXTENSION
+from .season_sample import MONTHLY, EXTENSION, CONTINUOUS
 from .season_score import read as load_day, losses, pair_scores, stack
 
 
-def match(ends, days):
-    if not set(days) <= MONTHLY or len(days) != len(set(days)):
+def match(ends, days, *, continuous=False):
+    if continuous:
+        if tuple(days) not in CONTINUOUS.values():
+            raise ValueError("unexpected continuous interval")
+    elif not set(days) <= MONTHLY or len(days) != len(set(days)):
         raise ValueError("invalid selection")
     starts = (ends - np.timedelta64(1, "h")).astype("datetime64[D]")
     mask = np.isin(starts, np.array(sorted(days), dtype="datetime64[D]"))
     dates = np.unique(starts[mask])
+    if continuous and tuple(map(str, dates)) != tuple(days):
+        raise ValueError("missing comparison days")
     if not len(dates):
         raise ValueError("no common dates")
     expected = (dates[:, None] + np.arange(1, 25).astype("timedelta64[h]")).ravel()
@@ -31,10 +36,15 @@ def match(ends, days):
 def run(root, mode):
     old = read(root / "series-6035650-4fca3cc/paired.npz", PAIRS)
     point = read(root / "corridor-transfer-8893511/predictions-2019.npz", PREDICTIONS[2019])
-    days, mask = match(
-        old["ending_utc"], {"first": EXTENSION[0] + EXTENSION[1], "full": MONTHLY}[mode]
-    )
-    batch = [load_day(root, root / "season-results", day, point) for day in days]
+    requested = {"first": EXTENSION[0] + EXTENSION[1], "full": MONTHLY, **CONTINUOUS}[mode]
+    days, mask = match(old["ending_utc"], requested, continuous=mode in CONTINUOUS)
+    folder = root / "season-results"
+    if mode in CONTINUOUS:
+        from .season_chain import verify
+
+        folder = root / "opening-results"
+        verify(folder, days)
+    batch = [load_day(root, folder, day, point) for day in days]
     for d, *_ in batch:
         for k in ("ids", "tpi", "e", "n"):
             np.testing.assert_array_equal(old[k], d[k])
