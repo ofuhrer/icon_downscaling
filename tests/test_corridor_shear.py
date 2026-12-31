@@ -40,3 +40,31 @@ def test_release_is_bounded_tapers_and_never_uses_observations():
     np.testing.assert_allclose(out["coherent"] + out["remainder"], out["unrestricted"] + center)
     with pytest.raises(ValueError):
         alternatives(center, u, tpi[1:], u, v, a, v)
+
+
+def test_fast_sample_respects_time_site_and_input_gaps():
+    from hybrid_wind.valley_probability import sample
+
+    x = np.ones((3, 3, 15))
+    x[..., 1] = [4, 5, 6]
+    x[2, 1:, 0] = np.nan
+    x[0, :, 2] = [0, 1, 2]
+    y = np.array([[12, 8, 9], [9, 11, 11], [9, 12, 13]], float)
+    z, label = sample(x, y, np.array([True, False, True]))
+    np.testing.assert_array_equal(z[:, 2], [1, 2])
+    np.testing.assert_array_equal(label, [False, True])
+    with pytest.raises(ValueError):
+        sample(x, y, np.array([False, False, True]))
+
+
+def test_probability_gate_changes_only_upward_increments_and_is_continuous():
+    from hybrid_wind.valley_probability import release
+
+    raw = np.array([[10, 10, 10, 10, 6, 10, 10, 10]], float)
+    tpi = np.array([-60, -60, -60, -60, -60, -25, 0, -60])
+    center = np.full_like(raw, 2.0)
+    center[0, -1] = 12
+    p = np.array([[0, 0.25, 0.5, 0.75, 1, 1, 1, 1]])
+    np.testing.assert_allclose(release(center, raw, tpi, p), [[2, 2, 6, 10, 4, 6, 2, 12]])
+    with pytest.raises(ValueError):
+        release(center, raw, tpi, p + 1)
