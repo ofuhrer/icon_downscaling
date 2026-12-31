@@ -8,7 +8,7 @@ import pandas as pd
 
 from .corridor_events import PREDICTIONS
 from .season_budget import SAMPLE, components, expand, groups, read
-from .season_sample import MONTHLY, WAVES
+from .season_sample import MONTHLY, WAVES, EIGHT_MONTHS
 from .season_sampling import daily
 from .verification_plan import annual_sets
 
@@ -120,10 +120,12 @@ def compare(p, s, days):
     return pd.DataFrame(records), pd.concat(sites)
 
 
-def run(root, sample, sha):
+def run(root, sample, sha, *, interim=False):
     p = read(root / "corridor-transfer-8893511/predictions-2019.npz", PREDICTIONS[2019])
     s = read(sample, sha)
     days = WAVES[0] + WAVES[1] if sha == SAMPLE else MONTHLY
+    if interim:
+        days = EIGHT_MONTHS
     table, sites = compare(p, s, days)
     table.to_csv("estimates.csv", index=False, mode="x")
     sites.to_csv("stations.csv", index=False, mode="x")
@@ -135,4 +137,9 @@ def run(root, sample, sha):
 
 
 if __name__ == "__main__":
-    run(Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3])
+    run(
+        Path(sys.argv[1]),
+        Path(sys.argv[2]),
+        sys.argv[3],
+        interim={(): False, ("--eight-months",): True}[tuple(sys.argv[4:])],
+    )

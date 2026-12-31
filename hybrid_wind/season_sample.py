@@ -22,6 +22,7 @@ def draws():
 ANNUAL = draws()
 WAVES = tuple(row[:4] for row in ANNUAL)
 EXTENSION = tuple(row[i : i + 4] for i in (4, 8) for row in ANNUAL)
+EIGHT_MONTHS = frozenset(WAVES[0] + WAVES[1] + EXTENSION[0] + EXTENSION[1])
 MONTHLY = frozenset(ANNUAL[0] + ANNUAL[1])
 PILOTS = MONTHLY | {"2019-01-10"}
 

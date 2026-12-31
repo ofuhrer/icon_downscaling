@@ -18,7 +18,7 @@ from .replay import save
 from .score_directions import angle_error
 from .score_pair import spatial_difference
 from .season_read import CONTROL, producer
-from .season_sample import WAVES, EXTENSION, MONTHLY
+from .season_sample import WAVES, EXTENSION, EIGHT_MONTHS, MONTHLY
 from .vector_control import controls
 from .window_plan import request
 
@@ -172,6 +172,7 @@ def run(h, folder, mode):
         "second": WAVES[1],
         "both": WAVES[0] + WAVES[1],
         **{f"batch{i}": dates for i, dates in enumerate(EXTENSION, 1)},
+        "eight_months": EIGHT_MONTHS,
         "monthly": MONTHLY,
     }[mode]
     cases = {day: read(h, folder, day, point) for day in sorted(days)}
