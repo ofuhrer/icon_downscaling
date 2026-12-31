@@ -781,6 +781,18 @@ At 2aa809b six-hour wind history added five and two valley hits
 in the transfer years with 42 and 31 additional false alarms.
 Retain the original candidate and focus on local exposure.
 
+At 16474b2 local and upwind fractions from the 2021 land cover
+in job 6037046 increased directional point MAE in both transfer
+years. Retain the original fit. At ade2dd9 the [terrain screen](../hybrid_wind/terrain_calibration.md#where-is-training-terrain-poorly-represented)
+flagged 15.5% of the Swiss grid relative to the 379 calibration
+sites actually drawn. On the 24 national days per year, flagged
+station MAE was 2.009 and 2.125 m/s vs 0.954 and 0.913 elsewhere.
+Seven of eight flagged sites have high TPI. Mattmark and Flüela
+Hospiz were unflagged. At f926b5e including the smaller of the
+two raw speeds in the upper limit recovered three additional
+strong valley reports in 200. Retain the original provisional
+limits. The map is a terrain diagnostic only.
+
 At 3fec7eb opposing terrain slopes reduced false alarms at
 Kesch but cut strong valley hits and worsened MAE at standard
 10 m masts in both transfer years. At 30fa2f3 MAE of annual

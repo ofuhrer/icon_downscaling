@@ -33,6 +33,11 @@ winds and uncertainty at exposed sites remain unresolved.
   markedly over time. On the [sparsest day](terrain_calibration.md#a-national-day-at-minimum-historical-support)
   the directional pilot passed national readback. Four stations
   provided 96 speed observations and no strong winds.
+- **Terrain.** The [terrain screen](#terrain-representation-and-uncertainty)
+  flags 15.5% of Swiss grid centres. The eight flagged stations had
+  roughly twice the hourly speed error of the remaining 40, but
+  Mattmark and Flüela Hospiz were unflagged. Keep strong valley
+  winds as a separate limitation.
 - **Sparse inputs.** [Replaying the 2005 reporting pattern](terrain_calibration.md#speed-uncertainty-when-station-reports-are-missing)
   reduced overall point coverage by less than half a percentage
   point in both transfer years. Local changes were larger. Even
@@ -1623,6 +1628,48 @@ to opposite and group by target. Divide sums of strong_K by sums
 of reports_K for each lower edge K. In held.csv use individual
 site and year rows. In calibration.csv select height ≥2,000 and
 tpi below −50. Empty bands have no estimated response.
+
+### Terrain representation and uncertainty
+
+Use HICAR 0294a983 and separate clean snapshots on PYTHONPATH
+for each study. Set H to the absolute private tmp/hybrid path.
+For the [surface cover test](terrain_calibration.md#does-surface-cover-explain-the-missing-strong-winds)
+stage `land_cover.sbatch` at 3f07f0e with the driver layout from
+`endpoint_recovery.sbatch`. The two-CPU pp-long job 6037046 used
+driver digest
+`8b751488d3bd401d209f674e4de9b822682fe9b952e888962c5e74c3f5954112`
+and merged domain digest
+`92647543d5944ae520f7a92182a0e4ef10594d41389e80ec555a188274d60540`.
+Verify cover.sha256 in the private land-cover-6037046 directory.
+Run the [exposure loop](#two-sided-valley-exposure) at 16474b2
+with `hybrid_wind.surface_fetch` in place of `corridor_pass`.
+The cover experiment is independent of the following map.
+
+For the [terrain screen](terrain_calibration.md#where-is-training-terrain-poorly-represented)
+use ade2dd9 with `withhold-97fcc84/grid.npz`, the frozen transfer
+inputs and the two completed national draws in
+`monthly-monthly-401498b` and `replica-631e906`. Use separate
+private work directories, single-threaded BLAS and scikit-learn 1.9.0.
+
+```bash
+mkdir -p "$H/support-ade2dd9"/{pilot,national}
+for mode in pilot national; do
+    (cd "$H/support-ade2dd9/$mode" && python3 -m hybrid_wind.terrain_support "$H" "$mode") || exit 1
+done
+```
+
+Read `national/terrain_support.tif` only after checking the
+ready digest. The single float band in EPSG:2056 stores the terrain
+distance ratio with −9999 outside Switzerland. Flag values above
+one. The file digest was
+`2c7f4e78e969fa5ecd33c526aebfde18c7efb4818812c1c6b1abc2e6e3f31ba5`.
+The adjacent sites.csv contains private station scores.
+In fresh directories run `python3 -m hybrid_wind.terrain_warning "$H"`
+at f926b5e and
+`python3 -m hybrid_wind.terrain_figure "$H/support-ade2dd9/national"`
+at ddcf953. The latter checks every mast against the raster
+and produces terrain_support.png. The raster and figure require
+rasterio. The figure also requires matplotlib.
 
 ### Timing and persistence of strong winds
 

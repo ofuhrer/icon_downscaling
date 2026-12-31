@@ -2899,6 +2899,100 @@ sample, without distinguishing unresolved flow, local exposure or
 sensor effects. The ten neighbours describe the terrain sample.
 The actual tree model uses many other stations and predictors.
 
+### Does surface cover explain the missing strong winds?
+
+Job 6037046 at 3f07f0e with HICAR 0294a983 used two pp-long CPUs
+for 31 s. The merged 200 m input from 14 January 2020 contained
+2021 WorldCover fractions. Terrain alone in 6037043 lacked the
+glacier field. The merged grid matched the frozen comparison
+topography, land mask, coordinates and glacier fractions. Retain
+fractional coverage since 2,300,371 cells had multiple classes.
+Hold this land cover fixed across weather years. It cannot describe
+historical changes in glaciers, shorelines or vegetation.
+
+At 16474b2 add the fractions of trees plus built-up area, water,
+snow or ice, and bare or sparse vegetation to the directional
+point regression. Use a 500 m disc around the terrain predictor
+coordinates. For the next two variants also average over an annulus
+from 500 m to 2 km. Compare an isotropic mean with upwind weights
+proportional to the fourth power of the positive cosine of the
+angle to the source direction. Interpolate between 16 directions
+using the REA-L 10 m mean vector. Below 1 m/s blend linearly back
+to the isotropic mean at calm. As for the horizon predictors,
+ignore local grid convergence.
+
+Repeat the 400,000-observation draws with identical tree settings
+and exclusions. The original point series reproduced exactly for
+all three years. The first withheld 2020 quarter reproduced in the
+four-quarter run. The following errors in m/s give equal weight
+to each reporting site. Each transfer-year cell gives hourly MAE,
+followed by hits / false alarms above 8 m/s at the 13 valley sites.
+
+| Predictor addition | 2020 blocked MAE | 2019 MAE and valley hits / false alarms | 2023 MAE and valley hits / false alarms |
+|---|---:|---:|---:|
+| None | 1.054 | 1.124, 90 / 341 | 1.086, 46 / 257 |
+| Local disc | 1.057 | 1.131, 88 / 359 | 1.093, 46 / 269 |
+| Disc and annulus | 1.059 | 1.132, 77 / 283 | 1.094, 36 / 220 |
+| Disc and upwind annulus | 1.055 | 1.133, 86 / 306 | 1.095, 40 / 246 |
+
+At Mattmark the upwind variant changed annual bias from −2.217 to
+−2.462 m/s in 2019 and −1.867 to −2.083 in 2023. Only the local
+disc had a consistently positive lower bound for the overall hourly
+MAE increase in both transfer years. The other paired 95% ranges
+included zero. These features do not justify a new national solve.
+
+### Where is training terrain poorly represented?
+
+At ade2dd9 replay the frozen 2020 transfer draw to identify the
+379 calibration sites actually sampled out of 389 available. Each
+contributes one point in the space of 2 km TPI, 500 m TPI and
+elevation. Divide each coordinate by its training standard deviation
+(143.31, 28.55 and 926.35 m). For each site find the Euclidean
+distance to its tenth nearest other site. The 90th percentile of
+these distances is 0.68023. Map the distance of each Swiss 250 m
+cell to its tenth training neighbour, divided by that reference.
+The rule uses neither errors nor wind measurements to choose a
+cutoff. The choice of variables and neighbourhood is exploratory.
+
+The [LV95 raster](README.md#terrain-representation-and-uncertainty)
+flags 102,562 of 660,634 centres (15.5%) above one. All 48
+surveyed stations read back the expected cell value. Eight cells
+were flagged. Six stations exceed the same threshold when scored
+with instrument terrain instead. Use cell terrain to assess the
+national field. Speed MAE weights sites equally. Coverage pools
+reported hours and uses the original provisional 90% intervals.
+Both years have 24 days and the same sites.
+
+| Sites | 2019 MAE (m/s) | 2023 MAE (m/s) | 2019 coverage | 2023 coverage |
+|---|---:|---:|---:|---:|
+| Flagged (8) | 2.009 | 2.125 | 86.8% | 86.7% |
+| Other (40) | 0.954 | 0.913 | 92.5% | 93.5% |
+| High TPI, flagged (7) | 2.203 | 2.344 | 85.3% | 86.1% |
+| High TPI, other (5) | 1.499 | 1.424 | 89.4% | 91.7% |
+
+Much of this split coincides with prominent terrain. The high-site
+comparison is small. The same geographic errors can recur with
+different weather. Neither year independently replicates spatial
+transfer to new sites. Mattmark and Flüela Hospiz had ratios 0.77
+and 0.50, yet the model missed all 112 strong reports at those two
+sites in the 2023 sample. Keep the raster as a description of
+terrain representation. It cannot establish reliability at a
+particular location or calibrate a prediction interval.
+
+**Using the forcing as an additional upper limit.** At f926b5e
+leave speed, direction and the lower bound unchanged. Increase
+the upper limit to at least the smaller of the uncorrected REA-L
+10 m speed and the remapped model-level background, rounded up to
+0.005 m/s. These inputs share forcing. The change widened 196 and
+167 intervals in 2019 and 2023, bringing an additional 4 and 6
+observations inside. Strong valley coverage went from 18 to 20 of
+80 reports and from 21 to 22 of 120. Using the background alone
+included 53 and 57 additional strong reports across all terrain,
+but widened 1,071 and 1,130 intervals. For each variant, including
+the REA-L-only alternative, the overall paired 95% spatial interval
+for the change in equal-site interval score included zero. Keep
+the original limits provisional.
+
 ### Do typical REA-L winds identify exposed sites?
 
 At 3032bb7 add three predictors to the directional point regression.
