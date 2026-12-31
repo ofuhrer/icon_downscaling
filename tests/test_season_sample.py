@@ -307,3 +307,21 @@ def test_omit_month_counts_start_times_and_preserves_site_denominators():
     assert sensitivity(values, times) == dict(omit_min=0.0, omit_max=2.5)
     values[0, 1] = np.nan
     assert sensitivity(values, times) == {}
+
+
+def test_linear_cancellation_uses_only_adjacent_hours_and_preserves_constant_wind():
+    import numpy as np
+    from hybrid_wind.monthly_turn import linear
+
+    t = np.datetime64("2019-02-01T00") + np.array([0, 1, 2, 10, 11, 12])
+    wind = np.ones((6, 2, 2))
+    wind[:3, 0, 1] = [-6.0, 0.0, 6.0]
+    ix, r = linear(t, wind)
+    np.testing.assert_array_equal(ix, [1, 4])
+    np.testing.assert_allclose(r[:, 1], 1)
+    assert r[0, 0] == pytest.approx(1 / np.hypot(1, np.arange(-5, 6, 2) / 2).mean())
+    assert r[1, 0] == pytest.approx(1)
+    with pytest.raises(ValueError):
+        linear(t[::-1], wind)
+    with pytest.raises(ValueError):
+        linear(t[1:5], wind[1:5])

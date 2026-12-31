@@ -67,6 +67,7 @@ def prepare(h, day, sample=None):
         raw, u, v = [d[k].astype(float) for k in ("rea", "rea_u", "rea_v")]
         models = dict(
             projected=wind,
+            rea=np.stack([raw, u, v], -1),
             grid_blend=orient(d["blend"], u, v),
             corrected_blend=orient(0.75 * targets[:, 1] + 0.25 * raw, u, v),
         )
@@ -81,7 +82,9 @@ def prepare(h, day, sample=None):
             + np.arange(1, 25).astype("timedelta64[h]")
         ).ravel()
         np.testing.assert_array_equal(ends, required)
-        models = {k: d[k] for k in ("projected", "adjusted", "grid_blend", "corrected_blend")}
+        models = {
+            k: d[k] for k in ("projected", "adjusted", "grid_blend", "corrected_blend", "rea")
+        }
     np.testing.assert_array_equal(plan["ids"], d["ids"])
     np.testing.assert_array_equal(p["ids"], d["ids"])
     ix = np.searchsorted(p["ending"], ends)
@@ -92,6 +95,7 @@ def prepare(h, day, sample=None):
     if plan["ground"].sum() != 17 or (plan["ground"] & plan["smn"]).sum() != 12:
         raise ValueError("changed mast cohort")
     u, v = point_direction(h, year, d["ids"], ends, p["rea"][ix])
+    models["point_rea"] = np.stack([p["rea"][ix], u, v], -1)
     for name, key in [("point", "directional"), ("dated_blend", "blend"), ("mlwind", "mlwind")]:
         models[name] = orient(p[key][ix], u, v)
     return ends, d, plan["ground"], models
