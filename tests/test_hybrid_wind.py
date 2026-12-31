@@ -2430,3 +2430,41 @@ def test_residual_screen_preserves_light_upward_and_unsupported_corrections():
     )
     with pytest.raises(ValueError):
         fraction(wind, target, support[:1])
+
+
+def test_conditional_table_prior_and_trilinear_interpolation():
+    from hybrid_wind.conditional import correct, fit, PRIOR
+
+    a = np.ones(100)
+    table = fit(a, a, a * 0, a * 2)
+    assert table[2].sum() == len(a)
+    assert table[2, 2, 6, 3] == len(a)
+    mu, sd = correct(table, a, a, a * 0, a * 0, a)
+    np.testing.assert_allclose(mu, 2 * len(a) / (len(a) + PRIOR))
+    np.testing.assert_allclose(sd, np.sqrt((4 * len(a) + PRIOR) / (len(a) + PRIOR) - mu**2))
+    half, _ = correct(table, a, a, a * 50, a * 0, a)
+    np.testing.assert_allclose(half, mu / 2)
+    empty, unit = correct(table, a, a, a * 500, a * 0, a)
+    np.testing.assert_array_equal(empty, a * 0)
+    np.testing.assert_array_equal(unit, a)
+    for bad in [a * np.nan, np.array([])]:
+        with pytest.raises(ValueError):
+            fit(a, a, a, bad)
+    with pytest.raises(ValueError):
+        correct(table, a, a, a, a, a * 0)
+
+
+def test_calibration_quarter_is_by_interval_start_with_week_gap():
+    from hybrid_wind.conditional import blocks
+
+    ends = np.arange("2020-01-01T01", "2021-01-01T01", dtype="datetime64[h]")
+    parts = list(blocks(ends))
+    assert len(parts) == 4
+    np.testing.assert_array_equal(sum(test.astype(int) for _, test in parts), 1)
+    for train, test in parts:
+        assert not (train & test).any()
+        loc = np.flatnonzero(test)
+        assert not train[max(0, loc[0] - 168) : loc[-1] + 169].any()
+    assert ends[parts[0][1]][-1] == np.datetime64("2020-04-01T00")
+    with pytest.raises(ValueError):
+        list(blocks(ends[:-1] - np.timedelta64(1, "h")))
