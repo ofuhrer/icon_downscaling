@@ -3229,3 +3229,25 @@ def test_joint_site_reconstruction_rejects_transposed_or_inward_bounds():
     saved[1, 0, 0] -= 0.001
     with pytest.raises(ValueError):
         endpoints(saved, m - 1, m + 1, m, speed)
+
+
+def test_empirical_quantiles_exclude_held_out_hours_and_retain_prior():
+    from hybrid_wind.empirical_limits import histogram, limits, SHAPE
+
+    x = np.array([[1.0, 1.0, 1.0], [2.0, 2.0, 2.0]])
+    y = np.array([[0.0, 0.6, np.nan], [1.0, 2.0, 3.0]])
+    data = dict(mean=np.where(np.isfinite(y), x, np.nan), raw=x, residual=y, tpi=np.zeros(3))
+    train = np.array([True, False])
+    h = histogram(data, train)
+    assert h.sum() == 2
+    assert h.sum(1).reshape(SHAPE)[2, 6, 3] == 2
+    data["residual"][1] -= 10
+    np.testing.assert_array_equal(histogram(data, train), h)
+    q = limits(h)
+    np.testing.assert_allclose(q[:, 0, 0, 0], [-1.64485, 1.64485], atol=0.0002)
+    assert (q[0] < q[1]).all()
+    assert (limits(1000 * h)[:, 2, 6, 3] > -0.01).all()
+    with pytest.raises(ValueError):
+        histogram(data, ~np.ones(2, bool))
+    with pytest.raises(ValueError):
+        limits(-h)
