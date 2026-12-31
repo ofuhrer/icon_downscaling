@@ -2815,3 +2815,16 @@ def test_enlarged_calibration_is_aligned_and_disjoint():
             combine(d, dict(x, ids=[key]))
     with pytest.raises(AssertionError):
         combine(d, dict(x, ending=x["ending"] + 1))
+
+
+def test_calibration_subset_is_ordered_by_input_ids_not_metadata_order():
+    import pandas as pd
+    from hybrid_wind.additional_score import standard
+
+    meta = pd.DataFrame(
+        dict(height_above_ground=[10, 6, 10], height_on_roof=[3, 0, 0]), index=["C", "A", "B"]
+    )
+    x = np.array([[1.0, 2.0, 3.0]])
+    out = standard(dict(mean=x, raw=x, residual=x, tpi=x[0]), np.array(["A", "B", "C"]), meta)
+    for k in ("mean", "raw", "residual", "tpi"):
+        assert out[k].item() == 2

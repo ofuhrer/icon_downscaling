@@ -26,7 +26,33 @@ def combine(d, x):
     return data
 
 
-def run(h):
+def standard(data, ids, metadata):
+    """Filter the residuals by installation, leaving the GP inputs unchanged."""
+    rows = metadata.loc[ids]
+    keep = (rows.height_above_ground.eq(10) & rows.height_on_roof.eq(0)).to_numpy()
+    if len(set(ids)) != len(ids) or not keep.any() or len(keep) != len(data["tpi"]):
+        raise ValueError("invalid standard subset")
+    print(
+        "standard, active, reports",
+        keep.sum(),
+        np.isfinite(data["mean"][:, keep]).any(0).sum(),
+        np.isfinite(data["mean"][:, keep]).sum(),
+    )
+    return dict(tpi=data["tpi"][keep], **{k: data[k][:, keep] for k in ("mean", "raw", "residual")})
+
+
+def load_standard(h, full, d, x, plan):
+    meta = h / "stations_metadata.csv"
+    if digest(meta) != plan["inputs"][-2]:
+        raise ValueError("unverified mast metadata")
+    return standard(
+        full,
+        np.r_[d["context"], x["ids"]],
+        pd.read_csv(meta).set_index("station", verify_integrity=True),
+    )
+
+
+def run(h, ground_only=False):
     d, gp = validate_training(h)
     extra = h / "extra-689e7db/extra.npz"
     ref = h / "conditional-check-692984b/year/result.npz"
@@ -44,6 +70,8 @@ def run(h):
         base = tuple(np.moveaxis(old["conditional"], -1, 0))
         blend = tuple(np.moveaxis(old["blend"], -1, 0))
         full = combine(d, x)
+        if ground_only:
+            full = load_standard(h, full, d, x, p)
         groups = {
             "all": np.ones(len(ids), bool),
             "ground": p["ground"],
@@ -63,7 +91,7 @@ def run(h):
     save(Path("result.npz"), ids=ids, ending=d["ending"], values=np.stack(trial, -1))
     scores = []
     for key, mask in groups.items():
-        for name, values in [("dated", base), ("expanded", trial)]:
+        for name, values in [("dated", base), ("standard" if ground_only else "expanded", trial)]:
             scores.append(
                 dict(
                     group=key,
@@ -102,4 +130,6 @@ def run(h):
 
 
 if __name__ == "__main__":
-    run(Path(sys.argv[1]))
+    if sys.argv[2:] not in ([], ["standard"]):
+        raise ValueError("expected standard or no option")
+    run(Path(sys.argv[1]), len(sys.argv) > 2)
