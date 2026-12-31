@@ -14,7 +14,7 @@ from .audit import inspect
 from .block import DirectDomain
 from .corridor_stream_audit import receipt
 from .daily import sealed
-from .hicar_atlas import atlas_grid
+from .atlas_grid import atlas_grid
 from .network_projection import stages
 from .produce import digest, FIELDS, HOUR, START, period
 from .publish import write_text

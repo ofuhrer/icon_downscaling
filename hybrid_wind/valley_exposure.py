@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 
 from .annual import paired_changes
+from .atlas_grid import NATIVE
 from .boundary import GRID
 from .conditional_grid_score import reference
 from .conditional_sparse import CONTROL
@@ -19,7 +20,7 @@ from .produce import digest
 from .strong_ranking import read
 
 ARCHIVE = {
-    "annualH": "f07594884244404990fc007bec32f897ff24808b9229c9a4f4cd24a3543853e3",
+    "annualH": NATIVE,
     "annual-target": "9c8013d1807ef6c52aeb93e259b8370b822652bc3087966b4f11d8fc7841b5a9",
     "annual-prod": "35be03d636eef260ccdc83009d72caa4e6cf417c7213b8c6fa7bac16d352533b",
     "annual-context": "3349af524cc15f8ae216055ea4e651b44307f41212ec764e9096f0ab0c9c9e65",

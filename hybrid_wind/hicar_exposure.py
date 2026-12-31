@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 
 from .annual import paired_changes
+from .atlas_grid import ATLAS
 from .conditional import HOUR, blocks
 from .corridor_events import PREDICTIONS
 from .corridor_score import FLOW
@@ -16,8 +17,6 @@ from .flow_inputs import POINTS
 from .produce import digest
 from .season_budget import read
 from .valley_exposure import ARCHIVE
-
-ATLAS = "141b495570cb21b2f23e0e9b93077a3521b3d6d3b7bb7243f966c66aff1fe799"
 
 
 def sectors(u, v):

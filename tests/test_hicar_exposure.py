@@ -34,7 +34,7 @@ def test_excludes_test_quarter_and_margin():
 
 
 def test_anomaly_has_no_effect_outside_support_and_at_coarse_mean():
-    from hybrid_wind.hicar_atlas import local_factor
+    from hybrid_wind.atlas_grid import local_factor
 
     a = np.array([6.0, 2.0, np.nan, 1.0])
     b = np.array([2.0, 2.0, 0.0, 2.0])
