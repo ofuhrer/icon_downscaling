@@ -2553,3 +2553,20 @@ def test_grid_calibration_overlap_rejects_changed_components():
     for k in ["trial_u", "trial_v", "trial_speed", "upper", "lower", "control_speed", "ending_utc"]:
         with pytest.raises(AssertionError):
             overlap(full, {**pilot, k: pilot[k] + 1})
+
+
+def test_conditional_error_components_use_paired_hours_at_each_site():
+    from hybrid_wind.conditional_contrasts import station_errors
+
+    y = np.array([[5.0, 4.0], [2.0, np.nan], [3.0, 7.0]])
+    mid = np.array([[7.0, 2.0], [2.0, 3.0], [4.0, 7.0]])
+    lo, hi = mid - 1, mid + 1
+    result = station_errors(y, (mid, lo, hi, mid * 0))
+    np.testing.assert_allclose(result["bias"], [1, -1])
+    np.testing.assert_allclose(result["mse"], [5 / 3, 2])
+    np.testing.assert_allclose(result["residual_var"], [2 / 3, 1])
+    np.testing.assert_allclose(result["coverage"], [2 / 3, 0.5])
+    np.testing.assert_allclose(result["above"], [0, 0.5])
+    np.testing.assert_allclose(result["below"], [1 / 3, 0])
+    with pytest.raises(ValueError):
+        station_errors(y, (mid, hi, lo, mid * 0))
