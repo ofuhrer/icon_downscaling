@@ -436,3 +436,24 @@ def test_screen_distinguishes_lost_hits_and_removed_false_alarms():
     assert changes[0]["hits_lost"] == changes[0]["false_removed"] == 2
     assert changes[1]["hits_added"] == 2 and changes[1]["false_added"] == 0
     assert all(r["group"] != "Z" for r in rows)
+
+
+def test_coupled_comparison_only_allows_driver_and_target_change():
+    from hybrid_wind.coupled_audit import same_inputs
+
+    old = dict(coordinator="old", inputs=list(range(30)), context_count=[20])
+    new = dict(old, coordinator="new", inputs=old["inputs"].copy())
+    new["inputs"][26] = "other"
+    ref = ((old, ("old", "hicar", "grid", "method")), ["edge"])
+    trial = ((new, ("new", "hicar", "grid", "method")), ["edge"])
+    same_inputs(ref, trial)
+    with pytest.raises(ValueError):
+        same_inputs(ref, (trial[0], ["other"]))
+    for index in [0, 1, 25, 27, 28, 29]:
+        new["inputs"][index] = "wrong"
+        with pytest.raises(ValueError):
+            same_inputs(ref, trial)
+        new["inputs"][index] = index
+    new["context_count"] = [19]
+    with pytest.raises(ValueError):
+        same_inputs(ref, trial)

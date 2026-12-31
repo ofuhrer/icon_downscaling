@@ -61,7 +61,7 @@ def receipt(folder, day, revision, manifest):
     return record, wind, limits
 
 
-def check(folder, day, revision, manifest, *, capture=None):
+def check(folder, day, revision, manifest, *, capture=None, device=False):
     record, wind, limits = receipt(folder, day, revision, manifest)
     meta, ident = inspect(wind)
     if ident[:2] != (revision, HICAR) or len(meta["inputs"]) != 30:
@@ -70,7 +70,9 @@ def check(folder, day, revision, manifest, *, capture=None):
         if (
             w.stream_driver != revision
             or w.stream_manifest != manifest
-            or w.stream_mode != "cpu"
+            or w.stream_mode != ("gpu-balance" if device else "cpu")
+            or getattr(w, "station_device", None) != ("cuda" if device else None)
+            or (device and record["max_residual"] > 1e-9)
             or w.stream_schedule != "pipeline"
             or int(w.stream_cpus) != 8
             or float(field(w["max_flux_error"]).max()) != record["max_residual"]
