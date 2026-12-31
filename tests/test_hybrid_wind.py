@@ -3251,3 +3251,25 @@ def test_empirical_quantiles_exclude_held_out_hours_and_retain_prior():
         histogram(data, ~np.ones(2, bool))
     with pytest.raises(ValueError):
         limits(-h)
+
+
+def test_altitude_pools_unrepresented_sites_and_excludes_test_hours():
+    from hybrid_wind.altitude import apply, fit, upper_weight
+    from hybrid_wind.conditional import learn
+
+    w = np.array([1000.0, 2000.0, 3000.0])
+    np.testing.assert_array_equal(upper_weight(w), [0, 0.5, 1])
+    x = np.ones((2, 3))
+    z = np.array([[-1.0, 0, 1.0], [3.0, 3, 3.0]])
+    d = dict(mean=x, raw=x, tpi=np.zeros(3), residual=z)
+    mask = np.array([True, False])
+    base = learn(d, mask)
+    a = fit(d, mask, w, base)
+    z[1] *= -1
+    np.testing.assert_array_equal(a, fit(d, mask, w, base))
+    low = fit(d, mask, w * 0, base)
+    np.testing.assert_array_equal(low[:2, 1], base[:2])
+    mu, sd = apply(a, w, x, x, d["tpi"], 0 * x, x)
+    assert (sd > 0).all() and (mu[:, 0] < 0).all() and (mu[:, 2] > 0).all()
+    with pytest.raises(AssertionError):
+        fit(d, ~mask, w, base)
