@@ -2754,3 +2754,23 @@ def test_third_quarter_days_preserve_all_eight_earlier_days():
         compare_eight_days(old, data)
     with pytest.raises(ValueError):
         compare_eight_days(old, dict(data, extra=hours))
+
+
+def test_strong_ranking_is_per_station_and_uses_no_observed_reporting_mask():
+    from hybrid_wind.strong_ranking import forecasts, diagnostics, select_hours
+
+    y = np.array([[np.nan, 2.0], [10.0, 1.0], [2.0, 8.0]])
+    v = np.array([[11.0, 2.0], [8.0, 1.0], [2.0, 8.0]])
+    p = np.array([[0.6, 0.0], [0.55, 0.0], [0.1, 0.1]])
+    result = forecasts(v, p)
+    np.testing.assert_array_equal(result["rank_probability"], [[1, 0], [0, 0], [0, 0]])
+    score, _ = diagnostics(y, v, p, v, np.array([-80.0, 60.0]), ["A", "B"])
+    a = score[score.group == "all"].set_index("method")
+    assert a.loc["rank_probability", "hits"] == 0
+    assert a.loc["known_count_probability", "hits"] == 1
+    assert a.loc["above8", "events"] == 1
+    np.testing.assert_array_equal(
+        select_hours(np.ones_like(p), np.array([3, 1])), [[1, 1], [1, 0], [1, 0]]
+    )
+    with pytest.raises(ValueError):
+        select_hours(v, np.array([-1, 0]))
