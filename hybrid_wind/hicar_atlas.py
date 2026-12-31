@@ -39,8 +39,7 @@ def local_factor(native, background, reference, valid):
     return result
 
 
-def atlas(h, ids):
-    root = h.parent / "sek2020"
+def atlas_grid(root, ids):
     for stem, sha in [
         ("grid", ARCHIVE["grid"]),
         ("atlasH", ATLAS),
@@ -103,7 +102,12 @@ def atlas(h, ids):
             mask[j, i].sum(),
         )
         print("factor quantiles", np.quantile(factors[ok], [0, 0.01, 0.5, 0.99, 1]))
-        return e, n, field[j, i], mask[j, i]
+        return e, n, field, mask, j, i
+
+
+def atlas(h, ids):
+    e, n, field, mask, j, i = atlas_grid(h.parent / "sek2020", ids)
+    return e, n, field[j, i], mask[j, i]
 
 
 def replay(uv, mix, agl, scale, target):

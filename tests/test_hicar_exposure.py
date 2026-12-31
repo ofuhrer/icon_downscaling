@@ -52,3 +52,12 @@ def test_preprojection_rotated_calm_and_variable_endpoint():
     np.testing.assert_allclose(replay(*args, np.array([[5.0, 5.0]])), [[0.0, 5 / 0.99]])
     with pytest.raises(ValueError):
         replay(*args, np.zeros((2, 2)))
+
+
+def test_response_keeps_vector_and_scalar_changes_separate():
+    from hybrid_wind.atlas_projection import response
+
+    mask = np.array([[True, False, True]])
+    z = np.zeros((1, 3, 3))
+    value = np.array([[[2.0, 0.0, 1.0], [10.0, 10.0, 0.0], [0.0, 0.0, 0.0]]])
+    np.testing.assert_array_equal(response(mask, z, value), [2, 1, 2, 0.5, 1])
