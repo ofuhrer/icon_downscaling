@@ -130,3 +130,15 @@ def test_paired_day_variance_matches_exhaustive_sampling():
     assert v == 0
     with pytest.raises(ValueError):
         expand(pop, sizes)
+
+
+def test_prominence_screen_limits_relaxation_and_preserves_an_upward_increment():
+    import numpy as np
+    from hybrid_wind.prominence_screen import relax
+
+    base = np.array([[12.0, 12.0, 12.0, 12.0, 4.0, 8.0]])
+    t = np.full_like(base, 6.0)
+    tpi = np.array([-50.0, 50.0, 125.0, 200.0, 250.0, 300.0])
+    np.testing.assert_allclose(relax(base, t, tpi), [[6.0, 6.0, 6.5, 7.0, 6.0, 6.4]])
+    with pytest.raises(ValueError):
+        relax(base, t, tpi[:-1])
