@@ -54,3 +54,28 @@ def test_geodetic_nearest_including_edge_and_ties():
     np.testing.assert_array_equal(nearest(p), [0, 24, 12, 11])
     with pytest.raises(ValueError):
         nearest(dict(p, e=p["e"] - 1))
+
+
+def test_replay_requires_original_station_support_and_both_centres():
+    from hybrid_wind.subcell_cases import check, PATCH, REV, MANIFEST, HICAR
+
+    d = dict(ids=np.arange(48), e=np.arange(48), n=np.arange(48), ending_utc=np.arange(24))
+    target = dict(
+        ids=d["ids"],
+        ending=d["ending_utc"],
+        targets=np.zeros((24, 2, 48, 25)),
+        source="test",
+        patch=PATCH,
+        hicar=HICAR,
+        revision=REV,
+        manifest=MANIFEST,
+    )
+    ref = np.zeros((24, 2, 48))
+    check(d, d, target, "test", ref)
+    with pytest.raises(ValueError):
+        check(d, d, target, "changed", ref)
+    with pytest.raises(AssertionError):
+        check(d, dict(d, e=d["e"] + 1), target, "test", ref)
+    ref[1, 1, 0] = 0.000021
+    with pytest.raises(AssertionError):
+        check(d, d, target, "test", ref)
