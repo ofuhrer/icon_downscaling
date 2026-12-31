@@ -2774,3 +2774,17 @@ def test_strong_ranking_is_per_station_and_uses_no_observed_reporting_mask():
     )
     with pytest.raises(ValueError):
         select_hours(v, np.array([-1, 0]))
+
+
+def test_exposure_groups_preserve_the_entire_original_valley_sample():
+    from hybrid_wind.valley_exposure import groups
+
+    a = np.array([-55, -51, -50, -49, -60])
+    elev = np.array([2000, 1999, 2100, 1800, 1900])
+    masks = groups(a, elev, np.array([False, True, True, True, False]))
+    np.testing.assert_array_equal(masks["upper"], [1, 0, 0, 0, 0])
+    np.testing.assert_array_equal(masks["lower_ground"], [0, 1, 0, 0, 0])
+    np.testing.assert_array_equal(masks["upper"] | masks["lower"], masks["valley"])
+    assert not np.any(masks["upper"] & masks["lower"])
+    with pytest.raises(ValueError):
+        groups(a, elev * np.nan, masks["ground"])
