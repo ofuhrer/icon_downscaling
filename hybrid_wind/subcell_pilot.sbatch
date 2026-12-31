@@ -29,4 +29,4 @@ export HC=$work SEK_GRID=$work
 py=$s/seasonal_8day_alpha1_sxoff_rrtmgp_v1/venv/bin/python
 "$py" -V
 "$py" -u -m hybrid_wind.subcell_pilot "$s" "${1:?}"
-sha256sum 2019-*.npz > samples.sha256
+sha256sum 20??-??-??.npz > samples.sha256
